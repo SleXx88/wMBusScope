@@ -1317,3 +1317,20 @@ geflasht mit esptool statt `pio run -t upload`.
 | Weboberfläche | gleiches Bundle `app.7994b94d19.js` auf allen drei Boards, Info-Seite mit GPL-3.0-or-later und Hinweis „Vorabversion“ |
 
 Nicht geprüft: die Release-Dateien für T3 V1.3 und TTGO LoRa32 V1.0/V2.0 (keine Hardware), der Browser-Flasher esptool-js.
+
+## Weitere Boards ohne Hardware (2026-12-05, D42)
+
+| Env | Build | RAM | Flash (App-Slot) |
+|---|---|---|---|
+| `t3_v1_6_tcxo_sx1276` | bestanden, ohne Warnungen | 98 516 B | 1 526 061 B von 1 966 080 B |
+| `heltec_v1_sx1276` | bestanden, ohne Warnungen | 98 516 B | 1 526 029 B von 1 966 080 B |
+| `heltec_v2_sx1276` | bestanden, ohne Warnungen | 98 516 B | 1 526 145 B von 2 097 152 B |
+| `heltec_v3_sx1262` | bestanden, ohne Warnungen | 96 672 B | 1 464 993 B von 2 097 152 B |
+| `t3_s3_sx1262` | bestanden, ohne Warnungen | 96 980 B | 1 465 005 B von 1 966 080 B |
+| `t3_s3_sx1276` | bestanden, ohne Warnungen | 96 972 B | 1 463 925 B von 1 966 080 B |
+
+Die 8-MB-Partitionstabelle (Heltec V2/V3) ist im erzeugten `partitions.bin` geprüft: `mslog` 0x410000 (3,6 MB),
+Weboberfläche 0x7B0000 (256 KB). Die Weboberfläche (94 KB) passt in alle Partitionen.
+
+Status aller sechs: **build passed**. Kein Board davon lag vor, nichts wurde geflasht. Die Änderung am
+SX1276-Treiber (TCXO) greift nur bei Profilen mit `radio_tcxo_en`, das T3-V1.6-Profil ist davon nicht betroffen.

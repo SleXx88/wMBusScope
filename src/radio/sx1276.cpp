@@ -19,6 +19,13 @@ void Sx1276::begin() {
   if (p_.radio_dio0 >= 0) pinMode(p_.radio_dio0, INPUT);
   if (p_.radio_dio1 >= 0) pinMode(p_.radio_dio1, INPUT);
   if (p_.radio_dio2 >= 0) pinMode(p_.radio_dio2, INPUT);
+  if (p_.radio_tcxo_en >= 0) {
+    // Boards with a TCXO (T3 V1.6.1 TCXO): its supply must be on before the
+    // radio is reset, else the chip has no clock (LILYGO utilities.h).
+    pinMode(p_.radio_tcxo_en, OUTPUT);
+    digitalWrite(p_.radio_tcxo_en, HIGH);
+    delay(5);
+  }
   begun_ = true;
 }
 
@@ -108,6 +115,9 @@ bool Sx1276::configure(const ProfileParams& prof) {
   // in FSK standby with LowFrequencyModeOn=1; 868 MHz needs the HF port.
   writeReg(reg::OpMode, opmode::Sleep);
   delay(1);
+  // TCXO: clipped sine on XTA instead of a crystal, TcxoInputOn (bit 4) may
+  // only change in sleep (datasheet RegTcxo 0x4B, reset value 0x09).
+  if (p_.radio_tcxo_en >= 0) writeReg(reg::Tcxo, 0x19);
   writeReg(reg::OpMode, opmode::Standby);
   if (!waitFlag1(flag1::ModeReady, 20)) return false;
 

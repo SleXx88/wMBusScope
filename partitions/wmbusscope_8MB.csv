@@ -1,0 +1,12 @@
+# wMBusScope, 8 MB flash (Heltec WiFi LoRa 32 V2 and V3).
+# nvs/otadata at the same place as default_8MB.csv (settings survive the change).
+# mslog: LittleFS for the telegram log (boards without SD slot), before the
+# web partition: PlatformIO's uploadfs writes the LAST spiffs-type partition.
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x200000,
+app1,     app,  ota_1,   0x210000, 0x200000,
+mslog,    data, spiffs,  0x410000, 0x3A0000,
+spiffs,   data, spiffs,  0x7B0000, 0x40000,
+coredump, data, coredump,0x7F0000, 0x10000,

@@ -1045,3 +1045,29 @@ Der Nutzer hat den Namen „WMBusRadar“ (D34) durch **wMBusScope** ersetzt, au
 * Releases enthalten je Board `…-komplett.bin` (0x0, Erstinstallation, löscht NVS), `…-firmware.bin` (0x10000,
   Update) und `…-web.bin` (LittleFS-Partition) samt `FLASHEN.txt` und `SHA256SUMS.txt`, erzeugt mit
   `tools/make_release.py` aus den Parametern des PlatformIO-Uploads.
+
+## D42 – Weitere Boards ohne Hardwaretest (2026-12-05, Nutzerwunsch)
+
+Der Nutzer wünscht Profile für weitere Heltec- und LILYGO-Boards mit dem gleichen Display (SSD1306 0,96",
+128 × 64), damit andere sie nutzen können, ausdrücklich ungetestet. Aufgenommen wurde nur, was zwei unabhängige
+Quellen gleich beschreiben (Herstellerdatei bzw. Arduino-Variante und Meshtastic-Variante, Stand 05.12.2026):
+
+| Env | Board | Besonderheit |
+|---|---|---|
+| `heltec_v1_sx1276` | Heltec WiFi LoRa 32 V1 | 4 MB, DIO1 nicht überall verdrahtet → FIFO-Abfrage wie LoRa32 V1.0, kein Vext |
+| `heltec_v2_sx1276` | Heltec WiFi LoRa 32 V2/V2.1 | 8 MB, Vext GPIO21 (LOW = an), DIO1 35, Aufzeichnung im Flash |
+| `heltec_v3_sx1262` | Heltec WiFi LoRa 32 V3/V3.1/V3.2 | ESP32-S3FN8 ohne PSRAM, CP2102 (Serial auf UART0), Funk/OLED wie V4 ohne FEM |
+| `t3_s3_sx1262` | LILYGO T3-S3 V1.x SX1262 | 4 MB + 2 MB PSRAM, natives USB, SD auf eigenem Bus, TCXO 1,8 V, DIO2 als RF-Schalter |
+| `t3_s3_sx1276` | LILYGO T3-S3 V1.x SX1276 | wie oben, DIO0 9 / DIO1 33 / DIO2 34 |
+| `t3_v1_6_tcxo_sx1276` | LILYGO T3 V1.6.1 TCXO | GPIO33 schaltet den TCXO ein (DIO1 entfällt), Treiber setzt `RegTcxo.TcxoInputOn` |
+
+* Neue Partitionstabelle `partitions/wmbusscope_8MB.csv` (2 × 2 MB App, 3,6 MB `mslog`, 256 KB Weboberfläche).
+* Akkumessung bleibt bei den Heltec-Boards aus (V2/V2.1 unterschiedlich verdrahtet, V3 braucht `ADC_CTRL`).
+* Die adaptive WLAN-Sendeleistung (D27) bleibt auf den Heltec V4 beschränkt, weil nur dort gemessen.
+* Nicht aufgenommen: Heltec Wireless Stick (64 × 32-OLED), Wireless Stick Lite und Wireless Tracker (kein
+  passendes Display), LILYGO T-Beam (Display nur optional, Funkversorgung über PMU AXP192/AXP2101, eigener
+  Treiber nötig), T-Beam Supreme (SH1106 1,3"), LILYGO T3 V3.0 (TCXO-Spannung und RF-Schalter des SX1262 nicht
+  belegt).
+* Status aller neuen Envs: `build passed`. Erst mit einem Bericht von echter Hardware wird ein Profil höher
+  eingestuft.
+

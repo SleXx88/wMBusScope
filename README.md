@@ -70,19 +70,39 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 
 ## Unterstützte Hardware
 
-| Board | Funkchip | Stand |
-|---|---|---|
-| LILYGO T3 LoRa32 V1.6 / V1.6.1, 868 MHz | SX1276 | im Dauerbetrieb, Empfang eigener Zähler nachgewiesen |
-| Heltec WiFi LoRa 32 V4 (V4.3 mit KCT8103L) | SX1262 | im Dauerbetrieb, Empfang eigener Zähler nachgewiesen |
-| Heltec WiFi LoRa 32 V4 (V4.2 mit GC1109) | SX1262 | auf Hardware getestet, empfängt eigene Zähler |
-| LILYGO T3 V1.3, TTGO LoRa32 V1.0 und V2.0 | SX1276 | Firmware wird gebaut, auf Hardware nicht getestet |
+Alle Boards haben das gleiche 0,96 Zoll OLED (SSD1306, 128 × 64 Pixel) und einen Funkchip für 868 MHz. Für jedes Board gibt es eine eigene Firmware, der Name in der Spalte Umgebung steht auch in den Dateinamen der Releases.
 
-Wichtig ist die 868 MHz Ausführung. Boards mit SX1278 (433 MHz) oder reine 2,4 GHz Varianten funktionieren nicht.
+Getestet und im Alltag in Betrieb:
+
+| Board | Funkchip | Umgebung | Stand |
+|---|---|---|---|
+| LILYGO T3 LoRa32 V1.6 / V1.6.1 | SX1276 | `t3_v1_6_sx1276` | im Dauerbetrieb, Empfang eigener Zähler nachgewiesen |
+| Heltec WiFi LoRa 32 V4 (V4.3 mit KCT8103L) | SX1262 | `heltec_v4_sx1262` | im Dauerbetrieb, Empfang eigener Zähler nachgewiesen |
+| Heltec WiFi LoRa 32 V4 (V4.2 mit GC1109) | SX1262 | `heltec_v4_sx1262` | auf Hardware getestet, empfängt eigene Zähler |
+
+Sollten laufen, sind aber mangels Hardware nicht getestet. Die Pinbelegungen stammen aus den Unterlagen der Hersteller und sind mit einer zweiten Quelle abgeglichen:
+
+| Board | Funkchip | Umgebung | Hinweis |
+|---|---|---|---|
+| LILYGO T3 V1.6.1 mit TCXO | SX1276 | `t3_v1_6_tcxo_sx1276` | nur für die TCXO Ausführung, sonst das normale T3 V1.6 Profil |
+| LILYGO T3 V1.3 | SX1276 | `t3_v1_3_sx1276` | kein SD Slot |
+| LILYGO T3-S3 V1.x | SX1262 | `t3_s3_sx1262` | ESP32-S3 mit PSRAM und SD Slot |
+| LILYGO T3-S3 V1.x | SX1276 | `t3_s3_sx1276` | ESP32-S3 mit PSRAM und SD Slot |
+| TTGO LoRa32 V1.0 | SX1276 | `ttgo_lora32_v1_0_sx1276` | kein SD Slot |
+| TTGO LoRa32 V2.0 | SX1276 | `ttgo_lora32_v2_0_sx1276` | mit SD Slot |
+| Heltec WiFi LoRa 32 V3 / V3.1 / V3.2 | SX1262 | `heltec_v3_sx1262` | wie der V4, aber ohne Empfangsverstärker, Aufzeichnung im Flash |
+| Heltec WiFi LoRa 32 V2 / V2.1 | SX1276 | `heltec_v2_sx1276` | Aufzeichnung im Flash |
+| Heltec WiFi LoRa 32 V1 | SX1276 | `heltec_v1_sx1276` | 4 MB Flash, kein Verlauf |
+
+Wer eines davon ausprobiert, hilft dem Projekt sehr mit einer kurzen Rückmeldung als Issue: Startet es, zeigt das Display etwas, kommen Telegramme an?
+
+Wichtig ist die 868 MHz Ausführung. Boards mit SX1278 (433 MHz) oder reine 2,4 GHz Varianten funktionieren nicht. Kein Profil haben Boards mit anderem oder ohne Display, etwa der Heltec Wireless Stick, der LILYGO T-Beam oder der T-Beam Supreme.
 
 Ein paar Unterschiede aus der Praxis:
 
 * **T3 V1.6** hat einen SD Kartenslot, aber keinen PSRAM. Der Arbeitsspeicher ist knapp, deshalb geht dort kein verschlüsselter Mailversand (TLS).
 * **Heltec V4** hat mehr Speicher (PSRAM, 16 MB Flash) und einen besseren Empfänger, aber keinen SD Slot. Aufgezeichnet wird dort im internen Flash, der Platz reicht für einige Wochen. Mit der kleinen mitgelieferten Antenne empfängt er spürbar weniger als mit einer ordentlichen 868 MHz Antenne.
+* **Heltec V2 und V3** zeichnen ebenfalls im internen Flash auf, mit 8 MB ist dort etwa halb so viel Platz wie beim V4.
 
 Pinbelegungen und Details zu den Boards stehen in [docs/HARDWARE.md](docs/HARDWARE.md).
 
@@ -160,7 +180,7 @@ python tools/build_web.py
 pio run -e heltec_v4_sx1262 -t uploadfs --upload-port COM8
 ```
 
-Verfügbare Umgebungen: `t3_v1_6_sx1276`, `t3_v1_3_sx1276`, `ttgo_lora32_v1_0_sx1276`, `ttgo_lora32_v2_0_sx1276`, `heltec_v4_sx1262`.
+Die Namen aller Umgebungen stehen in der Tabelle unter [Unterstützte Hardware](#unterstützte-hardware).
 
 ### Erste Einrichtung
 
@@ -242,7 +262,7 @@ Weiterführende Dokumente:
 
 | Dokument | Inhalt |
 |---|---|
-| [HARDWARE.md](docs/HARDWARE.md) | Boards, Pinbelegung, Funk Frontend des Heltec V4 |
+| [HARDWARE.md](docs/HARDWARE.md) | Boards, Pinbelegung, Quellen, Funk Frontend des Heltec V4 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Aufbau der Firmware, Empfangspfad, Tasks, Zeitbudget |
 | [WMBUS.md](docs/WMBUS.md) | Funkprofile, Frameformate und Quellen der Umsetzung |
 | [COMPATIBILITY.md](docs/COMPATIBILITY.md) | Alle erkannten Gerätefamilien und wie gut sie unterstützt werden |

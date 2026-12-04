@@ -11,10 +11,18 @@
 //    variants/esp32s3/heltec_v4/variant.h, meshcore-dev/meshcore@75b04ef
 //    variants/heltec_v4/LoRaFEMControl.cpp, Arduino-ESP32 2.0.17 variant
 //    heltec_wifi_lora_32_V3 (OLED/Vext, same on V4)
+//  * Untested profiles added in 1.0.0-beta.2 (no hardware at hand), each from
+//    two sources that agree:
+//    - Heltec WiFi LoRa 32 V1 / V2 / V3: Arduino-ESP32 2.0.17 variants
+//      heltec_wifi_lora_32(_V2/_V3) and meshtastic/firmware variants
+//      heltec_v1, heltec_v2.1, heltec_v3 (checked 2026-12-05)
+//    - LILYGO T3-S3 V1.x and T3 V1.6.1 TCXO: LilyGo-LoRa-Series utilities.h
+//      (2025-07-07) and meshtastic/firmware variant tlora_t3s3_v1
 //
 // A pin value of -1 means "not present / not connected in this profile".
 // No GPIO in this file is driven as an output except the documented radio
-// RESET / CS lines, the OLED reset line, the Vext power switch, the RF
+// RESET / CS lines, the SX1276 TCXO enable line, the OLED reset line, the
+// Vext power switch, the RF
 // front-end control pins (board/frontend.cpp) and the status LED
 // (board/status_led.cpp) where a profile names them.
 
@@ -93,6 +101,87 @@ constexpr Profile kProfile = {
     21, 22, 16,
     14, 2, 15, 13,
     -1, -1, 0.0f,  // variant LED_BUILTIN=22 collides with OLED SCL -> unused
+    false};
+#elif defined(MS_BOARD_T3_V1_6_TCXO)
+// T3 V1.6.1 TCXO version: GPIO33 switches the TCXO on (DIO1 is not wired),
+// DIO2 on GPIO32. Everything else as the T3 V1.6.
+constexpr Profile kProfile = {
+    "t3_v1_6_tcxo_sx1276", "LILYGO T3 V1.6.1 TCXO (SX1276)", "SX1276",
+    5, 19, 27, 18, 23,
+    26, -1, 32,
+    -1, 33,
+    21, 22, -1,
+    14, 2, 15, 13,
+    25, 35, 2.0f,
+    false};
+#elif defined(MS_BOARD_HELTEC_V1)
+// Heltec WiFi LoRa 32 V1 (2017): ESP32, 4 MB flash, OLED on 4/15 with reset
+// 16. DIO1 is not connected on all batches (meshtastic heltec_v1) -> FIFO
+// polling. No Vext switch. Battery on GPIO13 (ADC2, unusable with WLAN).
+constexpr Profile kProfile = {
+    "heltec_v1_sx1276", "Heltec WiFi LoRa 32 V1 (SX1276)", "SX1276",
+    5, 19, 27, 18, 14,
+    26, -1, 32,
+    -1, -1,
+    4, 15, 16,
+    -1, -1, -1, -1,
+    25, -1, 0.0f,
+    false};
+#elif defined(MS_BOARD_HELTEC_V2)
+// Heltec WiFi LoRa 32 V2 / V2.1: ESP32, 8 MB flash, no SD slot (telegram log
+// in the internal flash). OLED supply through Vext (GPIO21, LOW = on).
+// Battery ADC differs between V2 and V2.1 and is left out.
+constexpr Profile kProfile = {
+    "heltec_v2_sx1276", "Heltec WiFi LoRa 32 V2 (SX1276)", "SX1276",
+    5, 19, 27, 18, 14,
+    26, 35, 34,
+    -1, -1,
+    4, 15, 16,
+    -1, -1, -1, -1,
+    25, -1, 0.0f,
+    false,
+    0, false,
+    21, true};
+#elif defined(MS_BOARD_HELTEC_V3)
+// Heltec WiFi LoRa 32 V3 / V3.1 / V3.2: ESP32-S3FN8 (8 MB flash, no PSRAM),
+// CP2102 USB-UART. Same radio and OLED wiring as the V4, but no front end:
+// SX1262 with 1.8 V TCXO on DIO3, DIO2 drives the RF switch. Battery ADC
+// needs ADC_CTRL (GPIO37) and is left out.
+constexpr Profile kProfile = {
+    "heltec_v3_sx1262", "Heltec WiFi LoRa 32 V3 (SX1262)", "SX1262",
+    9, 11, 10, 8, 12,
+    -1, 14, -1,
+    13, -1,
+    17, 18, 21,
+    -1, -1, -1, -1,
+    35, -1, 0.0f,
+    false,
+    0x02, true,
+    36, true};
+#elif defined(MS_BOARD_T3_S3_SX1262)
+// LILYGO T3-S3 V1.x with SX1262: ESP32-S3 (4 MB flash, 2 MB PSRAM), native
+// USB, SD slot on its own SPI bus. SX1262 module with 1.8 V TCXO on DIO3 and
+// DIO2 as RF switch (meshtastic tlora_t3s3_v1). Battery divider 1:2 on GPIO1.
+constexpr Profile kProfile = {
+    "t3_s3_sx1262", "LILYGO T3-S3 V1.x (SX1262)", "SX1262",
+    5, 3, 6, 7, 8,
+    -1, 33, -1,
+    34, -1,
+    18, 17, -1,
+    14, 2, 11, 13,
+    37, 1, 2.0f,
+    false,
+    0x02, true};
+#elif defined(MS_BOARD_T3_S3_SX1276)
+// LILYGO T3-S3 V1.x with SX1276: as above, DIO0 9, DIO1 33, DIO2 34.
+constexpr Profile kProfile = {
+    "t3_s3_sx1276", "LILYGO T3-S3 V1.x (SX1276)", "SX1276",
+    5, 3, 6, 7, 8,
+    9, 33, 34,
+    -1, -1,
+    18, 17, -1,
+    14, 2, 11, 13,
+    37, 1, 2.0f,
     false};
 #elif defined(MS_BOARD_HELTEC_V4)
 // ESP32-S3R2, 2 MB PSRAM, 16 MB flash, native USB, SX1262 with 1.8 V TCXO on

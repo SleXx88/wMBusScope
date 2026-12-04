@@ -41,6 +41,7 @@ constexpr uint8_t IrqFlags1 = 0x3E;
 constexpr uint8_t IrqFlags2 = 0x3F;
 constexpr uint8_t DioMapping1 = 0x40;
 constexpr uint8_t Version = 0x42;
+constexpr uint8_t Tcxo = 0x4B;
 constexpr uint8_t BitrateFrac = 0x5D;
 }  // namespace reg
 

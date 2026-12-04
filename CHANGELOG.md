@@ -2,6 +2,13 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## Noch nicht veröffentlicht
+
+* Sechs weitere Boards mit dem gleichen 0,96 Zoll OLED: Heltec WiFi LoRa 32 V1, V2 und V3, LILYGO T3-S3 V1.x mit SX1262 oder SX1276 und LILYGO T3 V1.6.1 in der Ausführung mit TCXO. Die Pinbelegungen stammen aus den Unterlagen der Hersteller und wurden mit einer zweiten Quelle abgeglichen. Auf Hardware getestet ist keines davon, Rückmeldungen sind willkommen.
+* Der SX1276 Treiber kann jetzt einen TCXO statt eines Quarzes nutzen (nötig für die T3 V1.6.1 TCXO Ausführung).
+* Heltec V2 und V3 zeichnen wie der V4 im internen Flash auf (eigene Partitionstabelle für 8 MB).
+* Hilfe: neuer Abschnitt „Unterstützte Boards“.
+
 ## 1.0.0-beta.1 (2026-12-05)
 
 Erste öffentliche Version. Inhaltlich entspricht sie dem internen Entwicklungsstand 0.9.20 und bringt alles mit, was in den Abschnitten darunter beschrieben ist. Neu gegenüber 0.9.20 sind nur die Versionsnummer, dieses Changelog und fertige Firmware-Dateien zum Flashen ohne PlatformIO.

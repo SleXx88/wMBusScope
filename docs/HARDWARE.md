@@ -34,6 +34,12 @@ Quellen:
 
 * Xinyuan-LilyGO/LilyGo-LoRa-Series, `examples/Factory/utilities.h` (MIT, Stand 2025-07-07)
 * PlatformIO-Varianten `ttgo-lora32-v1`, `ttgo-lora32-v2`, `ttgo-lora32-v21new` (Arduino-ESP32 2.0.17)
+* Heltec V1/V2/V3: Arduino-ESP32-2.0.17-Varianten `heltec_wifi_lora_32`, `heltec_wifi_lora_32_V2`,
+  `heltec_wifi_lora_32_V3` und Meshtastic `variants/esp32/heltec_v1`, `heltec_v2.1`, `variants/esp32s3/heltec_v3`
+* T3-S3 V1.x und T3 V1.6.1 TCXO: LILYGO `utilities.h` (s. o.) und Meshtastic `variants/esp32s3/tlora_t3s3_v1`
+
+Die Profile ab Heltec V1 in der Tabelle wurden am 05.12.2026 ohne Hardware angelegt (D42). Jede Pinbelegung ist
+aus zwei Quellen abgeglichen, geprüft ist nur, dass die Firmware baut.
 
 | Env | Board | Radio SCK/MISO/MOSI/CS/RST | DIO0/1/2 | OLED SDA/SCL/RST | SD SCK/MISO/MOSI/CS | LED | Bat-ADC | Status |
 |---|---|---|---|---|---|---|---|---|
@@ -42,7 +48,12 @@ Quellen:
 | `ttgo_lora32_v1_0_sx1276` | LoRa32 V1.0 | 5/19/27/18/14 | 26/–/– | 4/15/16 | – | 2 | – | build passed |
 | `ttgo_lora32_v2_0_sx1276` | LoRa32 V2.0 | 5/19/27/18/12 | 26/–/– | 21/22/16 | 14/2/15/13 | – (LED 22 = SCL) | – | build passed |
 | `heltec_v4_sx1262` | Heltec WiFi LoRa 32 V4 (ESP32-S3R2) | 9/11/10/8/12, BUSY 13 | –/14/– | 17/18/21 (Vext 36, LOW = an) | – (kein Slot; Aufzeichnung im internen Flash, D25) | – | – | **verified reception** C1 (eigener Zähler, Bestückung KCT8103L); empfängt ~77 % der Frames des T3 (mit der kleineren mitgelieferten Antenne), siehe TEST_REPORT 0.9.5; mit montierter WLAN-Antenne ~82 % (TEST_REPORT 0.9.7). GC1109-Bestückung (V4.2) **hardware tested** (eigene Zähler mit gültiger CRC, 03.12.2026), auf dem geprüften Board ~36 dB weniger RSSI als V4.3, Frontend ohne Einfluss – vermutlich Hardware, siehe TEST_REPORT 04.12.2026 |
-| T3-S3 SX1276/SX1262 | – | – | – | – | – | – | – | not tested, noch kein Env |
+| `t3_v1_6_tcxo_sx1276` | T3 V1.6.1 TCXO | 5/19/27/18/23, TCXO-EN 33 | 26/–/32 | 21/22/– | 14/2/15/13 (eigener Bus) | 25 | 35 (1:2) | build passed |
+| `heltec_v1_sx1276` | Heltec WiFi LoRa 32 V1 (4 MB) | 5/19/27/18/14 | 26/–/32 | 4/15/16 | – | 25 | – | build passed |
+| `heltec_v2_sx1276` | Heltec WiFi LoRa 32 V2/V2.1 (8 MB) | 5/19/27/18/14 | 26/35/34 | 4/15/16 (Vext 21, LOW = an) | – (Aufzeichnung im Flash) | 25 | – | build passed |
+| `heltec_v3_sx1262` | Heltec WiFi LoRa 32 V3/V3.1/V3.2 (ESP32-S3FN8) | 9/11/10/8/12, BUSY 13 | –/14/– | 17/18/21 (Vext 36, LOW = an) | – (Aufzeichnung im Flash) | 35 | – | build passed |
+| `t3_s3_sx1262` | T3-S3 V1.x SX1262 (ESP32-S3, 2 MB PSRAM) | 5/3/6/7/8, BUSY 34 | –/33/– | 18/17/– | 14/2/11/13 (eigener Bus) | 37 | 1 (1:2) | build passed |
+| `t3_s3_sx1276` | T3-S3 V1.x SX1276 (ESP32-S3, 2 MB PSRAM) | 5/3/6/7/8 | 9/33/34 | 18/17/– | 14/2/11/13 (eigener Bus) | 37 | 1 (1:2) | build passed |
 
 Quellen Heltec V4: Heltec-Wiki (Pinbelegung, „FEM Control Pins“, Hardware-Änderungsprotokoll V4.3.1),
 Meshtastic `variants/esp32s3/heltec_v4/variant.h`, MeshCore `variants/heltec_v4/LoRaFEMControl.cpp`
@@ -80,3 +91,18 @@ Hinweise:
 * Ein Reset per RTS (EN-Pin) meldet das ESP32 als `power_on`. Das ist normales Chipverhalten.
 * Die SX1278-Varianten (433 MHz) und 2,4-GHz-Varianten (SX1280) sind für
   wM-Bus 868 MHz **nicht geeignet** und haben keine Profile.
+* **T3 V1.6.1 TCXO:** GPIO33 versorgt den TCXO und muss vor dem Reset des Funkchips HIGH sein; DIO1 ist dort
+  nicht verdrahtet. Der Treiber setzt zusätzlich `RegTcxo` (0x4B) auf 0x19 (TcxoInputOn), solange der Chip schläft.
+  Das Profil nur für die TCXO-Ausführung verwenden: Auf dem normalen T3 V1.6 ist GPIO33 der Ausgang DIO1 des
+  Funkchips, dort würden zwei Ausgänge gegeneinander arbeiten. Umgekehrt (normales Profil auf TCXO-Board) bleibt
+  der TCXO aus und das Board empfängt nichts.
+* **Heltec V2/V3:** Das Display hängt an der geschalteten Versorgung Vext (V2 GPIO21, V3 GPIO36, LOW = an).
+  Der V3 hat anders als der V4 einen USB-UART-Wandler (CP2102), die serielle Schnittstelle läuft also über UART0.
+  Funk und Display sind wie beim V4 verdrahtet, es fehlt nur das Frontend mit LNA.
+* **Heltec V1:** DIO1 ist laut Meshtastic nicht auf allen Platinen verbunden, deshalb liest die Firmware den FIFO
+  per Abfrage wie beim LoRa32 V1.0. Mit 4 MB Flash und ohne SD gibt es keinen Verlauf.
+* **T3-S3:** Natives USB wie beim Heltec V4. GPIO3 (Radio MISO) ist ein Strapping-Pin des S3 und wird nur
+  gelesen. Die SX1262-Ausführung nutzt TCXO 1,8 V über DIO3 und DIO2 als RF-Schalter.
+* **Ohne Profil:** Heltec Wireless Stick (kleineres 64 × 32-OLED), Wireless Stick Lite und Wireless Tracker
+  (kein passendes Display), LILYGO T-Beam (Display nur optional, Funkchip über PMU versorgt), T-Beam Supreme
+  (SH1106 1,3"), LILYGO T3 V3.0 (Funkdetails des SX1262 nicht belegt). Siehe D42.

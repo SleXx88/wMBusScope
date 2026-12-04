@@ -26,6 +26,12 @@ BOARDS = {  # env -> (file name part, description, test status)
     "t3_v1_3_sx1276": ("t3-v1.3", "LILYGO T3 V1.3 (SX1276)", "nicht auf Hardware getestet"),
     "ttgo_lora32_v1_0_sx1276": ("lora32-v1.0", "TTGO LoRa32 V1.0 (SX1276)", "nicht auf Hardware getestet"),
     "ttgo_lora32_v2_0_sx1276": ("lora32-v2.0", "TTGO LoRa32 V2.0 (SX1276)", "nicht auf Hardware getestet"),
+    "t3_v1_6_tcxo_sx1276": ("t3-v1.6-tcxo", "LILYGO T3 V1.6.1 TCXO (SX1276)", "nicht auf Hardware getestet"),
+    "t3_s3_sx1262": ("t3-s3-sx1262", "LILYGO T3-S3 V1.x (SX1262)", "nicht auf Hardware getestet"),
+    "t3_s3_sx1276": ("t3-s3-sx1276", "LILYGO T3-S3 V1.x (SX1276)", "nicht auf Hardware getestet"),
+    "heltec_v3_sx1262": ("heltec-v3", "Heltec WiFi LoRa 32 V3 / V3.1 / V3.2 (SX1262)", "nicht auf Hardware getestet"),
+    "heltec_v2_sx1276": ("heltec-v2", "Heltec WiFi LoRa 32 V2 / V2.1 (SX1276)", "nicht auf Hardware getestet"),
+    "heltec_v1_sx1276": ("heltec-v1", "Heltec WiFi LoRa 32 V1 (SX1276)", "nicht auf Hardware getestet"),
 }
 
 
