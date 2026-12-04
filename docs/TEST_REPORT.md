@@ -1300,3 +1300,20 @@ Danach NVS-Sicherung auf COM9 zurückgespielt (wieder im Heimnetz, Display im No
 0.9.20 samt Weboberfläche auf Heltec V4.3 (COM8) und T3 V1.6 (COM7) geladen, jeweils im ersten Versuch. Alle drei
 Boards melden über HTTP `firmware` 0.9.20 und Empfang `scanning`.
 
+
+## 1.0.0-beta.1 – Release-Dateien auf echter Hardware (2026-12-05)
+
+Geprüft wurden die Dateien aus `dist/1.0.0-beta.1/` (`tools/make_release.py`), also genau das, was im GitHub-Release liegt,
+geflasht mit esptool statt `pio run -t upload`.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Erster Build der Release-Dateien | **Fehler gefunden:** Komplett-Dateien ohne Bootloader und Partitionstabelle (Pfade mit Leerzeichen stehen im PlatformIO-Befehl in Anführungszeichen und wurden übersprungen). Heltec V4.2 startete danach nicht (`invalid header: 0xffffffff`). Behoben vor der Veröffentlichung, das Skript prüft jetzt das Image-Magic `0xE9` am Bootloader-Offset |
+| Erstinstallation Heltec V4.2 (COM9): `…-heltec-v4-komplett.bin` an 0x0 + `…-web.bin` an 0xef0000 | startet mit `firmware` 1.0.0-beta.1, leere Einstellungen, Display im Einrichtungsmodus (`setup`) |
+| Danach NVS-Sicherung auf COM9 zurückgespielt | Heimnetz verbunden, Display im Normalbetrieb, 2 Zähler erhalten |
+| Update Heltec V4.3 (COM8): `…-firmware.bin` an 0x10000 + Web | 1.0.0-beta.1, WLAN und 2 Zähler erhalten |
+| Update T3 V1.6 (COM7): `…-firmware.bin` an 0x10000 + Web an 0x3d0000 | 1.0.0-beta.1, WLAN, MQTT und 4 Zähler erhalten |
+| Empfang nach ca. 5 min (nachts, nur AMR alle 450 s) | alle drei `scanning` C1T1, je 1 eigenes Telegramm |
+| Weboberfläche | gleiches Bundle `app.7994b94d19.js` auf allen drei Boards, Info-Seite mit GPL-3.0-or-later und Hinweis „Vorabversion“ |
+
+Nicht geprüft: die Release-Dateien für T3 V1.3 und TTGO LoRa32 V1.0/V2.0 (keine Hardware), der Browser-Flasher esptool-js.
