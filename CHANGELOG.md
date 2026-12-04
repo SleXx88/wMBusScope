@@ -1,0 +1,54 @@
+# Änderungen
+
+Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
+
+## 1.0.0-beta.1 (2026-12-05)
+
+Erste öffentliche Version. Inhaltlich entspricht sie dem internen Entwicklungsstand 0.9.20 und bringt alles mit, was in den Abschnitten darunter beschrieben ist. Neu gegenüber 0.9.20 sind nur die Versionsnummer, dieses Changelog und fertige Firmware-Dateien zum Flashen ohne PlatformIO.
+
+Warum Beta: Der Empfang läuft auf drei Boards im Alltag, aber der 24-Stunden-Dauertest steht noch aus, S1 und Updates über das Netzwerk fehlen, und im Funkbetrieb geprüft ist bisher vor allem der QUNDIS Q water 5.5. Rückmeldungen mit anderen Zählern und Boards helfen sehr.
+
+## Interne Entwicklung vor der Veröffentlichung
+
+Die folgenden Versionen sind in einem privaten Repository entstanden. Ihre einzelnen Commits enthalten Messdaten aus der Wohnung des Entwicklers und wurden deshalb nicht übernommen. Was sich geändert hat, steht hier zusammengefasst; die Begründungen stehen in [docs/DECISIONS.md](docs/DECISIONS.md) (D1 bis D40), die Messungen in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+
+### 0.9.18 bis 0.9.20 (4. Dezember 2026)
+* Neuer Name wMBusScope und eigenes Logo (vorher MeterScope und kurz WMBusRadar)
+* Info-Seite mit Version, Lizenz und allen verwendeten Komponenten, überarbeitete Hilfe
+* Startlogo auf dem Display, eigener Einrichtungsbildschirm mit WLAN-Passwort und QR-Code
+* Lizenz GPL-3.0-or-later
+
+### 0.9.14 bis 0.9.17 (4. Dezember 2026)
+* Status-LED mit Blinkmustern, Verbrauch und 7-Tage-Diagramm auf dem Display
+* Tagesverlauf je Stunde, Dashboard mit wechselnden Ansichten
+* Zeitzonenfehler bei der Aufzeichnung behoben
+* Weniger Arbeitsspeicherspitzen beim Seitenaufbau auf dem T3
+
+### 0.9.5 bis 0.9.13 (3. und 4. Dezember 2026)
+* Unterstützung für den Heltec WiFi LoRa 32 V4 mit SX1262, beide Bestückungen des Funk-Frontends
+* Empfang des SX1262 in mehreren Messreihen verbessert: Präambeldetektor, Filterbreite 187 kHz, Toleranz für ein gekipptes Bit im Frame-Typ, WLAN-Sendeleistung abhängig vom Empfangspegel
+* Aufzeichnung im internen Flash für Boards ohne SD-Slot, Flash-Belastung gemessen und gesenkt
+* WLAN-Einrichtung über das Geräte-WLAN repariert
+
+### 0.9.0 bis 0.9.4 (2. und 3. Dezember 2026)
+* Gerätekatalog mit 1591 Herstellerkennungen und 139 Gerätefamilien, Kompatibilitätsseite
+* Decoder für QUNDIS, Techem und Ei Electronics, AES-Entschlüsselung mit eigenem Schlüssel je Zähler
+* Hardwareerkennung, Meldung der verfügbaren Funktionen, zentraler Speicherplan
+* Funkschnittstelle so umgebaut, dass weitere Funkchips dazukommen können
+
+### 0.6.0 bis 0.8.0 (2. Dezember 2026)
+* Zusatzwerte eigener Zähler: Stichtag, Monatswert, Fehlerdatum, Batterie und Störung
+* Einstellbares Display mit Seitenauswahl, Nachtmodus und Taster
+* Aufzeichnung auf SD-Karte mit Tageswerten und Verbrauchsverlauf
+* E-Mail-Berichte und Warnungen
+
+### 0.5.0 bis 0.5.2 (2. Dezember 2026)
+* MQTT mit Home Assistant Discovery
+* Zähler lassen sich direkt aus der Liste der Geräte in Reichweite übernehmen
+
+### 0.1.0 bis 0.4.0 (1. Dezember 2026)
+* Boardprofile, USB-Diagnose, Erkennung des SX1276
+* Empfang von C1 und T1, CRC, Kopfdaten, Liste eigener Zähler, Ringpuffer
+* Erster eigener Zähler empfangen und mit der Anzeige am Zähler abgeglichen
+* Netzwerkverwaltung mit Bestätigung und Rückfall, REST API, WebSocket, Weboberfläche, Display
+* Liste aller Geräte in Reichweite, Verbrauchswerte aus unverschlüsselten Telegrammen

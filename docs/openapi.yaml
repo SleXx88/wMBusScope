@@ -1,0 +1,602 @@
+openapi: 3.0.3
+info:
+  title: wMBusScope API
+  version: 0.9.3
+  description: |
+    Local API of the wMBusScope (formerly WMBusRadar, MeterScope) wireless M-Bus diagnostics receiver.
+    Since 0.9.5 token authentication is switched off in the firmware
+    (docs/DECISIONS.md D24): GET /access reports token_auth false, mode
+    "open" and an empty token_required_for list, no endpoint asks for the
+    token and PUT /access answers not_supported. The rest of this paragraph
+    applies only to builds with core::kTokenAuthEnabled = true.
+    Access modes (GET /access): in "open" mode (default) the API is usable
+    without authentication from the local network, except the critical actions
+    PUT /network, POST /network/confirm|rollback|reset, POST /system/restart and
+    PUT /access, which always require `Authorization: Bearer <token>`. In
+    "token" mode every endpoint except /health, /access and /openapi.json needs
+    the token. The token is only available via USB
+    (`python tools/wmbusscope.py auth fetch`). Plain HTTP: use only in trusted
+    local networks; no port forwarding.
+    Telegrams (raw data, statistics) are stored only for whitelisted meters.
+    GET /devices lists header metadata of all devices in range (RAM only).
+    WebSocket /ws/live (ticket from POST /ws/ticket): typed events hello,
+    telegram (brief form: header fields and raw_hex, records_status "omitted";
+    details via GET /telegrams/{seq}), status, statistics, gap. At most 2 live
+    views; when a third connects, the oldest is closed with close code 4001
+    ("other_view_active") and should not reconnect automatically.
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    MailConfig:
+      type: object
+      description: "Flat fields; omitted fields stay unchanged"
+      properties:
+        enabled: {type: boolean}
+        host: {type: string, maxLength: 64}
+        port: {type: integer, minimum: 1, maximum: 65535}
+        security: {type: string, enum: [starttls, tls, none], description: "none only without login (local relay)"}
+        verify_certificate: {type: boolean, description: "check the server certificate against the embedded Mozilla root CAs"}
+        username: {type: string, maxLength: 64}
+        password: {type: string, maxLength: 64, writeOnly: true, description: "empty/absent = unchanged"}
+        password_clear: {type: boolean}
+        from: {type: string, format: email}
+        from_name: {type: string, maxLength: 32}
+        recipients: {type: string, description: "up to 3 addresses, comma separated"}
+        daily_enabled: {type: boolean}
+        daily_time: {type: string, example: "07:00"}
+        weekly_enabled: {type: boolean}
+        weekly_day: {type: integer, minimum: 1, maximum: 7, description: "1 = Monday"}
+        weekly_time: {type: string}
+        monthly_enabled: {type: boolean}
+        monthly_day: {type: integer, minimum: 1, maximum: 28}
+        monthly_time: {type: string}
+        content_readings: {type: boolean}
+        content_consumption: {type: boolean}
+        content_daily_table: {type: boolean}
+        content_reception: {type: boolean}
+        content_system: {type: boolean}
+        alert_silent: {type: boolean}
+        alert_silent_hours: {type: integer, minimum: 1, maximum: 168}
+        alert_status: {type: boolean}
+        alert_limit: {type: boolean}
+        alert_limit_value: {type: number, description: "per day, in the unit of the meter"}
+        alert_leak: {type: boolean}
+        alert_sd: {type: boolean}
+        alert_restart: {type: boolean}
+        alert_repeat_hours: {type: integer, minimum: 1, maximum: 168}
+    DisplayConfig:
+      type: object
+      properties:
+        enabled: {type: boolean}
+        hardware: {type: string, enum: [board, custom]}
+        driver: {type: string, enum: [ssd1306, sh1106]}
+        geometry: {type: string, enum: [128x64, 128x32]}
+        sda: {type: integer, description: "custom hardware only"}
+        scl: {type: integer}
+        rst: {type: integer, description: "-1 = none"}
+        i2c_addr: {type: string, description: "auto or 0x08-0x77"}
+        i2c_hz: {type: integer, enum: [100000, 400000]}
+        rotate_180: {type: boolean}
+        invert: {type: boolean}
+        contrast: {type: integer, minimum: 1, maximum: 255}
+        pages: {type: array, description: "consumption and chart: one page per own meter each, from the stored daily values (needs the SD/flash log)", items: {type: string, enum: [overview, meters, radio, network, system, consumption, chart]}}
+        page_seconds: {type: integer, minimum: 2, maximum: 120}
+        auto_rotate: {type: boolean}
+        power: {type: string, enum: [always_on, timeout, on_demand]}
+        timeout_s: {type: integer, minimum: 5, maximum: 3600}
+        wake_on_telegram: {type: boolean}
+        night: {type: boolean}
+        night_from: {type: string, description: "HH:MM local time (network time zone)"}
+        night_to: {type: string}
+        night_action: {type: string, enum: [dim, off]}
+        pixel_shift: {type: boolean}
+        button_gpio: {type: integer, description: "-1 = none; input only"}
+        button_active_low: {type: boolean}
+        button_pull: {type: string, enum: [none, up, down]}
+    MqttConfig:
+      type: object
+      properties:
+        enabled: {type: boolean}
+        host: {type: string, maxLength: 64, description: "hostname or IPv4; empty = not configured"}
+        port: {type: integer, minimum: 1, maximum: 65535, default: 1883}
+        username: {type: string, maxLength: 64}
+        password: {type: string, maxLength: 64, writeOnly: true, description: "empty/absent = unchanged"}
+        password_clear: {type: boolean, writeOnly: true}
+        client_id: {type: string, maxLength: 32, description: "empty = wmbusscope-<mac6>"}
+        topic_prefix: {type: string, maxLength: 32, default: wmbusscope}
+        discovery: {type: boolean, default: true, description: "Home Assistant MQTT discovery"}
+        discovery_prefix: {type: string, maxLength: 32, default: homeassistant}
+        raw_telegrams: {type: boolean, default: false, description: "forward own raw telegrams to <base>/meter/<id>/telegram"}
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: {type: string, example: validation_failed}
+            message: {type: string}
+            details: {nullable: true}
+            request_id: {type: string, example: 0000002a}
+    Telegram:
+      type: object
+      description: One received telegram of an own (whitelisted) meter.
+      properties:
+        schema_version: {type: integer, example: 1}
+        boot_id: {type: string}
+        seq: {type: integer, description: monotonic per boot}
+        received_at_utc: {type: string, nullable: true, format: date-time}
+        uptime_ms: {type: integer}
+        time_quality: {type: string, enum: [unsynced, ntp]}
+        meter_id: {type: string, example: "12345678", description: 8 digits incl. leading zeros}
+        meter_name: {type: string}
+        manufacturer: {type: string, nullable: true, example: QDS}
+        manufacturer_code: {type: string, example: "0x4493"}
+        version: {type: integer}
+        device_type: {type: string, example: "0x07"}
+        device_type_name: {type: string, example: water}
+        mode: {type: string, enum: [C1, T1, S1, unknown]}
+        frequency_hz: {type: integer}
+        rssi_dbm: {type: number}
+        length: {type: integer, description: bytes in raw_hex}
+        l_field: {type: integer}
+        frame_format: {type: string, enum: [A, B, unknown]}
+        raw_format: {type: string, enum: [c1_frame_a_link_layer_with_crc, c1_frame_b_link_layer_with_crc, t1_3of6_decoded_link_layer_with_crc]}
+        crc_status: {type: string, enum: [valid, invalid, not_checked]}
+        c_field: {type: string}
+        ci: {type: string, nullable: true}
+        tpl_ci: {type: string, nullable: true}
+        ell: {type: boolean}
+        security_mode: {type: integer, nullable: true}
+        encrypted_blocks: {type: integer, nullable: true}
+        config_field: {type: string}
+        access_no: {type: integer}
+        decode_status: {type: string, enum: [not_attempted, key_required, unencrypted_not_decoded, unknown_format]}
+        records_status: {type: string, description: "result of the data record parser; \"omitted\" in the brief WebSocket form"}
+        raw_hex: {type: string}
+    Object:
+      type: object
+      additionalProperties: true
+  responses:
+    Ok:
+      description: OK
+      content: {application/json: {schema: {$ref: '#/components/schemas/Object'}}}
+    Accepted:
+      description: Accepted – asynchronous job or transaction started
+      content: {application/json: {schema: {$ref: '#/components/schemas/Object'}}}
+    Error:
+      description: Error
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+paths:
+  /system:
+    get: {summary: "MCU, board profile, firmware, build, uptime, boot id, memory", description: "Since 0.9.19 also `arduino` (Arduino-ESP32 core version, e.g. 2.0.17) next to `idf`.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /capabilities:
+    get:
+      summary: "Supported radio modes, interfaces and hardware functions"
+      description: |
+        Since 0.9.2 additionally `hardware` (inventory recorded at boot: chip, cores, flash, PSRAM, byte heap
+        30 s after start, radio/OLED/SD detection) and `features`: one object per feature with `state` and,
+        unless available, a German `reason` for display. States: `available`, `not_built` (not in this
+        firmware), `no_hardware`, `insufficient_memory`, `disabled` (user or safe mode), `error` (hardware
+        present but faulty, e.g. SD card full). Feature keys: radio_rx, mode_c1, mode_t1, mode_s1,
+        payload_decoding, device_list, usb_serial, wifi, http_api, websocket, web_ui, oled, sd_logging, history,
+        mqtt, home_assistant_discovery, mqtt_tls, email, email_tls, ota, battery. Clients must ignore unknown
+        keys. The older booleans (`interfaces`, `modes`, `radio_detected`) stay unchanged. Reporting only:
+        no feature changes behaviour because of this report.
+        Since 0.9.3 `resources`: the memory plan computed once at boot (tier `no_psram`/`psram`, list and
+        page sizes, live views, buffered responses, web server reserve) and `allocated` (actual capacities
+        and bytes; fewer than planned only if an allocation failed).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hardware:
+                    type: object
+                    properties:
+                      chip_model: {type: string}
+                      chip_revision: {type: integer}
+                      cores: {type: integer}
+                      cpu_mhz: {type: integer}
+                      flash_size: {type: integer}
+                      psram_size: {type: integer, description: "0 = no PSRAM"}
+                      heap_8bit_free_after_start: {type: integer, nullable: true, description: "byte-addressable heap 30 s after boot, null before"}
+                      heap_8bit_max_block_after_start: {type: integer, nullable: true}
+                      heap_captured_at_ms: {type: integer, nullable: true}
+                      radio:
+                        type: object
+                        properties:
+                          expected_family: {type: string}
+                          detected: {type: boolean}
+                          reg_version: {type: string, description: "SX1276 only: RegVersion, e.g. 0x12"}
+                          ident: {type: string, description: "SX1262 only (since 0.9.5): version string from register 0x0320, e.g. 'SX1261 V2D 2D02' (the same string is reported by SX1261 and SX1262)"}
+                          frontend: {type: string, enum: [none, KCT8103L, GC1109], description: "RF front end between antenna and radio (since 0.9.5); Heltec V4 is detected by the idle level of the CSD pin"}
+                          frontend_rx_lna: {type: boolean, description: "front end set to the receive path with LNA; never to transmit"}
+                          driver:
+                            type: object
+                            description: "Limits reported by the radio driver (since 0.9.4)"
+                            properties:
+                              family: {type: string, example: SX1276}
+                              max_frame_bytes: {type: integer, description: "longest on-air frame after the sync word that can be received"}
+                              frame_length_limited_by_chip: {type: boolean, description: "true if the chip (not the receive buffer) sets max_frame_bytes. Both drivers stream long frames out of the chip (SX1262: long packet method, AN1200.53), so this is false today"}
+                              rssi: {type: boolean}
+                              irq: {type: string, enum: [interrupt, polling]}
+                      oled: {type: object, properties: {in_profile: {type: boolean}, detected: {type: boolean}}}
+                      sd: {type: object, properties: {slot_in_profile: {type: boolean}, state: {type: string}}}
+                      battery_adc_in_profile: {type: boolean}
+                  resources:
+                    type: object
+                    properties:
+                      tier: {type: string, enum: [no_psram, psram]}
+                      source: {type: string, enum: [auto, auto+build_flags]}
+                      buffers_in_psram: {type: boolean}
+                      max_devices: {type: integer}
+                      telegram_ring: {type: integer}
+                      live_views: {type: integer}
+                      telegrams_per_page: {type: integer}
+                      devices_per_page: {type: integer}
+                      json_in_flight: {type: integer}
+                      web_min_block: {type: integer}
+                      web_min_free: {type: integer}
+                      ws_queue_per_client: {type: integer}
+                      allocated: {type: object, properties: {devices: {type: integer}, devices_bytes: {type: integer}, telegram_ring: {type: integer}, telegram_ring_bytes: {type: integer}}}
+                  features:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required: [state]
+                      properties:
+                        state: {type: string, enum: [available, not_built, no_hardware, insufficient_memory, disabled, error]}
+                        reason: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /status:
+    get: {summary: "Radio, network, MQTT, memory and system state", description: "Since 0.9.2 also `board_name` and `network.transaction_state` (none|testing|awaiting_confirmation|...), so a client can start with this request alone. GET responses may return 503 `low_memory` while 3 other JSON responses are still being sent; retry after a short delay.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /health:
+    get: {summary: "Health (ok/degraded/error) with warnings – no authentication", security: [], responses: {'200': {$ref: '#/components/responses/Ok'}}}
+  /diagnostics:
+    get: {summary: "Hardware diagnosis (incl. hardware.inventory since 0.9.2), counters, task stack reserves, API counters", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /diagnostics/selftest:
+    post: {summary: "Non-destructive self test", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /radio:
+    get: {summary: "Active and saved radio configuration", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Apply a validated profile (not persisted)"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [profile], properties: {profile: {type: string, example: C1T1}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /radio/profiles:
+    get: {summary: "Validated profiles incl. unsupported ones (supported=false: not built into this firmware or not receivable by the board''s radio chip)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /radio/defaults:
+    post: {summary: "Apply default profile (not persisted)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /radio/save:
+    post:
+      summary: "Persist active profile and autostart"
+      requestBody: {required: false, content: {application/json: {schema: {type: object, properties: {autostart: {type: boolean}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /scan/start:
+    post: {summary: "Start reception (idempotent)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /scan/stop:
+    post: {summary: "Stop reception (idempotent)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /scan/status:
+    get: {summary: "Profile, run time, counters, reception gaps", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /meters:
+    get: {summary: "Own meters (whitelist) with reception statistics, value_source, extras (due_value/due_date, month_value/month_date, flow, temperatures, power, error_date) and meter_status (TPL status byte)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    post:
+      summary: "Add own meter"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [id], properties: {id: {type: string, pattern: '^[0-9A-Fa-f]{8}$'}, manufacturer: {type: string, pattern: '^[A-Za-z]{3}$'}, name: {type: string, maxLength: 24}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /meters/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    put:
+      summary: "Rename meter"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [name], properties: {name: {type: string, maxLength: 24}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+    delete: {summary: "Remove meter from whitelist (also deletes its AES key)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /meters/{id}/key:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    put:
+      summary: "Store the AES-128 key of an own meter (write-only, token required). Used for OMS security mode 5 and QUNDIS walk-by blocks. The key is never returned; GET /meters shows key_set."
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [key], properties: {key: {type: string, pattern: '^[0-9A-Fa-f]{32}$', writeOnly: true}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+    delete: {summary: "Delete the stored key of an own meter (token required)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /catalog:
+    get: {summary: "Catalog summary: number of manufacturers, device families and detection triples; decoders; device classes; support levels 1-6 and families per level; encryption states; supported decryption methods", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /catalog/manufacturers:
+    get:
+      summary: "Manufacturer codes (DLMS FLAG list), searchable"
+      parameters:
+        - {name: q, in: query, schema: {type: string}, description: "substring of the 3-letter code or the name (case-insensitive)"}
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, default: 50, maximum: 100}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /catalog/families:
+    get:
+      summary: "Known device families with detection triples (manufacturer,version,type), device class, decoder and support level"
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: class, in: query, schema: {type: string}, description: "device class, see GET /catalog"}
+        - {name: manufacturer, in: query, schema: {type: string, pattern: '^[A-Za-z]{3}$'}}
+        - {name: min_level, in: query, schema: {type: integer, minimum: 0, maximum: 6}}
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, default: 15, maximum: 15}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /catalog/lookup:
+    get:
+      summary: "Identify a device from its link-layer header: manufacturer_name, medium, device_class, model, family, model_certainty (identified|suspected|none), driver, support_level"
+      parameters:
+        - {name: manufacturer, in: query, required: true, schema: {type: string, pattern: '^[A-Za-z]{3}$'}}
+        - {name: version, in: query, required: true, schema: {type: string}, description: "hex, e.g. 1A"}
+        - {name: type, in: query, required: true, schema: {type: string}, description: "hex device type / medium, e.g. 07"}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /telegrams:
+    get:
+      summary: "Own telegrams from the RAM ring buffer (oldest first)"
+      parameters:
+        - {name: after_seq, in: query, schema: {type: integer, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, default: 4, maximum: 8}}
+        - {name: meter_id, in: query, schema: {type: string}}
+        - {name: values, in: query, schema: {type: boolean, default: false}, description: "include the named value list (forces limit=1); GET /telegrams/{seq} always includes it"}
+        - {name: records, in: query, schema: {type: boolean, default: true}, description: "records=0: omit the EN 13757-3 data record list (~1.4 KB instead of ~2.6 KB per telegram). GET /telegrams/{seq} always includes it"}
+        - {name: brief, in: query, schema: {type: boolean, default: false}, description: "brief=1: header fields and raw_hex only, same form as the WebSocket telegram event (~1.0 KB per telegram, records_status \"omitted\"); the web UI list uses it"}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  oldest_seq: {type: integer}
+                  newest_seq: {type: integer}
+                  gap: {type: boolean, description: records after after_seq were overwritten}
+                  items: {type: array, items: {$ref: '#/components/schemas/Telegram'}}
+        default: {$ref: '#/components/responses/Error'}
+  /telegrams/{seq}:
+    parameters: [{name: seq, in: path, required: true, schema: {type: integer}}]
+    get: {summary: "One telegram if still buffered", responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Telegram'}}}}, default: {$ref: '#/components/responses/Error'}}}
+  /statistics:
+    get: {summary: "Aggregated reception and quality counters", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /logs:
+    get:
+      summary: "Redacted system log (paginated)"
+      parameters:
+        - {name: after_seq, in: query, schema: {type: integer, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, default: 24, maximum: 24}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /network:
+    get: {summary: "Actual network state, saved configuration (redacted) and transaction", description: "`transaction.last_result` is none|testing|connected_awaiting_confirmation|confirmed|manual_rollback|connect_failed|confirm_timeout|rolled_back_after_reset|network_reset. Since 0.9.6 `transaction.sta_reason` (wifi_err_reason_t, e.g. 201 no AP found, 202/15/204 authentication) accompanies connect_failed.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Validate and test a candidate configuration (must be confirmed)"
+      description: Empty/missing passwords mean unchanged; use password_clear to remove. Auto-rollback after confirm_timeout_s or on reset.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sta:
+                  type: object
+                  properties:
+                    enabled: {type: boolean}
+                    ssid: {type: string, maxLength: 32}
+                    password: {type: string, minLength: 8, maxLength: 63}
+                    password_clear: {type: boolean}
+                    dhcp: {type: boolean}
+                    ip: {type: string, format: ipv4}
+                    mask: {type: string, format: ipv4}
+                    prefix: {type: integer, minimum: 1, maximum: 30}
+                    gateway: {type: string, format: ipv4}
+                    dns1: {type: string, format: ipv4}
+                    dns2: {type: string, format: ipv4}
+                hostname: {type: string, pattern: '^[a-z0-9-]{1,32}$'}
+                mdns: {type: boolean}
+                ntp_server: {type: string}
+                timezone: {type: string}
+                confirm_timeout_s: {type: integer, minimum: 30, maximum: 900}
+                ap:
+                  type: object
+                  properties:
+                    mode: {type: string, enum: [fallback, always, 'off']}
+                    ssid: {type: string}
+                    password: {type: string, minLength: 8, maxLength: 63}
+                    password_clear: {type: boolean}
+                    channel: {type: integer, minimum: 1, maximum: 13}
+      responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Error'}}
+  /network/scan:
+    post: {summary: "Start asynchronous WLAN scan (job)", responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Error'}}}
+  /network/confirm:
+    post: {summary: "Confirm the tested candidate (persist)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /network/rollback:
+    post: {summary: "Abort candidate or re-test the previous configuration", responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Error'}}}
+  /network/reset:
+    post:
+      summary: "Reset network settings to factory (setup AP); meters/radio unaffected"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [confirm], properties: {confirm: {type: string, enum: [RESET]}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /jobs/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+    get: {summary: "Job status (network scan, MQTT connection test)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /storage:
+    get: {summary: "Storage status: LittleFS, RAM ring and the log medium (sd.medium = sd | flash | none; state, capacity, free space, min_free_bytes, logging settings, counters incl. flushes/flush_max_ms, next_flush_in_s on flash, pins on SD) and flash_wear (erase/write counters since boot for the log partition mslog, NVS and other partitions, measured at the partition API; flash_jedec_id)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Logging settings (NVS ms_sd): logging on/off (default off on flash), raw HEX in the telegram files, retention in months (0 = keep everything), flush_minutes (flash only: block write interval)"
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {logging: {type: boolean}, raw_hex: {type: boolean}, retention_months: {type: integer, minimum: 0, maximum: 120}, flush_minutes: {type: integer, minimum: 1, maximum: 60}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /storage/action:
+    post:
+      summary: "mount (try again, also after eject), eject (SD only: write running daily values, unmount for safe removal) or flush (write pending telegrams now)"
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [action], properties: {action: {type: string, enum: [mount, eject, flush]}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /storage/format:
+    post:
+      summary: "Format the log medium (SD: FAT32, FAT16 for small cards; flash: LittleFS partition mslog). Deletes everything; requires confirm=FORMAT. Asynchronous job (sd_format / flash_log_format), poll /jobs/{id}."
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [confirm], properties: {confirm: {type: string, enum: [FORMAT]}}}
+      responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /storage/files:
+    get:
+      summary: "Directory listing below /meterscope on the log medium (max. 64 entries)"
+      parameters: [{name: dir, in: query, schema: {type: string, default: /meterscope}}]
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /storage/download:
+    get:
+      summary: "Download (streamed) of a file below /meterscope as text/csv attachment"
+      parameters: [{name: path, in: query, required: true, schema: {type: string, example: /meterscope/daily/12345678.csv}}]
+      responses: {'200': {description: "CSV file", content: {text/csv: {schema: {type: string}}}}, default: {$ref: '#/components/responses/Error'}}
+  /history:
+    get:
+      summary: "Consumption history of an own meter from the SD card: per day (count 1..100, consumption = last value of the day minus last value of the previous day with data; gap_days when days without reception lie in between; today = running) or per month (count 1..36), or per hour of the current day (resolution=hour: rows hour/consumption/last/telegrams up to the current hour, total, base_date = day of the starting value, partial if there is none; kept in RAM and rebuilt from the telegram files after a restart)"
+      parameters:
+        - {name: meter_id, in: query, required: true, schema: {type: string}}
+        - {name: resolution, in: query, schema: {type: string, enum: [hour, day, month], default: day}}
+        - {name: count, in: query, schema: {type: integer}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /captures:
+    get: {summary: "Same as /storage/files: the continuous SD logging replaces separate captures", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /captures/{id}/download:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    get: {summary: "Not implemented (501): use /storage/download", responses: {'501': {$ref: '#/components/responses/Error'}}}
+  /capture/start:
+    post: {summary: "Not implemented (501): logging to the SD card runs continuously", responses: {'501': {$ref: '#/components/responses/Error'}}}
+  /capture/stop:
+    post: {summary: "Not implemented (501): logging to the SD card runs continuously", responses: {'501': {$ref: '#/components/responses/Error'}}}
+  /mail:
+    get: {summary: "E-mail configuration (password never returned, only password_set), state and the last sends", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Change e-mail settings (NVS ms_mail). Server, port or user change requires the password again."
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MailConfig'}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /mail/test:
+    post:
+      summary: "Send a test mail with the stored settings merged with the body (not stored). Asynchronous job, poll /jobs/{id}."
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MailConfig'}
+      responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /mail/send:
+    post:
+      summary: "Send a report now as preview (reference values of the regular reports stay unchanged). Asynchronous job."
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [report], properties: {report: {type: string, enum: [daily, weekly, monthly]}}}
+      responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /mqtt:
+    get: {summary: "Redacted MQTT configuration (password never returned, only password_set) and live state", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Change MQTT settings (stored in NVS, reconnects). Empty/absent password = unchanged. Changing host, port or username requires the password again (password_required)."
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MqttConfig'}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /mqtt/test:
+    post:
+      summary: "Test a candidate configuration (not stored) as asynchronous job; poll /jobs/{id}"
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MqttConfig'}
+      responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /display:
+    get: {summary: "Display state, effective hardware, configuration and a GPIO overview (usable pins, reasons, warnings)", parameters: [{name: gpio, in: query, description: "0 = without the GPIO overview (state refresh)", schema: {type: integer, enum: [0, 1], default: 1}}], responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Change display settings (stored in NVS ms_disp, applied live). Pins are validated against the board profile and the ESP32."
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DisplayConfig'}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /display/action:
+    post:
+      summary: "Remote control: next, prev, wake, off, test (test pattern for 3 s)"
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [action], properties: {action: {type: string, enum: [next, prev, wake, off, test]}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /display/scan:
+    post:
+      summary: "I2C bus scan (0x08-0x77) on the given or current pins as asynchronous job; poll /jobs/{id}. The display is re-initialised afterwards."
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {sda: {type: integer}, scl: {type: integer}}}
+      responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /led:
+    get: {summary: "Status LED (D28): state (on|off|night|disabled|no_hardware), current pattern (idle, locate, safe_mode, radio_error, setup, wlan_lost, stopped, night, off), level, configuration", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Change the LED settings (stored in NVS ms_led, applied at once). A custom GPIO is checked against the chip, the board profile and the display pins."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: {type: boolean}
+                gpio: {description: "\"board\" (LED of the board profile), -1 = none, or a GPIO number", oneOf: [{type: string, enum: [board]}, {type: integer}]}
+                active_low: {type: boolean, description: "custom LED wired to 3.3 V"}
+                brightness: {type: integer, minimum: 1, maximum: 100, description: "percent (PWM)"}
+                own_telegram: {type: boolean, description: "flash on every telegram of an own meter"}
+                activity: {type: boolean, description: "faint flicker on every CRC-valid frame"}
+                warnings: {type: boolean, description: "warning patterns (radio error, no WLAN, stopped, setup, safe mode)"}
+                heartbeat: {type: boolean, description: "short glow every 5 s"}
+                night_off: {type: boolean}
+                night_from: {type: string, description: "HH:MM local time"}
+                night_to: {type: string}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /led/action:
+    post:
+      summary: "locate: blink fast for 15 s (also when the LED is switched off or at night); stop: end it"
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [action], properties: {action: {type: string, enum: [locate, stop]}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /system/restart:
+    post: {summary: "Controlled restart (after the response)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /ws/ticket:
+    post: {summary: "Single-use ticket (30 s) for the WebSocket /ws/live?ticket=...", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /access:
+    get: {summary: "Access mode, token_auth (false since 0.9.5) and list of actions that always need the token (empty when token_auth is false)", security: [], responses: {'200': {$ref: '#/components/responses/Ok'}}}
+    put:
+      summary: "Change access mode (token required); not_supported while token_auth is false"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [mode], properties: {mode: {type: string, enum: [open, token]}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /devices:
+    get:
+      summary: "Devices in range: header metadata, reception statistics and identification (manufacturer_name, medium, device_class, model, family, model_certainty, driver, support_level, encryption, meter_status). RAM only, paginated. Foreign telegrams are never decrypted."
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, default: 8, maximum: 8}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+    delete: {summary: "Clear the device list", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /discovery:
+    put:
+      summary: "Enable/disable the device list (persisted)"
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /openapi.json:
+    get: {summary: "This document – no authentication", security: [], responses: {'200': {description: OpenAPI document}}}

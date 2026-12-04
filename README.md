@@ -1,0 +1,287 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/wmbusscope-text.svg">
+  <img src="docs/logo/wmbusscope-text-dark.svg" height="72" alt="wMBusScope">
+</picture>
+
+# wMBusScope
+
+wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip einen Empfänger für Wireless M-Bus. Das ist der Funkstandard, über den viele Wasserzähler, Wärmemengenzähler, Heizkostenverteiler und Rauchwarnmelder ihre Daten senden. Das Gerät hört passiv mit, erkennt deine eigenen Zähler, dekodiert die Zählerstände und zeigt sie auf dem Display, in einer Weboberfläche und auf Wunsch in Home Assistant an.
+
+Alles läuft lokal auf dem kleinen Board. Es gibt keine Cloud, kein Konto und keine App. Das Board sendet nichts auf 868 MHz, es empfängt nur.
+
+Aktuelle Version: **1.0.0-beta.1**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
+
+![Dashboard der Weboberfläche](docs/screenshots/dashboard.png)
+
+## Warum es dieses Projekt gibt
+
+In vielen Wohnungen hängt ein Funkwasserzähler, den der Messdienst einmal im Jahr abliest. Die Werte funkt der Zähler aber ohnehin alle paar Minuten in die Gegend. Mit wMBusScope kannst du deinen eigenen Verbrauch täglich sehen, Lecks früher bemerken und die Werte in deine Hausautomation übernehmen, ohne am Zähler etwas zu verändern.
+
+Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in Reichweite funken, in welchem Modus, wie stark das Signal ist und ob ein Zähler verschlüsselt sendet, bekommt das auf einen Blick angezeigt.
+
+## Was das Gerät kann
+
+**Empfang**
+* Wireless M-Bus im Modus C1 (Frame A und B) und T1 gleichzeitig auf 868,95 MHz
+* CRC Prüfung, Auswertung der Kopfdaten (Hersteller, ID, Version, Gerätetyp), Erkennung der Verschlüsselung
+* Der Funkempfang hat Vorrang vor allem anderen. WLAN, Weboberfläche, MQTT oder ein langsamer Browser können ihn nicht ausbremsen, und Verluste werden gezählt statt verschwiegen.
+
+**Eigene Zähler**
+* Bis zu 8 eigene Zähler, eingetragen über die achtstellige Nummer vom Typenschild oder per Klick aus der Liste der Geräte in Reichweite
+* Zählerstand, Empfangsstatistik, Signalstärke, Sendeintervalle und die letzten Telegramme mit allen Feldern
+* Dekodierung nach EN 13757-3 (OMS) sowie eigene Decoder für QUNDIS Q water, Q heat und Q caloric, Techem MK Radio 3 und 4, Techem FHKV data III und Ei Electronics Ei6500 Rauchwarnmelder
+* AES-128 (OMS Security Mode 5) mit dem Schlüssel, den du von deinem Messdienst bekommst. Der Schlüssel wird nur geschrieben und nie wieder ausgegeben.
+
+**Verlauf und Auswertung**
+* Aufzeichnung der eigenen Telegramme auf SD Karte (T3) oder im internen Flash (Heltec V4), mit Tageswerten und Verbrauchsverlauf über Tage, Monate und Jahre
+* Verbrauch heute, gestern, diese Woche und diesen Monat, auch direkt auf dem Display
+* Export als CSV und JSONL
+
+**Geräte in Reichweite**
+* Liste aller empfangenen Geräte mit Hersteller, Geräteart, Modell, Verschlüsselung, Signalstärke und letzter Sichtung
+* Erkennung über einen Katalog mit 1591 Herstellerkennungen und 139 Gerätefamilien
+* Diese Liste liegt nur im Arbeitsspeicher, wird nirgends gespeichert und nicht weitergegeben (mehr dazu unter Datenschutz).
+
+**Anbindung**
+* Weboberfläche für PC und Handy, komplett auf dem Gerät, ohne externe Dateien
+* MQTT mit Home Assistant Discovery: Zählerstand als Wasserzähler mit `total_increasing`, passend für das Energie Dashboard
+* REST API unter `/api/v1` mit OpenAPI Beschreibung, WebSocket für Live Daten
+* Kommandozeilenwerkzeug für USB und Netzwerk (`tools/wmbusscope.py`)
+* E-Mail Berichte (täglich, wöchentlich, monatlich) und Warnungen, zum Beispiel bei Dauerverbrauch
+
+**Bedienung am Gerät**
+* OLED Display mit wählbaren Seiten: Übersicht, Zählerstände, Verbrauch, 7 Tage Diagramm, Funk, Netzwerk, System
+* Bei der ersten Inbetriebnahme zeigt das Display WLAN Name, Passwort und einen QR Code, mit dem sich das Handy direkt verbindet
+* Status LED, die bei jedem Telegramm eines eigenen Zählers kurz aufblitzt und Probleme durch Blinkmuster anzeigt
+* Optionaler Taster zum Blättern
+
+**Netzwerk und Betrieb**
+* WLAN als Client, als eigener Access Point oder beides, mit DHCP oder fester IPv4 Adresse
+* Neue Netzwerkeinstellungen werden zuerst getestet und müssen bestätigt werden. Klappt die Verbindung nicht, kehrt das Gerät von selbst zur letzten funktionierenden Einstellung zurück. Aussperren kann man sich damit nicht.
+* Wiederherstellung jederzeit über USB, abgesicherter Modus nach wiederholten Abstürzen, Watchdog bleibt aktiv
+
+## Was es nicht kann
+
+* Es sendet nicht. Zähler lassen sich damit weder auslesen noch umstellen, und das ist Absicht.
+* Verschlüsselte Zähler bleiben ohne den passenden Schlüssel verschlüsselt. Es gibt keine Schlüsselsuche und keinen Umweg.
+* Der Modus S1 (868,30 MHz) ist noch nicht eingebaut.
+* Updates gehen derzeit nur über USB, nicht über das Netzwerk.
+* Es ist kein geeichtes Messgerät. Für die Abrechnung zählt weiterhin der Zähler selbst.
+
+## Unterstützte Hardware
+
+| Board | Funkchip | Stand |
+|---|---|---|
+| LILYGO T3 LoRa32 V1.6 / V1.6.1, 868 MHz | SX1276 | im Dauerbetrieb, Empfang eigener Zähler nachgewiesen |
+| Heltec WiFi LoRa 32 V4 (V4.3 mit KCT8103L) | SX1262 | im Dauerbetrieb, Empfang eigener Zähler nachgewiesen |
+| Heltec WiFi LoRa 32 V4 (V4.2 mit GC1109) | SX1262 | auf Hardware getestet, empfängt eigene Zähler |
+| LILYGO T3 V1.3, TTGO LoRa32 V1.0 und V2.0 | SX1276 | Firmware wird gebaut, auf Hardware nicht getestet |
+
+Wichtig ist die 868 MHz Ausführung. Boards mit SX1278 (433 MHz) oder reine 2,4 GHz Varianten funktionieren nicht.
+
+Ein paar Unterschiede aus der Praxis:
+
+* **T3 V1.6** hat einen SD Kartenslot, aber keinen PSRAM. Der Arbeitsspeicher ist knapp, deshalb geht dort kein verschlüsselter Mailversand (TLS).
+* **Heltec V4** hat mehr Speicher (PSRAM, 16 MB Flash) und einen besseren Empfänger, aber keinen SD Slot. Aufgezeichnet wird dort im internen Flash, der Platz reicht für einige Wochen. Mit der kleinen mitgelieferten Antenne empfängt er spürbar weniger als mit einer ordentlichen 868 MHz Antenne.
+
+Pinbelegungen und Details zu den Boards stehen in [docs/HARDWARE.md](docs/HARDWARE.md).
+
+## Bilder
+
+| | |
+|---|---|
+| ![Eigene Zähler](docs/screenshots/eigene-zaehler.png) | ![Verbrauchsverlauf](docs/screenshots/verlauf.png) |
+| Eigene Zähler mit Stand, Monatswert und Zählerstatus | Verbrauchsverlauf aus den aufgezeichneten Tageswerten |
+| ![Geräte in Reichweite](docs/screenshots/geraete-in-reichweite.png) | ![Live-Telegramme](docs/screenshots/live-telegramme.png) |
+| Geräte in Reichweite mit Erkennung und Verschlüsselungsstatus | Empfangene Telegramme der eigenen Zähler |
+| ![Analyse](docs/screenshots/analyse.png) | ![Funk](docs/screenshots/funk.png) |
+| Empfangsstatistik und Signalverlauf | Funkprofile und Empfängereinstellungen |
+| ![Netzwerk](docs/screenshots/netzwerk.png) | ![MQTT und Home Assistant](docs/screenshots/mqtt.png) |
+| Netzwerk mit DHCP oder fester Adresse | MQTT und Home Assistant |
+| ![Display und LED](docs/screenshots/display.png) | ![System](docs/screenshots/system.png) |
+| Einstellungen für Display und LED | System und Diagnose |
+| ![Kompatibilität](docs/screenshots/kompatibilitaet.png) | |
+| Erkannte Gerätefamilien und Stand der Decoder | |
+
+<p>
+  <img src="docs/screenshots/handy-dashboard.png" width="260" alt="Dashboard auf dem Handy">
+  <img src="docs/screenshots/handy-zaehler.png" width="260" alt="Eigene Zähler auf dem Handy">
+</p>
+
+Zählernummern, Adressen und Netzwerknamen sind in den Bildern unkenntlich gemacht.
+
+## Loslegen
+
+### Was du brauchst
+
+* Eines der Boards aus der Tabelle oben, mit 868 MHz Antenne
+* Ein USB Kabel und einen Rechner mit [PlatformIO](https://platformio.org/) (als VS Code Erweiterung oder als Kommandozeile)
+* Python 3 mit `pyserial` und `pyyaml` für die Werkzeuge:
+  ```
+  python -m pip install pyserial pyyaml
+  ```
+
+### Fertige Firmware flashen
+
+Wer nichts selbst bauen will, nimmt die fertigen Dateien aus den [Releases](https://github.com/SleXx88/wMBusScope/releases). Für jedes Board gibt es drei Dateien:
+
+| Datei | Adresse | Wofür |
+|---|---|---|
+| `…-komplett.bin` | `0x0` | Erstinstallation, setzt alle Einstellungen zurück |
+| `…-firmware.bin` | `0x10000` | Update, Einstellungen und Zähler bleiben erhalten |
+| `…-web.bin` | siehe `FLASHEN.txt` | Weboberfläche, gehört zu jeder Installation und jedem Update dazu |
+
+Geflasht wird mit esptool (`python -m pip install esptool`) oder direkt im Browser mit dem [ESP Web Flasher von Espressif](https://espressif.github.io/esptool-js/) in Chrome oder Edge. Die genauen Befehle je Board stehen in der Datei `FLASHEN.txt` im Release, für den Heltec V4 sieht die Erstinstallation zum Beispiel so aus:
+```
+python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-1.0.0-beta.1-heltec-v4-komplett.bin 0xef0000 wmbusscope-1.0.0-beta.1-heltec-v4-web.bin
+```
+
+### Selbst bauen
+
+Repository holen:
+```
+git clone https://github.com/SleXx88/wMBusScope.git
+cd wMBusScope
+```
+
+Den richtigen COM Port findest du mit:
+```
+python tools/wmbusscope.py ports
+```
+
+Dann Firmware bauen und flashen, hier für den Heltec V4 an COM8 (für den T3 V1.6 heißt die Umgebung `t3_v1_6_sx1276`):
+```
+pio run -e heltec_v4_sx1262 -t upload --upload-port COM8
+```
+
+Danach die Weboberfläche bauen und ins Dateisystem des Boards laden:
+```
+python tools/build_web.py
+pio run -e heltec_v4_sx1262 -t uploadfs --upload-port COM8
+```
+
+Verfügbare Umgebungen: `t3_v1_6_sx1276`, `t3_v1_3_sx1276`, `ttgo_lora32_v1_0_sx1276`, `ttgo_lora32_v2_0_sx1276`, `heltec_v4_sx1262`.
+
+### Erste Einrichtung
+
+1. Nach dem Start öffnet das Board ein eigenes WLAN namens `wMBusScope-XXXX`. Das Passwort wird beim ersten Start zufällig erzeugt.
+2. Das Display zeigt abwechselnd das Logo, den WLAN Namen mit Passwort und einen QR Code. Den QR Code mit der Handykamera scannen, dann verbindet sich das Handy von selbst.
+3. Im Browser `http://192.168.4.1/` öffnen.
+4. Unter „Netzwerk“ dein Heim-WLAN auswählen, Passwort eingeben und „Testen und anwenden“ klicken.
+5. Das Gerät verbindet sich und zeigt seine neue Adresse an. Unter dieser Adresse innerhalb von fünf Minuten auf „Übernehmen“ klicken. Ohne Bestätigung geht es automatisch zurück zur vorherigen Einstellung.
+
+Danach ist das Gerät im Heimnetz unter seiner IP Adresse oder unter `http://wmbusscope-xxxx.local/` erreichbar. Ohne Display bekommst du das WLAN Passwort über USB:
+```
+python tools/wmbusscope.py auth show --port COM8
+```
+
+### Eigenen Zähler eintragen
+
+Unter „Eigene Zähler“ die Zählernummer vom Typenschild eintragen. Alternativ unter „Geräte in Reichweite“ den eigenen Zähler suchen und mit „+ Eigener Zähler“ übernehmen. Viele Wasserzähler senden nur alle paar Minuten, ein QUNDIS Q water 5.5 zum Beispiel etwa alle 7,5 Minuten. Ein paar Minuten ohne Empfang sind also kein Grund zur Sorge.
+
+Die Antenne sollte möglichst frei stehen und nicht direkt an Metall liegen. Je näher am Zähler, desto besser.
+
+Mehr zur Einrichtung und zur Wiederherstellung, falls etwas schiefgeht: [docs/NETWORK_RECOVERY.md](docs/NETWORK_RECOVERY.md).
+
+## Home Assistant
+
+1. In der Weboberfläche unter „MQTT / Home Assistant“ Broker, Port, Benutzer und Passwort eintragen, „Verbindung testen“ und dann „Speichern und verbinden“.
+2. In Home Assistant muss die MQTT Integration mit demselben Broker verbunden sein. Das Gerät wMBusScope und je eigenem Zähler ein weiteres Gerät erscheinen dann von selbst, sobald der Zähler nach dem Start sein erstes Telegramm geschickt hat.
+3. Der Zählerstand kommt in m³ als `total_increasing` und lässt sich im Energie Dashboard als Wasserzähler eintragen. Tages und Monatsverbrauch bekommst du über den Helfer „Verbrauchszähler“ (Utility Meter).
+
+Neben dem Zählerstand gibt es Signalstärke, letzten Empfang, Empfangszähler und den Onlinezustand. Bei einem Decoderfehler meldet das Gerät den Fehler, statt eine Null zu schicken. Über MQTT gehen nur eigene Zähler, nie Geräte aus der Nachbarschaft. MQTT läuft ohne TLS und ist deshalb für das lokale Netz gedacht.
+
+## Verschlüsselte Zähler
+
+Viele Zähler senden verschlüsselt (OMS Security Mode 5). In der Weboberfläche steht das dann als „verschlüsselt, Schlüssel fehlt“ da. Den Schlüssel für deinen eigenen Zähler bekommst du beim Messdienst oder beim Vermieter. Eingetragen wird er unter „Eigene Zähler“ bei „Bearbeiten“ oder über USB:
+```
+python tools/wmbusscope.py --port COM8 meters key-set <Zählernummer>
+```
+Das Werkzeug fragt den Schlüssel verdeckt ab, er landet also nicht in der Kommandozeile oder im Verlauf. Abgelegt wird er im NVS Speicher des ESP32. Der ist nicht verschlüsselt, wer das Board in die Hand bekommt, kann ihn auslesen.
+
+## Schnittstellen
+
+**REST API.** Alle Funktionen der Weboberfläche gibt es auch als API unter `/api/v1`. Die Beschreibung liegt als [docs/openapi.yaml](docs/openapi.yaml) im Repository und auf dem Gerät unter `/api/v1/openapi.json`. Live Daten kommen über den WebSocket `/ws/live`.
+
+**Kommandozeile.** `tools/wmbusscope.py` spricht das Gerät über USB oder über das Netzwerk an. Ein paar Beispiele:
+```
+python tools/wmbusscope.py --host 192.168.1.50 status
+python tools/wmbusscope.py --host 192.168.1.50 meters list
+python tools/wmbusscope.py --host 192.168.1.50 devices --medium water
+python tools/wmbusscope.py --host 192.168.1.50 telegrams --limit 10
+python tools/wmbusscope.py --port COM8 capture --duration 1800 --output captures/messung.jsonl
+python tools/wmbusscope.py analyze captures/messung.jsonl
+```
+`python tools/wmbusscope.py --help` zeigt alle Befehle.
+
+**Zugriffsschutz.** Im Heimnetz ist die Weboberfläche standardmäßig ohne Anmeldung nutzbar. Für heikle Aktionen wie WLAN Änderungen, Netzwerk Reset und Neustart braucht es das API Token, das es nur über USB gibt (`auth show`). Wer mag, schaltet den Zugriff ganz auf „Token erforderlich“. Das Gerät spricht nur HTTP ohne Verschlüsselung. Es gehört deshalb ins vertrauenswürdige lokale Netz und nicht per Portfreigabe ins Internet.
+
+## Datenschutz
+
+Funkzähler in Mehrfamilienhäusern sind auch aus den Nachbarwohnungen zu empfangen. wMBusScope geht damit so um:
+
+* Telegramme mit Rohdaten, Statistik und Verlauf gibt es nur für Zähler, die du selbst eingetragen hast.
+* Die Liste der Geräte in Reichweite liegt nur im Arbeitsspeicher und ist nach einem Neustart leer. Sie wird weder gespeichert noch über MQTT, E-Mail oder Logs weitergegeben und lässt sich ganz abschalten.
+* Fremde Zähler werden nicht entschlüsselt.
+
+In Deutschland verbietet § 5 TDDDG, Funkübertragungen abzuhören, die nicht für dich bestimmt sind, und ihren Inhalt weiterzugeben. Trag deshalb nur Zähler ein, deren Daten dir zustehen, also in der Regel die Zähler deiner eigenen Wohnung. In anderen Ländern gelten andere Regeln, die du selbst prüfen musst.
+
+## Projektaufbau
+
+```
+src/            Firmware (Funk, Parser, Netzwerk, API, Display, MQTT, Speicher)
+lib/wmbus/      wM-Bus Bibliothek: Frames, CRC, Kopfdaten, Datensätze, AES, Gerätekatalog
+web/            Weboberfläche (HTML, CSS, JavaScript ohne Framework)
+tools/          Kommandozeile, Build der Weboberfläche, Lasttests, Generatoren
+test/           Tests, die auf dem Board laufen
+docs/           Dokumentation, OpenAPI, Logo, Bilder
+partitions/     Partitionstabelle für 16 MB Flash
+```
+
+Weiterführende Dokumente:
+
+| Dokument | Inhalt |
+|---|---|
+| [HARDWARE.md](docs/HARDWARE.md) | Boards, Pinbelegung, Funk Frontend des Heltec V4 |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Aufbau der Firmware, Empfangspfad, Tasks, Zeitbudget |
+| [WMBUS.md](docs/WMBUS.md) | Funkprofile, Frameformate und Quellen der Umsetzung |
+| [COMPATIBILITY.md](docs/COMPATIBILITY.md) | Alle erkannten Gerätefamilien und wie gut sie unterstützt werden |
+| [NETWORK_RECOVERY.md](docs/NETWORK_RECOVERY.md) | Ersteinrichtung und Wiederherstellung |
+| [openapi.yaml](docs/openapi.yaml) | Beschreibung der REST API |
+| [DECISIONS.md](docs/DECISIONS.md) | Getroffene Entscheidungen mit Begründung |
+| [TEST_REPORT.md](docs/TEST_REPORT.md) | Was auf welcher Hardware wie getestet wurde |
+
+## Entwickeln
+
+Die Firmware basiert auf PlatformIO mit dem Arduino Framework (Arduino-ESP32 2.0.17, ESP-IDF 4.4). Alle Bibliotheken sind in [platformio.ini](platformio.ini) auf feste Versionen gepinnt.
+
+Tests laufen auf dem Board selbst:
+```
+pio test -e t3_v1_6_sx1276 --upload-port COM7 --test-port COM7
+```
+
+Release-Dateien für alle Boards baut `tools/make_release.py` nach `dist/`. `tools/build_web.py` komprimiert die Weboberfläche und prüft dabei, ob jede Route der Firmware in `docs/openapi.yaml` beschrieben ist. Für Netzlasttests gegen den laufenden Empfang gibt es `tools/load_test.py`, für Abstürze `tools/crash_capture.py`, das den Backtrace gleich dekodiert. Die Bilder in diesem README entstehen mit `tools/doc_screenshots.py`, das persönliche Daten vor der Aufnahme ausblendet.
+
+Fehler und Ideen gerne als [Issue](https://github.com/SleXx88/wMBusScope/issues). Wer einen Zähler hat, der noch nicht richtig erkannt wird, hilft am meisten mit Hersteller, Modell und einem Telegramm aus der Detailansicht. Bitte vorher prüfen, dass es wirklich der eigene Zähler ist.
+
+## Lizenz
+
+wMBusScope steht unter der GNU General Public License, Version 3 oder später ([GPL-3.0-or-later](LICENSE)). Du darfst die Software nutzen, verändern und weitergeben. Wer sie weitergibt, auch verändert oder als Teil eines Geräts, muss den Quellcode unter derselben Lizenz mitliefern.
+
+Verwendete Komponenten und ihre Lizenzen:
+
+| Komponente | Lizenz |
+|---|---|
+| Arduino-ESP32 2.0.17 | LGPL-2.1-or-later |
+| ESP-IDF 4.4.7 (mit FreeRTOS, lwIP, mbedTLS) | Apache-2.0, FreeRTOS MIT, lwIP BSD-3-Clause |
+| ESPAsyncWebServer 3.12.1, AsyncTCP 3.6.1 | LGPL-3.0 |
+| ArduinoJson 7.4.3 | MIT |
+| ThingPulse ESP8266 and ESP32 OLED driver 4.6.2 | MIT |
+| PubSubClient 2.8 | MIT |
+| QR Code generator von Nayuki (ESP-IDF Komponente) | MIT |
+| Mozilla Stammzertifikate (über certifi) | MPL-2.0 |
+| Herstellerliste aus wmbusmeters | CC0-1.0 |
+
+Die Kennungen für die Gerätefamilien stammen aus dem Projekt [wmbusmeters](https://github.com/wmbusmeters/wmbusmeters), das viel Vorarbeit zum Thema geleistet hat. Herstellernamen dienen nur der Zuordnung der Geräte. wMBusScope steht in keiner Verbindung zu den genannten Herstellern oder Messdiensten.
+
+Die Software kommt ohne jede Gewährleistung. Einzelheiten stehen in der Lizenz.

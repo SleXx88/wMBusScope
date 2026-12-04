@@ -1,0 +1,111 @@
+# Wireless M-Bus – umgesetzte Fakten und Quellen
+
+Recherchestand: 2026-12-01. Bei den Quellen steht der jeweils geprüfte Commit.
+EN 13757-4 selbst ist kostenpflichtig und wurde nicht eingesehen. Die Werte
+stammen aus übereinstimmenden Implementierungen; Abweichungen sind markiert.
+
+Quellen:
+
+| Kürzel | Repository | Commit / Version |
+|---|---|---|
+| SZ | SzczepanLeon/esphome-components | `76dda80` |
+| KU | Kustonium/esphome-wmbus-bridge-rawonly | `1e3aacd` |
+| WM | wmbusmeters | `1198e37` |
+| RL | RadioLib | 8.0.0 |
+
+## Funkprofile (SX1276, FXOSC 32 MHz)
+
+| Profil | Frequenz | Bitrate | Fdev | RxBw/AfcBw | Sync | Kodierung | Status |
+|---|---|---|---|---|---|---|---|
+| C1+T1 | 868,95 MHz | 100 kbps | 50 kHz (KU: 45 kHz für reines C1) | 0x09/0x10 (SZ), 0x02/0x02 (KU) | 0x54 0x3D | C: NRZ; T: 3-aus-6 | in Umsetzung |
+| S1 | 868,30 MHz | 32,768 kbps | 50 kHz | 0x02/0x02 (KU) | 0x54 0x76 0x96 | Manchester (Software) | experimentell, nur KU |
+
+Gemeinsame Einstellungen:
+
+* Paketmodus fixed mit PayloadLength 0, also unlimited
+* keine Hardware-CRC, kein DC-free
+* PreambleDetect an (0xAA)
+* RxConfig 0x1E (AFC, AGC, Trigger auf PreambleDetect)
+* RssiConfig 0x07
+
+Die RxBw-Werte von SZ und KU weichen voneinander ab. Welcher Wert für den
+eigenen Zähler besser ist, wird empirisch über die CRC-Quote bestimmt. Im
+Expertenmodus sind beide wählbar.
+
+## Moduserkennung nach dem Sync-Wort 0x543D
+| Erste Bytes | Modus | Rohlänge (ab dem ersten Byte nach Sync) |
+|---|---|---|
+| `54 CD` | C1 Frame A | 2 + rawLengthFrameA(L), L = Byte 2 |
+| `54 3D` | C1 Frame B | 2 + L + 1 |
+| sonst | T1 (3-aus-6) | encoded3of6Len(rawLengthFrameA(L)), L = erstes dekodiertes Byte |
+
+Seit 0.9.12 wird das Frame-Typ-Byte nach `54` mit höchstens einem Bitfehler angenommen (`CD` und `3D`
+unterscheiden sich in 4 Bit, die Zuordnung bleibt eindeutig). Das Byte gehört zu keinem CRC-Block; gültig ist
+ein Frame weiterhin nur mit korrekten Block-CRCs. Begründung und Messung: DECISIONS D26, TEST_REPORT 0.9.12.
+
+## CRC
+Algorithmus:
+
+* Polynom 0x3D65, MSB-first, Startwert 0x0000, Ergebnis invertiert
+* Im Frame big-endian abgelegt
+* Prüfwert für „123456789“: 0xC2B7
+
+Blockaufbau:
+
+| Frame | Aufbau |
+|---|---|
+| A | Block 1 mit 10 Bytes + CRC, dann Blöcke zu 16 Bytes + CRC, Restblock + CRC |
+| B, Gesamtlänge ≤ 128 | eine CRC über alle Bytes außer den letzten beiden |
+| B, Gesamtlänge > 128 | CRC über die Bytes 0–125 (abgelegt bei 126/127), Block 3 ab Byte 128 mit eigener CRC |
+
+## Header
+DLL-Header:
+
+```
+L C M(2, LE) ID(4, BCD LE) VER TYPE
+```
+
+* Die ID-Zeichenkette sind die ID-Bytes in umgekehrter Reihenfolge.
+* Erwartete Werte für den eigenen Zähler laut Typenschild: Hersteller QDS =
+  0x4493, auf dem Funkweg `93 44`; ID `12345678` = `78 56 34 12`. Das ist eine
+  **Hypothese**, bis ein Empfang sie bestätigt.
+* Gültige C-Felder laut WM: 0x44 und 0x46.
+
+CI-Werte:
+
+| CI | Bedeutung |
+|---|---|
+| 0x78 | kein TPL-Header |
+| 0x7A | kurzer TPL-Header: ACC STS CFG(2, LE) |
+| 0x72 | langer TPL-Header: ID M VER TYPE ACC STS CFG |
+| 0x8C | ELL I (2 Bytes) |
+| 0x8D | ELL II (8 Bytes; mit SN, Nutzdaten ggf. verschlüsselt) |
+| 0x8E | ELL III (10 Bytes) |
+| 0x8F | ELL IV (16 Bytes) |
+
+Security Mode aus dem CFG-Feld:
+
+* Mode = `(cfg >> 8) & 0x1F`
+* Bei Mode 5 und 7 gilt N (Anzahl verschlüsselter Blöcke) = `(cfg >> 4) & 0x0F`
+* Bekannte Modes: 0 keine, 5 AES-CBC mit IV, 7 AES-CBC ohne IV, 8 CTR/CMAC, 10 CCM
+
+Ist ein Frame verschlüsselt und kein Schlüssel vorhanden, lautet der
+Decoderstatus `key_required`. Eine Schlüsselsuche findet nicht statt.
+
+## QUNDIS
+wmbusmeters führt QDS-Wasserzähler als `qwaterv2` (`driver_qwater.cc` gilt als
+veraltet und nennt S1). Ob Version und Typ des eigenen Zählers dort erfasst
+sind, ist ungeprüft. Den tatsächlichen Funkmodus muss der Empfang zeigen.
+
+## Decoder und Geräteerkennung (ab 0.9.0)
+
+Welche Hersteller, Geräte und Formate wMBusScope erkennt und dekodiert, steht
+in [COMPATIBILITY.md](COMPATIBILITY.md) (erzeugt aus `tools/gen_catalog.py`).
+Architektur und Quellen: [D21](DECISIONS.md), Schlüssel: [D22](DECISIONS.md).
+
+* Medium 0x31 ist ein Kommunikationsgerät, 0x36/0x37 sind Funkkonverter
+  (System-/Zählerseite). Bis 0.8.0 waren 0x31 und 0x37 falsch benannt.
+* Techem nutzt eigene Mediumcodes: 0x62 Warmwasser, 0x72 Kaltwasser,
+  0x80 Heizkostenverteiler, 0x43/0xC3 Wärme, 0xF0 Rauchwarnmelder.
+* QUNDIS-Kurztelegramm: Byte 9 des Blocks ist der VIF der Werte (0x13 Liter,
+  0x05/0x06 Energie 0,1/1 kWh, 0x0D/0x0E 0,1/1 MJ, 0x6E HKV-Einheiten).

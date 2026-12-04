@@ -1,0 +1,95 @@
+# Architektur
+
+## Empfangspfad
+
+```
+SX1276 DIO1 (FifoLevel, GPIO33)
+   │  ISR: nur Zeitstempel + vTaskNotifyGiveFromISR (IRAM)
+   ▼
+radio-Task   (Core 1, Prio 20, 4 KB Stack, exklusiver Besitzer des Funkchips)
+   │  über radio::Driver (heute Sx1276): Frame lesen – beim SX1276
+   │  FIFO in 16-Byte-Bursts leeren –, Länge aus den ersten 3 Bytes,
+   │  RX sofort neu scharf schalten, RSSI beim ersten Byte latchen
+   │  xQueueSend(…, 0)  → bei voller Queue: queue_drops++
+   ▼
+Queue (6 × RxFrame, vorallokiert, ~2,7 KB)
+   ▼
+wmbus_proc-Task (Core 1, Prio 10)
+   │  3-aus-6 (T1) → CRC/Frame A/B → Header → Whitelist
+   │  fremd: nur anonyme Zähler; eigen: Ringpuffer + Zählerstatistik
+   ▼
+Ringpuffer (32 eigene Telegramme, Mutex, sequenzbasiert)
+   ▼
+Verbraucher: serial_api-Task (Core 0, Prio 2) – Befehle, optionales Streaming
+             (HTTP-API, WebSocket, MQTT-Task, OLED; später SD)
+```
+
+### Zeitbudget (gemessen, nicht geschätzt)
+* Bei 100 kcps dauert ein Byte 80 µs. 16 Bytes, also die Schwelle für FifoLevel,
+  sind nach 1,28 ms da; der 64-Byte-FIFO läuft nach 5,1 ms über.
+* Die maximale Latenz von IRQ bis zur Bedienung im radio-Task lag in der
+  ersten Messung bei **40 µs** (Erstmessung über 63 s). Die Reserve bis zum
+  Overrun beträgt also mehr als zwei Größenordnungen.
+* Ein Frame wird während des Empfangs gelesen. Das längste beobachtete Lesen
+  dauerte 19,4 ms, bestimmt von der Sendedauer des Frames, nicht von der CPU.
+* Nach einem Frame ist RX nach höchstens 180 µs wieder scharf.
+
+### Funkschnittstelle `radio::Driver` (seit 0.9.4)
+Der radio-Task spricht den Chip nur über `src/radio/driver.h` an: `probe`,
+`supports(profil)`, `configure`, `startRx`, `standby`, `isReceiving`, `poll`
+(→ `FrameStart`, `Overrun`, `PreambleRestart`, `None`), `readFrame` (liest einen
+Frame, schaltet RX nicht neu scharf), `snapshot` (Registerauszug) und `info()`
+(Chipfamilie, maximale Framelänge, RSSI, IRQ-Pin). Welche Implementierung
+läuft, legt `radio::boardDriver()` für das Boardprofil fest. Zähler,
+Zeitmessung, Befehlsqueue und Statusmaschine bleiben im radio-Task und gelten
+damit für jeden Chip gleich. Die wM-Bus-Längenbestimmung reicht der Task als
+Rückruf an den Treiber (`LengthFn`).
+
+### Ablauf im radio-Task (SX1276)
+1. Warten auf die Notification mit 5 ms Timeout. Bei Timeout erfolgt eine
+   Housekeeping-Abfrage.
+2. Ist FifoLevel gesetzt, wird ein Frame gelesen. Dabei wird die FIFO-Schwelle
+   dynamisch auf die Restlänge gesetzt, damit auch der letzte Block per IRQ
+   gemeldet wird.
+3. Ein FifoOverrun wird gezählt, danach wird RX neu gestartet.
+4. Steht eine Präambel ohne Sync über zwei Abfragen an, wird der Demodulator
+   neu gestartet. Sonst bliebe die AGC/AFC auf Rauschen eingerastet.
+5. Einmal pro Sekunde wird geprüft, ob der Chip in FSRX/RX ist. Wenn nicht,
+   wird er neu initialisiert und die Lücke als `reinit` ausgewiesen.
+6. Befehle kommen nur über die Befehlsqueue: Start, Stop, Profil,
+   Register-Dump. Ein Profilwechsel erzeugt eine dokumentierte Empfangslücke
+   (`gaps`, `gap_total_ms`).
+
+## Zustände
+App: BOOT → SELF_TEST → SCANNING | IDLE | ERROR. Folgen werden DEGRADED und
+MAINTENANCE (mit OTA/Netzwerk).
+
+Radio: `stopped`, `scanning`, `reconfiguring`, `error`.
+
+## Datenschutz im Datenpfad
+* Die Adresse (Hersteller und ID) wird erst gegen die Whitelist geprüft, wenn
+  der CRC von Block 1 gültig ist. Erst dann ist die Adresse vertrauenswürdig.
+* Fremde Frames: Es bleiben ausschließlich die Zähler `foreign_frames` und
+  `foreign_qds`. Der zweite ist eine Teilmenge mit dem Herstellercode QDS, als
+  Diagnosehilfe ohne ID. Rohdaten, IDs und RSSI fremder Geräte werden weder
+  gespeichert noch ausgegeben.
+* Telegramme eigener Zähler mit fehlerhaftem späteren Block werden mit
+  `crc_status: invalid` gespeichert und fließen nicht in die Statistik ein.
+
+## Persistenz (NVS)
+| Namespace | Inhalt | Geschrieben bei |
+|---|---|---|
+| `ms_meters` | Whitelist (Version 1, max. 8 Einträge) | meters_add / meters_remove / meters_rename |
+| `ms_radio` | Profil-ID, Autostart | radio_save |
+| `ms_mval` | letzte Stände eigener Zähler (D13) | Wertänderung, max. alle 15 min |
+| `ms_disp` | Display-Einstellungen (Seiten, Einschaltdauer, Nachtmodus, Taste, Hardware) | Speichern auf der Display-Seite |
+| `ms_keys` | AES-Schlüssel eigener Zähler (16 Byte je Zähler-ID, write-only, D22) | Setzen/Löschen über API/CLI, Entfernen des Zählers |
+| `ms_sd` | SD-Aufzeichnung: an/aus, Rohdaten, Aufbewahrung | Speichern auf der SD-Seite |
+| `ms_mail` | E-Mail: Konfiguration `cfg` (Passwort write-only), Berichtsstand `st` (Bezugswerte, letzte Berichte) | Speichern; `st` einmal je gesendetem Bericht |
+| `ms_mqtt` | MQTT-Einstellungen (Passwort write-only), Liste angemeldeter Zähler `ann` | mqtt_set; `ann` nur bei Änderung der Menge |
+
+Es gibt keine Schreibvorgänge pro Paket.
+
+## Speicher (Stand 0.1.x, T3 V1.6, ohne PSRAM)
+Statischer RAM laut Build 44,6 KB. Der freie Heap lag in der ersten Messung
+bei etwa 294 KB minimal.

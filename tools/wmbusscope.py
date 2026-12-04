@@ -1,0 +1,1055 @@
+#!/usr/bin/env python3
+"""wMBusScope command line tool (formerly tools/wmbusradar.py, tools/meterscope.py).
+
+Talks to a wMBusScope device over USB serial (newline-delimited JSON) or
+over HTTP (/api/v1, bearer token).
+
+Exit codes:
+  0  success
+  1  device answered with an error
+  2  usage error
+  3  transport error / timeout / port busy
+  4  feature not available yet (in firmware or in this tool)
+
+Secrets (API token, WLAN passwords, AES keys) are never accepted as command
+line arguments. The API token is read from the environment variable
+WMBUSSCOPE_TOKEN (old names WMBUSRADAR_TOKEN and MESCOPE_TOKEN still work) or
+from tools/wmbusscope.local.json (gitignored; an existing wmbusradar.local.json
+or meterscope.local.json is still used).
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import os
+import pathlib
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+EXIT_OK, EXIT_DEVICE, EXIT_USAGE, EXIT_TRANSPORT, EXIT_NA = 0, 1, 2, 3, 4
+
+# USB-UART bridges used on LILYGO boards (CP210x, CH340/CH9102) and native USB.
+KNOWN_USB_VIDS = {0x10C4: "Silicon Labs CP210x", 0x1A86: "WCH CH340/CH9102", 0x303A: "Espressif native USB"}
+
+
+_TOOLS = pathlib.Path(__file__).resolve().parent
+# gitignored; files from before the renames (D34, D37) are kept and used if present
+LOCAL_CONFIG = _TOOLS / "wmbusscope.local.json"
+for _old in ("wmbusradar.local.json", "meterscope.local.json"):
+    if not LOCAL_CONFIG.exists() and (_TOOLS / _old).exists():
+        LOCAL_CONFIG = _TOOLS / _old
+
+
+class TransportError(Exception):
+    pass
+
+
+def load_token() -> str | None:
+    tok = (os.environ.get("WMBUSSCOPE_TOKEN") or os.environ.get("WMBUSRADAR_TOKEN")
+           or os.environ.get("MESCOPE_TOKEN"))
+    if tok:
+        return tok.strip()
+    try:
+        return json.loads(LOCAL_CONFIG.read_text(encoding="utf-8")).get("token")
+    except (OSError, ValueError):
+        return None
+
+
+def save_local(**kv):
+    data = {}
+    try:
+        data = json.loads(LOCAL_CONFIG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    data.update(kv)
+    LOCAL_CONFIG.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    try:
+        os.chmod(LOCAL_CONFIG, 0o600)
+    except OSError:
+        pass
+
+
+# Command -> (HTTP method, path template). {x} placeholders are filled from args.
+HTTP_ROUTES = {
+    "ping": ("GET", "/health"), "system": ("GET", "/system"), "status": ("GET", "/status"),
+    "health": ("GET", "/health"), "capabilities": ("GET", "/capabilities"),
+    "diagnostics": ("GET", "/diagnostics"), "selftest": ("POST", "/diagnostics/selftest"),
+    "stats": ("GET", "/statistics"), "scan_start": ("POST", "/scan/start"), "scan_stop": ("POST", "/scan/stop"),
+    "scan_status": ("GET", "/scan/status"), "radio": ("GET", "/radio"), "radio_profiles": ("GET", "/radio/profiles"),
+    "radio_set": ("PUT", "/radio"), "radio_defaults": ("POST", "/radio/defaults"), "radio_save": ("POST", "/radio/save"),
+    "meters_list": ("GET", "/meters"), "meters_add": ("POST", "/meters"), "meters_rename": ("PUT", "/meters/{id}"),
+    "meters_remove": ("DELETE", "/meters/{id}"), "telegrams": ("GET", "/telegrams"),
+    "telegram_get": ("GET", "/telegrams/{seq}"), "logs": ("GET", "/logs"), "network": ("GET", "/network"),
+    "network_set": ("PUT", "/network"), "network_scan": ("POST", "/network/scan"),
+    "network_confirm": ("POST", "/network/confirm"), "network_rollback": ("POST", "/network/rollback"),
+    "network_reset": ("POST", "/network/reset"), "job": ("GET", "/jobs/{id}"), "storage": ("GET", "/storage"),
+    "restart": ("POST", "/system/restart"), "devices": ("GET", "/devices"), "devices_clear": ("DELETE", "/devices"),
+    "discovery_set": ("PUT", "/discovery"), "access": ("GET", "/access"), "access_set": ("PUT", "/access"),
+    "mqtt": ("GET", "/mqtt"), "mqtt_set": ("PUT", "/mqtt"), "mqtt_test": ("POST", "/mqtt/test"),
+    "display": ("GET", "/display"), "display_set": ("PUT", "/display"),
+    "display_action": ("POST", "/display/action"), "display_scan": ("POST", "/display/scan"),
+    "storage_set": ("PUT", "/storage"), "storage_action": ("POST", "/storage/action"),
+    "storage_format": ("POST", "/storage/format"), "storage_files": ("GET", "/storage/files"),
+    "history": ("GET", "/history"), "mail": ("GET", "/mail"), "mail_set": ("PUT", "/mail"),
+    "mail_test": ("POST", "/mail/test"), "mail_send": ("POST", "/mail/send"),
+    "meter_key_set": ("PUT", "/meters/{id}/key"), "meter_key_clear": ("DELETE", "/meters/{id}/key"),
+    "catalog": ("GET", "/catalog"), "catalog_manufacturers": ("GET", "/catalog/manufacturers"),
+    "catalog_families": ("GET", "/catalog/families"), "catalog_lookup": ("GET", "/catalog/lookup"),
+}
+
+
+class HttpClient:
+    """Same request() interface as SerialClient, over /api/v1."""
+
+    def __init__(self, host: str, timeout: float = 5.0):
+        if not host:
+            raise TransportError("HTTP transport needs --host <ip or hostname>")
+        self.base = (host if host.startswith("http") else "http://" + host).rstrip("/") + "/api/v1"
+        self.timeout = timeout
+        self.token = load_token()  # optional in "open" access mode
+
+    def close(self):
+        pass
+
+    def request(self, cmd: str, args: dict | None = None) -> dict:
+        if cmd not in HTTP_ROUTES:
+            return {"ok": False, "error": {"code": "usb_only", "message": f"'{cmd}' is only available via USB"}}
+        method, path = HTTP_ROUTES[cmd]
+        args = dict(args or {})
+        for key in ("id", "seq"):
+            if "{" + key + "}" in path:
+                path = path.replace("{" + key + "}", urllib.parse.quote(str(args.pop(key, "")), safe=""))
+        data = None
+        if method == "GET" and args:
+            path += "?" + urllib.parse.urlencode(args)
+        elif method != "GET":
+            data = json.dumps(args).encode()
+        req = urllib.request.Request(self.base + path, data=data, method=method)
+        if self.token:
+            req.add_header("Authorization", "Bearer " + self.token)
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                body = json.loads(r.read() or b"{}")
+                return {"ok": True, "data": body, "http_status": r.status}
+        except urllib.error.HTTPError as e:
+            try:
+                body = json.loads(e.read() or b"{}")
+            except ValueError:
+                body = {}
+            return {"ok": False, "error": body.get("error", {"code": f"http_{e.code}"}), "http_status": e.code}
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise TransportError(f"HTTP request failed: {e}") from e
+
+
+def _require_serial():
+    try:
+        import serial  # noqa: F401
+        import serial.tools.list_ports  # noqa: F401
+    except ImportError as exc:  # pragma: no cover
+        raise TransportError("pyserial not installed: python -m pip install pyserial") from exc
+
+
+def list_ports() -> list[dict]:
+    _require_serial()
+    from serial.tools import list_ports as lp
+
+    out = []
+    for p in lp.comports():
+        vid = p.vid
+        out.append({
+            "port": p.device,
+            "description": p.description,
+            "vid": f"0x{vid:04X}" if vid is not None else None,
+            "pid": f"0x{p.pid:04X}" if p.pid is not None else None,
+            "serial_number": p.serial_number,
+            "usb_bridge": KNOWN_USB_VIDS.get(vid) if vid is not None else None,
+            "candidate": vid in KNOWN_USB_VIDS if vid is not None else False,
+        })
+    return out
+
+
+class SerialClient:
+    """Exclusive serial connection. Fails if another program (e.g. the
+    PlatformIO monitor) holds the port."""
+
+    def __init__(self, port: str, baud: int = 115200, timeout: float = 3.0, reset: bool = False):
+        _require_serial()
+        import serial
+
+        self.timeout = timeout
+        try:
+            # dsrdtr/rtscts off and DTR/RTS deasserted before open so that
+            # opening the port does not reset the ESP32 (unless asked to).
+            s = serial.Serial()
+            s.port = port
+            s.baudrate = baud
+            s.timeout = 0.1
+            s.exclusive = True
+            s.dtr = False
+            s.rts = False
+            s.open()
+        except Exception as exc:
+            raise TransportError(f"cannot open {port}: {exc}") from exc
+        self.ser = s
+        if reset:
+            self.ser.rts = True
+            time.sleep(0.1)
+            self.ser.rts = False
+            # Wait for boot; output stays in the OS buffer and is not lost.
+            time.sleep(1.2)
+        else:
+            self.ser.reset_input_buffer()
+
+    def close(self):
+        self.ser.close()
+
+    def read_lines(self, duration: float):
+        """Yield protocol objects (dicts) for `duration` seconds; non-JSON
+        lines are yielded as {"t": "nonprotocol", "line": ...}."""
+        end = time.monotonic() + duration
+        buf = b""
+        while time.monotonic() < end:
+            chunk = self.ser.read(256)
+            if not chunk:
+                continue
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                text = line.decode("utf-8", errors="replace").strip()
+                if not text:
+                    continue
+                if text.startswith("{"):
+                    try:
+                        yield json.loads(text)
+                        continue
+                    except json.JSONDecodeError:
+                        pass
+                yield {"t": "nonprotocol", "line": text[:200]}
+
+    def request(self, cmd: str, args: dict | None = None) -> dict:
+        rid = uuid.uuid4().hex[:12]
+        req = {"id": rid, "cmd": cmd}
+        if args:
+            req["args"] = args
+        self.ser.write((json.dumps(req, separators=(",", ":")) + "\n").encode())
+        self.ser.flush()
+        for obj in self.read_lines(self.timeout):
+            if obj.get("t") == "resp" and obj.get("id") == rid:
+                return obj
+        raise TransportError(f"timeout after {self.timeout}s waiting for response to '{cmd}'")
+
+
+def emit(obj, as_json: bool):
+    if as_json:
+        print(json.dumps(obj, indent=2, ensure_ascii=False))
+    else:
+        _pretty(obj)
+
+
+def _pretty(obj, indent=0):
+    pad = "  " * indent
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(v, (dict, list)):
+                print(f"{pad}{k}:")
+                _pretty(v, indent + 1)
+            else:
+                print(f"{pad}{k}: {v}")
+    elif isinstance(obj, list):
+        for v in obj:
+            if isinstance(v, (dict, list)):
+                _pretty(v, indent + 1)
+                print(f"{pad}--")
+            else:
+                print(f"{pad}- {v}")
+    else:
+        print(f"{pad}{obj}")
+
+
+def pick_port(args) -> str:
+    if args.port:
+        return args.port
+    cands = [p for p in list_ports() if p["candidate"]]
+    if len(cands) == 1:
+        return cands[0]["port"]
+    if not cands:
+        raise TransportError("no USB serial candidate found; connect the board or pass --port COMx")
+    raise TransportError("multiple candidates: " + ", ".join(p["port"] for p in cands) + " – pass --port")
+
+
+def make_client(args):
+    if args.transport == "http" or (args.host and not args.port):
+        return HttpClient(args.host, timeout=max(args.timeout, 5.0))
+    return SerialClient(pick_port(args), timeout=args.timeout, reset=args.reset)
+
+
+def device_call(args, cmd: str, cargs: dict | None = None) -> int:
+    client = make_client(args)
+    try:
+        resp = client.request(cmd, cargs)
+    finally:
+        client.close()
+    if resp.get("ok"):
+        emit(resp.get("data", {}), args.json)
+        return EXIT_OK
+    emit({"error": resp.get("error")}, args.json)
+    return EXIT_DEVICE
+
+
+def cmd_ports(args) -> int:
+    emit(list_ports(), args.json)
+    return EXIT_OK
+
+
+def cmd_monitor(args) -> int:
+    """Print protocol lines for a bounded time (default 10 s)."""
+    client = SerialClient(pick_port(args), timeout=args.timeout, reset=args.reset)
+    try:
+        for obj in client.read_lines(args.duration):
+            print(json.dumps(obj, ensure_ascii=False), flush=True)
+    finally:
+        client.close()
+    return EXIT_OK
+
+
+def _median(v):
+    v = sorted(v)
+    n = len(v)
+    if not n:
+        return None
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+
+def cmd_capture(args) -> int:
+    """Poll own telegrams + statistics into a JSONL file for a bounded time.
+
+    Runs independently of Claude; prints one short summary line per minute.
+    Only whitelisted (own) telegrams exist on the device, so nothing foreign
+    is ever written."""
+    client = make_client(args)
+    port = getattr(client, "ser", None) and client.ser.port or args.host
+    out = open(args.output, "a", encoding="utf-8")
+    t_start = time.time()
+    last_seq = 0
+    n_tel = 0
+    snap = None
+    next_stats = 0.0
+    next_summary = time.time() + 60
+
+    def write(obj):
+        obj.setdefault("pc_time", round(time.time(), 3))
+        out.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        out.flush()
+
+    def stats_snapshot(kind):
+        try:
+            resp = client.request("stats")
+        except TransportError as exc:
+            write({"type": "error", "data": str(exc)})
+            return None
+        if resp.get("ok"):
+            write({"type": kind, "data": resp["data"]})
+            return resp["data"]
+        return None
+
+    try:
+        st = client.request("status").get("data", {})
+        boot_id = st.get("boot_id")
+        write({"type": "capture_start", "port": port, "duration_s": args.duration, "status": st,
+               "radio": client.request("radio").get("data"), "meters": client.request("meters_list").get("data")})
+        if not args.include_buffer:  # start after what is already buffered
+            last_seq = client.request("stats")["data"]["ring"]["newest_seq"]
+        while time.time() - t_start < args.duration:
+            now = time.time()
+            if now >= next_stats:
+                snap = stats_snapshot("stats") or snap
+                next_stats = now + args.stats_interval
+            try:
+                while True:
+                    resp = client.request("telegrams", {"after_seq": last_seq, "limit": 8})
+                    if not resp.get("ok"):
+                        write({"type": "error", "data": resp.get("error")})
+                        break
+                    d = resp["data"]
+                    if d.get("newest_seq", 0) < last_seq:  # sequence restarted -> reboot
+                        write({"type": "device_reboot_suspected", "last_seq": last_seq,
+                               "newest_seq": d.get("newest_seq")})
+                        last_seq = 0
+                        continue
+                    if d.get("gap"):
+                        write({"type": "gap", "after_seq": last_seq, "oldest_seq": d.get("oldest_seq")})
+                    items = d.get("items", [])
+                    for it in items:
+                        if it.get("boot_id") != boot_id:
+                            write({"type": "device_reboot", "old_boot_id": boot_id, "new_boot_id": it.get("boot_id")})
+                            boot_id = it.get("boot_id")
+                        write({"type": "telegram", "data": it})
+                        last_seq = it["seq"]
+                        n_tel += 1
+                    if len(items) < 8:
+                        break
+            except TransportError as exc:  # keep running; device may be rebooting
+                write({"type": "error", "data": str(exc)})
+            if time.time() >= next_summary:
+                next_summary += 60
+                c = (snap or {}).get("counters", {})
+                print(f"[{int(time.time() - t_start):5d}s] own={n_tel} frames={c.get('frames_complete')} "
+                      f"crc_ok={c.get('crc_ok')} crc_fail={c.get('crc_fail')} overruns={c.get('fifo_overruns')} "
+                      f"drops={c.get('queue_drops')}", flush=True)
+            time.sleep(args.poll_interval)
+        stats_snapshot("capture_end")
+    except KeyboardInterrupt:
+        stats_snapshot("capture_end")
+    finally:
+        out.close()
+        client.close()
+    print(json.dumps({"captured_own_telegrams": n_tel, "duration_s": round(time.time() - t_start, 1),
+                      "output": args.output}))
+    return EXIT_OK
+
+
+def analyze_file(path: str) -> dict:
+    tels, stats = [], []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            o = json.loads(line)
+            t = o.get("type")
+            if t == "telegram":
+                tels.append(o)
+            elif t in ("stats", "capture_end"):
+                stats.append(o)
+    res = {"file": path, "own_telegrams": len(tels)}
+    if len(stats) >= 2:
+        first, last = stats[0], stats[-1]
+        c0, c1 = first["data"]["counters"], last["data"]["counters"]
+        delta = {k: c1[k] - c0.get(k, 0) for k in c1 if not k.endswith("_us") and k != "queue_max_depth"}
+        res["measured_duration_s"] = round(last["pc_time"] - first["pc_time"], 1)
+        res["counter_delta"] = delta
+        res["max_values_since_boot"] = {k: c1[k] for k in c1 if k.endswith("_us") or k == "queue_max_depth"}
+        tot = delta.get("crc_ok", 0) + delta.get("crc_fail", 0)
+        res["crc_ok_ratio_all_frames"] = round(delta["crc_ok"] / tot, 3) if tot else None
+        res["scan_state_end"] = last["data"]["scan"]["state"]
+        res["scan_gaps_end"] = last["data"]["scan"]["gaps"]
+    per = {}
+    keys = (("modes", "mode"), ("crc", "crc_status"), ("ci", "ci"), ("tpl_ci", "tpl_ci"),
+            ("security_mode", "security_mode"), ("encrypted_blocks", "encrypted_blocks"),
+            ("decode_status", "decode_status"), ("frame_format", "frame_format"), ("manufacturer", "manufacturer"),
+            ("version", "version"), ("device_type", "device_type"), ("length", "length"), ("c_field", "c_field"))
+    for o in tels:
+        d = o["data"]
+        m = per.setdefault(d["meter_id"], {"uptime": [], "rssi": [], **{k: {} for k, _ in keys}})
+        m["uptime"].append(d["uptime_ms"])
+        m["rssi"].append(d["rssi_dbm"])
+        for k, f in keys:
+            key = str(d.get(f))
+            m[k][key] = m[k].get(key, 0) + 1
+    meters = {}
+    for mid, m in per.items():
+        iv = [b - a for a, b in zip(m["uptime"], m["uptime"][1:]) if b > a]
+        e = {k: v for k, v in m.items() if k not in ("uptime", "rssi")}
+        e["count"] = len(m["uptime"])
+        e["rssi_dbm"] = {"min": min(m["rssi"]), "max": max(m["rssi"]), "median": _median(m["rssi"])}
+        e["interval_s"] = ({"min": round(min(iv) / 1000, 1), "max": round(max(iv) / 1000, 1),
+                            "median": round(_median(iv) / 1000, 1), "samples": len(iv)} if iv else None)
+        meters[mid] = e
+    res["meters"] = meters
+    return res
+
+
+def cmd_auth(args) -> int:
+    """USB only. 'fetch' stores the token locally WITHOUT printing it."""
+    if args.transport == "http" or args.host:
+        emit({"error": {"code": "usb_only", "message": "secrets are only available via USB"}}, args.json)
+        return EXIT_USAGE
+    cmd = {"fetch": "auth_show", "show": "auth_show", "rotate-token": "auth_rotate_token",
+           "rotate-ap-password": "auth_rotate_ap_password"}[args.action]
+    client = SerialClient(pick_port(args), timeout=args.timeout)
+    try:
+        resp = client.request(cmd)
+    finally:
+        client.close()
+    if not resp.get("ok"):
+        emit({"error": resp.get("error")}, args.json)
+        return EXIT_DEVICE
+    d = resp["data"]
+    if args.action == "show":
+        # Explicitly requested by the user: print the secrets to the terminal.
+        print(f"API token:            {d['api_token']}")
+        print(f"Generated AP password: {d['ap_password_generated']}")
+        return EXIT_OK
+    if args.action in ("fetch", "rotate-token"):
+        save_local(token=d["api_token"])
+    emit({"stored_token_in": str(LOCAL_CONFIG), "action": args.action}, args.json)
+    return EXIT_OK
+
+
+def _mqtt_args(args) -> dict:
+    a = {}
+    if args.enable:
+        a["enabled"] = True
+    if args.disable:
+        a["enabled"] = False
+    for opt, key in (("broker", "host"), ("user", "username"), ("client_id", "client_id"),
+                     ("prefix", "topic_prefix"), ("discovery_prefix", "discovery_prefix")):
+        v = getattr(args, opt)
+        if v is not None:
+            a[key] = v
+    if args.mqtt_port is not None:
+        a["port"] = args.mqtt_port
+    if args.discovery is not None:
+        a["discovery"] = args.discovery == "on"
+    if args.raw is not None:
+        a["raw_telegrams"] = args.raw == "on"
+    if args.clear_password:
+        a["password_clear"] = True
+    if args.ask_password:
+        pw = getpass.getpass("MQTT password (input hidden, empty = unchanged): ")
+        if pw:
+            a["password"] = pw
+    return a
+
+
+def cmd_display(args) -> int:
+    """Display status, settings (JSON object as in PUT /display), remote control."""
+    if args.action == "status":
+        return device_call(args, "display")
+    if args.action == "set":
+        try:
+            body = json.loads(args.value or "")
+        except ValueError:
+            print('set expects a JSON object, e.g. \'{"power":"timeout","timeout_s":60}\'', file=sys.stderr)
+            return EXIT_USAGE
+        if not isinstance(body, dict) or not body:
+            print("set expects a non-empty JSON object", file=sys.stderr)
+            return EXIT_USAGE
+        return device_call(args, "display_set", body)
+    if args.action in ("next", "prev", "wake", "off", "test"):
+        return device_call(args, "display_action", {"action": args.action})
+    # scan
+    client = make_client(args)
+    try:
+        body = json.loads(args.value) if args.value else {}
+        r = client.request("display_scan", body)
+        if not r.get("ok"):
+            emit({"error": r.get("error")}, args.json)
+            return EXIT_DEVICE
+        jid = r["data"]["job_id"]
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            time.sleep(0.5)
+            j = client.request("job", {"id": jid})
+            if j.get("ok") and j["data"].get("state") == "done":
+                emit(j["data"], args.json)
+                return EXIT_OK
+        emit({"error": {"code": "timeout", "message": "scan job did not finish"}}, args.json)
+        return EXIT_DEVICE
+    finally:
+        client.close()
+
+
+def _poll_job(client, jid: int, seconds: float, as_json: bool) -> int:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        time.sleep(1.0)
+        j = client.request("job", {"id": jid})
+        if j.get("ok") and j["data"].get("state") == "done":
+            emit(j["data"], as_json)
+            res = j["data"].get("result") or {}
+            return EXIT_OK if res.get("ok", True) else EXIT_DEVICE
+    emit({"error": {"code": "timeout", "message": "job did not finish"}}, as_json)
+    return EXIT_DEVICE
+
+
+def _start_job(args, cmd: str, body: dict, seconds: float) -> int:
+    client = make_client(args)
+    try:
+        r = client.request(cmd, body)
+        if not r.get("ok"):
+            emit({"error": r.get("error")}, args.json)
+            return EXIT_DEVICE
+        return _poll_job(client, r["data"]["job_id"], seconds, args.json)
+    finally:
+        client.close()
+
+
+def _json_arg(value: str | None, example: str):
+    try:
+        body = json.loads(value or "")
+    except ValueError:
+        print(f"expects a JSON object, e.g. '{example}'", file=sys.stderr)
+        return None
+    if not isinstance(body, dict) or not body:
+        print("expects a non-empty JSON object", file=sys.stderr)
+        return None
+    return body
+
+
+def cmd_sd(args) -> int:
+    """SD card: status, settings, mount/eject, format, file list, download."""
+    a = args.action
+    if a == "status":
+        return device_call(args, "storage")
+    if a == "set":
+        body = _json_arg(args.value, '{"logging":true,"raw_hex":true,"retention_months":24}')
+        return EXIT_USAGE if body is None else device_call(args, "storage_set", body)
+    if a in ("mount", "eject", "flush"):
+        return device_call(args, "storage_action", {"action": a})
+    if a == "files":
+        return device_call(args, "storage_files", {"dir": args.value or "/meterscope"})
+    if a == "format":
+        if not args.yes:
+            ans = input("Format the SD card? EVERYTHING on it is deleted. Type FORMAT: ")
+            if ans.strip() != "FORMAT":
+                print("aborted")
+                return EXIT_USAGE
+        return _start_job(args, "storage_format", {"confirm": "FORMAT"}, 240)
+    # download (HTTP only, streamed to a file)
+    if not args.value or not args.output:
+        print("download needs a path below /meterscope and --output FILE", file=sys.stderr)
+        return EXIT_USAGE
+    if not args.host:
+        print("download needs --host (HTTP)", file=sys.stderr)
+        return EXIT_USAGE
+    base = (args.host if args.host.startswith("http") else "http://" + args.host).rstrip("/")
+    req = urllib.request.Request(base + "/api/v1/storage/download?" + urllib.parse.urlencode({"path": args.value}))
+    tok = load_token()
+    if tok:
+        req.add_header("Authorization", "Bearer " + tok)
+    try:
+        with urllib.request.urlopen(req, timeout=max(args.timeout, 30)) as r, open(args.output, "wb") as f:
+            n = 0
+            while True:
+                chunk = r.read(8192)
+                if not chunk:
+                    break
+                f.write(chunk)
+                n += len(chunk)
+    except (urllib.error.URLError, OSError) as e:
+        emit({"error": {"code": "download_failed", "message": str(e)}}, args.json)
+        return EXIT_DEVICE
+    emit({"saved": args.output, "bytes": n}, args.json)
+    return EXIT_OK
+
+
+def cmd_mail(args) -> int:
+    """E-mail reports: status, settings (JSON; password only interactively),
+    test mail, report preview."""
+    a = args.action
+    if a == "status":
+        return device_call(args, "mail")
+    body = {}
+    if args.value and a in ("set", "test"):
+        body = _json_arg(args.value, '{"enabled":true,"host":"smtp.example.com","port":587}')
+        if body is None:
+            return EXIT_USAGE
+    if "password" in body:
+        print("the password is never passed as an argument: use --password-prompt", file=sys.stderr)
+        return EXIT_USAGE
+    if args.password_prompt:
+        import getpass
+        body["password"] = getpass.getpass("SMTP password (not shown): ")
+    if a == "set":
+        if not body:
+            print("nothing to change", file=sys.stderr)
+            return EXIT_USAGE
+        return device_call(args, "mail_set", body)
+    if a == "test":
+        return _start_job(args, "mail_test", body, 90)
+    if args.value not in ("daily", "weekly", "monthly"):
+        print("send needs daily|weekly|monthly", file=sys.stderr)
+        return EXIT_USAGE
+    return _start_job(args, "mail_send", {"report": args.value}, 90)
+
+
+def cmd_mqtt(args) -> int:
+    """MQTT status, configuration and connection test. The password is only
+    read interactively (never as an argument) and never printed."""
+    if args.action == "status":
+        return device_call(args, "mqtt")
+    a = _mqtt_args(args)
+    if args.action == "set":
+        if not a:
+            print("nothing to change (see --help)", file=sys.stderr)
+            return EXIT_USAGE
+        return device_call(args, "mqtt_set", a)
+    # test: start job and poll it
+    client = make_client(args)
+    try:
+        r = client.request("mqtt_test", a)
+        if not r.get("ok"):
+            emit({"error": r.get("error")}, args.json)
+            return EXIT_DEVICE
+        jid = r["data"]["job_id"]
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            time.sleep(1.0)
+            j = client.request("job", {"id": jid})
+            if j.get("ok") and j["data"].get("state") == "done":
+                emit(j["data"], args.json)
+                return EXIT_OK if j["data"]["result"]["ok"] else EXIT_DEVICE
+        emit({"error": {"code": "timeout", "message": "test job did not finish"}}, args.json)
+        return EXIT_DEVICE
+    finally:
+        client.close()
+
+
+def cmd_network(args) -> int:
+    a = args.action
+    if a == "status":
+        return device_call(args, "network")
+    if a == "confirm":
+        return device_call(args, "network_confirm")
+    if a == "rollback":
+        return device_call(args, "network_rollback")
+    if a == "reset":
+        if not args.yes:
+            ans = input("Reset network settings to the setup AP? Meters and radio settings are kept. Type RESET: ")
+            if ans.strip() != "RESET":
+                print("aborted")
+                return EXIT_USAGE
+        return device_call(args, "network_reset", {"confirm": "RESET"})
+    if a == "scan":
+        client = make_client(args)
+        try:
+            r = client.request("network_scan")
+            if not r.get("ok"):
+                emit({"error": r.get("error")}, args.json)
+                return EXIT_DEVICE
+            job = r["data"]["job_id"]
+            for _ in range(20):
+                time.sleep(1)
+                s = client.request("job", {"id": job})
+                if s.get("ok") and s["data"].get("state") != "running":
+                    emit(s["data"], args.json)
+                    return EXIT_OK if s["data"].get("state") == "done" else EXIT_DEVICE
+        finally:
+            client.close()
+        emit({"error": {"code": "timeout", "message": "scan did not finish"}}, args.json)
+        return EXIT_TRANSPORT
+    # set
+    body: dict = {}
+    sta: dict = {}
+    if args.ssid is not None:
+        sta["ssid"] = args.ssid
+        sta["enabled"] = True
+    if args.sta_off:
+        sta["enabled"] = False
+    if args.ask_password:
+        pw = getpass.getpass("WLAN password (input hidden, empty = unchanged): ")
+        if pw:
+            sta["password"] = pw
+    if args.dhcp:
+        sta["dhcp"] = True
+    if args.static:
+        sta["dhcp"] = False
+        for k in ("ip", "mask", "gateway", "dns1", "dns2"):
+            v = getattr(args, k)
+            if v is not None:
+                sta[k] = v
+    if sta:
+        body["sta"] = sta
+    if args.hostname:
+        body["hostname"] = args.hostname
+    if args.ap_mode:
+        body["ap"] = {"mode": args.ap_mode}
+    if args.confirm_timeout:
+        body["confirm_timeout_s"] = args.confirm_timeout
+    if not body:
+        emit({"error": {"code": "usage", "message": "nothing to change"}}, args.json)
+        return EXIT_USAGE
+    return device_call(args, "network_set", body)
+
+
+def cmd_analyze(args) -> int:
+    emit(analyze_file(args.file), args.json)
+    return EXIT_OK
+
+
+def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    # Common options are accepted before and after the sub command.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--port", default=argparse.SUPPRESS, help="serial port, e.g. COM7")
+    common.add_argument("--host", default=argparse.SUPPRESS, help="device IP/hostname for HTTP transport")
+    common.add_argument("--transport", choices=["usb", "http"], default=argparse.SUPPRESS)
+    common.add_argument("--timeout", type=float, default=argparse.SUPPRESS, help="response timeout in seconds")
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="JSON output")
+    common.add_argument("--reset", action="store_true", default=argparse.SUPPRESS,
+                        help="reset the board via RTS after opening the port")
+    ap = argparse.ArgumentParser(prog="wmbusscope", parents=[common],
+                                 description="wMBusScope device tool (USB serial / HTTP)")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    def add(name, help_):
+        return sub.add_parser(name, parents=[common], help=help_)
+
+    add("ports", "list serial ports and likely wMBusScope candidates")
+    add("ping", "check that the firmware answers")
+    add("system", "MCU, board profile, firmware, memory")
+    add("status", "application, radio and system state")
+    add("diagnostics", "hardware self test results, counters, task stacks")
+    add("stats", "reception counters and ring buffer state")
+    m = add("monitor", "print protocol lines for a bounded time")
+    m.add_argument("--duration", type=float, default=10.0)
+
+    sc = add("scan", "start/stop/status of reception")
+    sc.add_argument("action", choices=["start", "stop", "status"])
+
+    r = add("radio", "radio profiles and configuration")
+    r.add_argument("action", choices=["get", "profiles", "set", "save", "defaults", "regs"])
+    r.add_argument("--profile")
+    r.add_argument("--autostart", choices=["on", "off"])
+
+    mt = add("meters", "whitelist of own meters")
+    mt.add_argument("action", choices=["list", "add", "remove", "rename", "key-set", "key-clear"],
+                    help="key-set asks for the AES key interactively (never as an argument)")
+    mt.add_argument("id", nargs="?")
+    mt.add_argument("--manufacturer")
+    mt.add_argument("--name")
+
+    tg = add("telegrams", "own telegrams from the ring buffer")
+    tg.add_argument("--after", type=int, default=0)
+    tg.add_argument("--limit", type=int, default=4)
+    tg.add_argument("--meter")
+    tg.add_argument("--seq", type=int, help="one telegram with its decoded value list")
+
+    ct = add("catalog", "device catalog: manufacturers, device families, support levels")
+    ct.add_argument("action", nargs="?", default="summary", choices=["summary", "manufacturers", "families", "lookup"])
+    ct.add_argument("--q", help="search text")
+    ct.add_argument("--class", dest="cls", help="device class (families)")
+    ct.add_argument("--min-level", type=int, help="minimum support level (families)")
+    ct.add_argument("--manufacturer", help="3-letter code (families, lookup)")
+    ct.add_argument("--version", help="hex (lookup)")
+    ct.add_argument("--type", dest="dtype", help="hex device type (lookup)")
+    ct.add_argument("--offset", type=int, default=0)
+    ct.add_argument("--limit", type=int)
+
+    cp = add("capture", "record own telegrams and statistics into a JSONL file")
+    cp.add_argument("--duration", type=float, required=True, help="seconds")
+    cp.add_argument("--output", required=True)
+    cp.add_argument("--poll-interval", type=float, default=5.0)
+    cp.add_argument("--stats-interval", type=float, default=60.0)
+    cp.add_argument("--include-buffer", action="store_true", help="also write telegrams already buffered")
+
+    an = add("analyze", "summarise a capture file")
+    an.add_argument("file")
+
+    add("health", "health state with warnings")
+    add("capabilities", "supported modes and interfaces")
+    add("selftest", "non-destructive self test")
+    add("storage", "storage status")
+    add("restart", "controlled restart")
+    lg = add("logs", "redacted system log")
+    lg.add_argument("--limit", type=int, default=24)
+    lg.add_argument("--after", type=int, default=0)
+
+    dv = add("devices", "all devices in range (header data, RAM only)")
+    dv.add_argument("--medium", help="filter by medium name, e.g. water, cold_water")
+    dv.add_argument("--clear", action="store_true", help="clear the list")
+    ac = add("access", "show or set access mode (open|token)")
+    ac.add_argument("mode", nargs="?", choices=["open", "token"])
+
+    au = add("auth", "USB only: fetch/show/rotate API token and AP password")
+    au.add_argument("action", choices=["fetch", "show", "rotate-token", "rotate-ap-password"])
+
+    dp = add("display", "OLED display: status, set '<json>', next/prev/wake/off/test, scan ['{\"sda\":21,\"scl\":22}']")
+    dp.add_argument("action", choices=["status", "set", "next", "prev", "wake", "off", "test", "scan"])
+    dp.add_argument("value", nargs="?", help="JSON object for set / scan")
+
+    sd = add("sd", "SD card: status, set '<json>', mount, eject, format, files [dir], download <path> --output FILE")
+    sd.add_argument("action", choices=["status", "set", "mount", "eject", "flush", "format", "files", "download"])
+    sd.add_argument("value", nargs="?", help="JSON for set, directory for files, path for download")
+    sd.add_argument("--output", help="target file for download")
+    sd.add_argument("--yes", action="store_true", help="format without the interactive question")
+
+    hi = add("history", "consumption history of an own meter from the SD card")
+    hi.add_argument("meter_id")
+    hi.add_argument("--month", action="store_true", help="per month instead of per day")
+    hi.add_argument("--count", type=int, default=0, help="days (1..100) or months (1..36)")
+
+    ml = add("mail", "e-mail reports: status, set '<json>', test ['<json>'], send daily|weekly|monthly")
+    ml.add_argument("action", choices=["status", "set", "test", "send"])
+    ml.add_argument("value", nargs="?", help="JSON for set/test, report type for send")
+    ml.add_argument("--password-prompt", action="store_true", help="ask for the SMTP password interactively")
+
+    mq = add("mqtt", "MQTT / Home Assistant: status, set, test")
+    mq.add_argument("action", choices=["status", "set", "test"])
+    eg = mq.add_mutually_exclusive_group()
+    eg.add_argument("--enable", action="store_true")
+    eg.add_argument("--disable", action="store_true")
+    mq.add_argument("--broker", help="broker hostname or IPv4")
+    mq.add_argument("--mqtt-port", type=int, help="broker port (default 1883)")
+    mq.add_argument("--user", help="broker user name")
+    mq.add_argument("--ask-password", action="store_true", help="prompt for the broker password (never as argument)")
+    mq.add_argument("--clear-password", action="store_true")
+    mq.add_argument("--client-id")
+    mq.add_argument("--prefix", help="topic prefix (default wmbusscope)")
+    mq.add_argument("--discovery", choices=["on", "off"], help="Home Assistant discovery")
+    mq.add_argument("--discovery-prefix", help="default homeassistant")
+    mq.add_argument("--raw", choices=["on", "off"], help="forward own raw telegrams")
+
+    nw = add("network", "network status and transactional configuration")
+    nw.add_argument("action", choices=["status", "scan", "set", "confirm", "rollback", "reset"])
+    nw.add_argument("--ssid")
+    nw.add_argument("--ask-password", action="store_true", help="prompt for the WLAN password (never as argument)")
+    nw.add_argument("--sta-off", action="store_true")
+    g = nw.add_mutually_exclusive_group()
+    g.add_argument("--dhcp", action="store_true")
+    g.add_argument("--static", action="store_true")
+    for k in ("ip", "mask", "gateway", "dns1", "dns2"):
+        nw.add_argument("--" + k)
+    nw.add_argument("--hostname")
+    nw.add_argument("--ap-mode", choices=["fallback", "always", "off"])
+    nw.add_argument("--confirm-timeout", type=int)
+    nw.add_argument("--yes", action="store_true", help="skip interactive confirmation for reset")
+
+    args = ap.parse_args(argv)
+    for name, default in (("port", None), ("host", None), ("transport", "usb"), ("timeout", 3.0),
+                          ("json", False), ("reset", False)):
+        if not hasattr(args, name):
+            setattr(args, name, default)
+    try:
+        c = args.command
+        if c == "ports":
+            return cmd_ports(args)
+        if c == "monitor":
+            return cmd_monitor(args)
+        if c == "capture":
+            return cmd_capture(args)
+        if c == "analyze":
+            return cmd_analyze(args)
+        if c == "scan":
+            return device_call(args, {"start": "scan_start", "stop": "scan_stop", "status": "scan_status"}[args.action])
+        if c == "radio":
+            if args.action == "set":
+                if not args.profile:
+                    ap.error("radio set requires --profile")
+                return device_call(args, "radio_set", {"profile": args.profile})
+            if args.action == "save":
+                a = {} if args.autostart is None else {"autostart": args.autostart == "on"}
+                return device_call(args, "radio_save", a)
+            return device_call(args, {"get": "radio", "profiles": "radio_profiles", "defaults": "radio_defaults",
+                                      "regs": "radio_regs"}[args.action])
+        if c == "meters":
+            if args.action == "list":
+                return device_call(args, "meters_list")
+            if not args.id:
+                ap.error(f"meters {args.action} requires an id")
+            if args.action == "key-clear":
+                return device_call(args, "meter_key_clear", {"id": args.id})
+            if args.action == "key-set":
+                # The key is read interactively: never on the command line, never echoed.
+                key = getpass.getpass("AES-128 key for meter %s (32 hex digits, not shown): " % args.id)
+                key = "".join(ch for ch in key if ch not in " :-")
+                if len(key) != 32 or any(ch not in "0123456789abcdefABCDEF" for ch in key):
+                    emit({"error": {"code": "invalid_argument", "message": "key must be 32 hex digits"}}, args.json)
+                    return EXIT_USAGE
+                return device_call(args, "meter_key_set", {"id": args.id, "key": key})
+            a = {"id": args.id}
+            if args.manufacturer:
+                a["manufacturer"] = args.manufacturer
+            if args.name is not None:
+                a["name"] = args.name
+            return device_call(args, "meters_" + args.action, a)
+        if c == "auth":
+            return cmd_auth(args)
+        if c == "display":
+            return cmd_display(args)
+        if c == "mqtt":
+            return cmd_mqtt(args)
+        if c == "sd":
+            return cmd_sd(args)
+        if c == "mail":
+            return cmd_mail(args)
+        if c == "history":
+            a = {"meter_id": args.meter_id, "resolution": "month" if args.month else "day"}
+            if args.count:
+                a["count"] = args.count
+            return device_call(args, "history", a)
+        if c == "access":
+            return device_call(args, "access_set", {"mode": args.mode}) if args.mode else device_call(args, "access")
+        if c == "devices":
+            if args.clear:
+                return device_call(args, "devices_clear")
+            client = make_client(args)
+            try:
+                devs, off, meta = [], 0, {}
+                for _ in range(25):
+                    r = client.request("devices", {"offset": off, "limit": 8})
+                    if not r.get("ok"):
+                        emit({"error": r.get("error")}, args.json)
+                        return EXIT_DEVICE
+                    meta = r["data"]
+                    devs += meta["devices"]
+                    off += len(meta["devices"])
+                    if not meta["devices"] or off >= meta["total"]:
+                        break
+            finally:
+                client.close()
+            if args.medium:
+                devs = [d for d in devs if d["device_type_name"] == args.medium]
+            if args.json:
+                emit({"enabled": meta.get("enabled"), "total": meta.get("total"), "devices": devs}, True)
+            else:
+                print(f"{'ID':9} {'HERST':5} {'MEDIUM':20} {'VER':>3} {'MODE':4} {'ENC':6} {'RSSI':>6} {'ANZ':>5} {'ZULETZT':>8} EIGEN")
+                for d in sorted(devs, key=lambda x: x["rssi_dbm"], reverse=True):
+                    enc = "?" if d["encrypted"] is None else ("ja" if d["encrypted"] else "nein")
+                    print(f"{d['id']:9} {str(d['manufacturer']):5} {d['device_type_name'][:20]:20} {d['version']:>3} {d['mode']:4} "
+                          f"{enc:6} {d['rssi_dbm']:>6} {d['count']:>5} {d['last_seen_ms_ago'] // 1000:>7}s {'ja' if d['own'] else ''}")
+            return EXIT_OK
+        if c == "network":
+            return cmd_network(args)
+        if c == "logs":
+            return device_call(args, "logs", {"after_seq": args.after, "limit": args.limit})
+        if c == "catalog":
+            if args.action == "summary":
+                return device_call(args, "catalog")
+            if args.action == "lookup":
+                if not (args.manufacturer and args.version and args.dtype):
+                    ap.error("catalog lookup requires --manufacturer, --version and --type")
+                return device_call(args, "catalog_lookup",
+                                   {"manufacturer": args.manufacturer, "version": args.version, "type": args.dtype})
+            a = {"offset": args.offset}
+            if args.limit:
+                a["limit"] = args.limit
+            if args.q:
+                a["q"] = args.q
+            if args.action == "families":
+                if args.cls:
+                    a["class"] = args.cls
+                if args.min_level is not None:
+                    a["min_level"] = args.min_level
+                if args.manufacturer:
+                    a["manufacturer"] = args.manufacturer
+            return device_call(args, "catalog_" + args.action, a)
+        if c == "telegrams":
+            if args.seq is not None:
+                return device_call(args, "telegram_get", {"seq": args.seq})
+            a = {"after_seq": args.after, "limit": args.limit}
+            if args.meter:
+                a["meter_id"] = args.meter
+            return device_call(args, "telegrams", a)
+        return device_call(args, c)  # ping, system, status, diagnostics, stats
+    except TransportError as exc:
+        emit({"error": {"code": "transport", "message": str(exc)}}, args.json)
+        return EXIT_TRANSPORT
+    except KeyboardInterrupt:
+        return EXIT_TRANSPORT
+
+
+if __name__ == "__main__":
+    sys.exit(main())

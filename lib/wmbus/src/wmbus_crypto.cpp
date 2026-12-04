@@ -1,0 +1,279 @@
+#include "wmbus_crypto.h"
+
+#include <string.h>
+
+#include "wmbus_records.h"
+
+namespace wmbus {
+
+namespace {
+
+// FIPS-197 S-boxes.
+constexpr uint8_t kSbox[256] = {
+    0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76, 0xca, 0x82, 0xc9,
+    0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0, 0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f,
+    0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15, 0x04, 0xc7, 0x23, 0xc3, 0x18, 0x96, 0x05, 0x9a, 0x07,
+    0x12, 0x80, 0xe2, 0xeb, 0x27, 0xb2, 0x75, 0x09, 0x83, 0x2c, 0x1a, 0x1b, 0x6e, 0x5a, 0xa0, 0x52, 0x3b, 0xd6, 0xb3,
+    0x29, 0xe3, 0x2f, 0x84, 0x53, 0xd1, 0x00, 0xed, 0x20, 0xfc, 0xb1, 0x5b, 0x6a, 0xcb, 0xbe, 0x39, 0x4a, 0x4c, 0x58,
+    0xcf, 0xd0, 0xef, 0xaa, 0xfb, 0x43, 0x4d, 0x33, 0x85, 0x45, 0xf9, 0x02, 0x7f, 0x50, 0x3c, 0x9f, 0xa8, 0x51, 0xa3,
+    0x40, 0x8f, 0x92, 0x9d, 0x38, 0xf5, 0xbc, 0xb6, 0xda, 0x21, 0x10, 0xff, 0xf3, 0xd2, 0xcd, 0x0c, 0x13, 0xec, 0x5f,
+    0x97, 0x44, 0x17, 0xc4, 0xa7, 0x7e, 0x3d, 0x64, 0x5d, 0x19, 0x73, 0x60, 0x81, 0x4f, 0xdc, 0x22, 0x2a, 0x90, 0x88,
+    0x46, 0xee, 0xb8, 0x14, 0xde, 0x5e, 0x0b, 0xdb, 0xe0, 0x32, 0x3a, 0x0a, 0x49, 0x06, 0x24, 0x5c, 0xc2, 0xd3, 0xac,
+    0x62, 0x91, 0x95, 0xe4, 0x79, 0xe7, 0xc8, 0x37, 0x6d, 0x8d, 0xd5, 0x4e, 0xa9, 0x6c, 0x56, 0xf4, 0xea, 0x65, 0x7a,
+    0xae, 0x08, 0xba, 0x78, 0x25, 0x2e, 0x1c, 0xa6, 0xb4, 0xc6, 0xe8, 0xdd, 0x74, 0x1f, 0x4b, 0xbd, 0x8b, 0x8a, 0x70,
+    0x3e, 0xb5, 0x66, 0x48, 0x03, 0xf6, 0x0e, 0x61, 0x35, 0x57, 0xb9, 0x86, 0xc1, 0x1d, 0x9e, 0xe1, 0xf8, 0x98, 0x11,
+    0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf, 0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42,
+    0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16};
+
+struct InvSbox {
+  uint8_t v[256];
+  constexpr InvSbox() : v() {
+    for (int i = 0; i < 256; ++i) v[kSbox[i]] = static_cast<uint8_t>(i);
+  }
+};
+constexpr InvSbox kInvBox{};  // computed at compile time (flash, thread safe)
+const uint8_t* const g_inv = kInvBox.v;
+
+inline uint8_t xt(uint8_t x) { return static_cast<uint8_t>((x << 1) ^ ((x & 0x80) ? 0x1B : 0x00)); }
+inline uint8_t mul(uint8_t x, uint8_t y) {
+  uint8_t r = 0;
+  while (y) {
+    if (y & 1) r ^= x;
+    x = xt(x);
+    y >>= 1;
+  }
+  return r;
+}
+
+void addRoundKey(uint8_t s[16], const uint8_t* k) {
+  for (int i = 0; i < 16; ++i) s[i] ^= k[i];
+}
+
+constexpr uint16_t kQDS = 0x4493;
+
+// Find the QUNDIS walk-by record (0D FF 5F, 53 bytes) in a CI 0x78 telegram.
+struct FindWb {
+  size_t off = 0;
+  bool found = false;
+  size_t eid = 0;  // enhanced identification record (VIF 0x79, 8 bytes)
+  bool has_eid = false;
+};
+bool findWbCb(const Record& r, void* ctx) {
+  FindWb& f = *static_cast<FindWb*>(ctx);
+  if (r.vif_ext_table == 0 && r.vif == 0x79 && r.vife_count == 0 && r.data_len == 8 && !f.has_eid) {
+    f.eid = r.data_offset;
+    f.has_eid = true;
+  }
+  if (r.dif == 0x0D && r.vif_ext_table == 0xFF && r.vife_count >= 1 && (r.vife0 & 0x7F) == 0x5F && r.data_len == 53) {
+    f.off = r.data_offset;
+    f.found = true;
+    return false;
+  }
+  return true;
+}
+
+// `eid` (optional): offset of the enhanced identification record, 0 if none.
+bool qdsWalkByBlock(const uint8_t* data, size_t len, const Header& h, size_t& block, size_t* eid = nullptr) {
+  if (h.m_field != kQDS || h.tpl != TplType::None || !h.has_tpl_ci) return false;
+  const size_t apl = static_cast<size_t>(h.tpl_offset) + 1;
+  if (apl >= len) return false;
+  FindWb f;
+  parseRecords(data + apl, len - apl, findWbCb, &f);
+  if (!f.found) return false;
+  block = apl + f.off;
+  if (eid) *eid = f.has_eid ? apl + f.eid : 0;
+  return data[block + 1] == 0x82;
+}
+
+Security modeState(const Header& h) {
+  if (h.security_mode == 0 || h.encrypted_blocks == 0) return Security::None;
+  if (h.security_mode == 5) return Security::Encrypted;
+  // 1..4 (DES/legacy), 6, 7 (AES-CBC with derived key), 8 (AES-CTR + CMAC),
+  // 9..13: defined in EN 13757-7 / OMS, not implemented here.
+  if (h.security_mode >= 1 && h.security_mode <= 13) return Security::Unsupported;
+  return Security::Unknown;
+}
+
+}  // namespace
+
+void secureZero(void* p, size_t n) {
+  volatile uint8_t* v = static_cast<volatile uint8_t*>(p);
+  while (n--) *v++ = 0;
+}
+
+void aesExpandKey(Aes128& c, const uint8_t key[16]) {
+  memcpy(c.rk, key, 16);
+  uint8_t rcon = 0x01;
+  for (int i = 16; i < 176; i += 4) {
+    uint8_t t[4] = {c.rk[i - 4], c.rk[i - 3], c.rk[i - 2], c.rk[i - 1]};
+    if (i % 16 == 0) {
+      const uint8_t a = t[0];
+      t[0] = static_cast<uint8_t>(kSbox[t[1]] ^ rcon);
+      t[1] = kSbox[t[2]];
+      t[2] = kSbox[t[3]];
+      t[3] = kSbox[a];
+      rcon = xt(rcon);
+    }
+    for (int j = 0; j < 4; ++j) c.rk[i + j] = static_cast<uint8_t>(c.rk[i - 16 + j] ^ t[j]);
+  }
+}
+
+void aesEncryptBlock(const Aes128& c, const uint8_t in[16], uint8_t out[16]) {
+  uint8_t s[16];
+  memcpy(s, in, 16);
+  addRoundKey(s, c.rk);
+  for (int round = 1; round <= 10; ++round) {
+    for (int i = 0; i < 16; ++i) s[i] = kSbox[s[i]];
+    uint8_t t[16];  // ShiftRows (column major state)
+    for (int col = 0; col < 4; ++col)
+      for (int row = 0; row < 4; ++row) t[col * 4 + row] = s[((col + row) % 4) * 4 + row];
+    if (round != 10) {
+      for (int col = 0; col < 4; ++col) {
+        uint8_t* a = t + col * 4;
+        const uint8_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+        a[0] = static_cast<uint8_t>(xt(a0) ^ (xt(a1) ^ a1) ^ a2 ^ a3);
+        a[1] = static_cast<uint8_t>(a0 ^ xt(a1) ^ (xt(a2) ^ a2) ^ a3);
+        a[2] = static_cast<uint8_t>(a0 ^ a1 ^ xt(a2) ^ (xt(a3) ^ a3));
+        a[3] = static_cast<uint8_t>((xt(a0) ^ a0) ^ a1 ^ a2 ^ xt(a3));
+      }
+    }
+    memcpy(s, t, 16);
+    addRoundKey(s, c.rk + round * 16);
+  }
+  memcpy(out, s, 16);
+  secureZero(s, sizeof(s));
+}
+
+void aesDecryptBlock(const Aes128& c, const uint8_t in[16], uint8_t out[16]) {
+  uint8_t s[16];
+  memcpy(s, in, 16);
+  addRoundKey(s, c.rk + 160);
+  for (int round = 9; round >= 0; --round) {
+    uint8_t t[16];  // InvShiftRows
+    for (int col = 0; col < 4; ++col)
+      for (int row = 0; row < 4; ++row) t[((col + row) % 4) * 4 + row] = s[col * 4 + row];
+    for (int i = 0; i < 16; ++i) s[i] = g_inv[t[i]];
+    addRoundKey(s, c.rk + round * 16);
+    if (round != 0) {
+      for (int col = 0; col < 4; ++col) {
+        uint8_t* a = s + col * 4;
+        const uint8_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+        a[0] = static_cast<uint8_t>(mul(a0, 14) ^ mul(a1, 11) ^ mul(a2, 13) ^ mul(a3, 9));
+        a[1] = static_cast<uint8_t>(mul(a0, 9) ^ mul(a1, 14) ^ mul(a2, 11) ^ mul(a3, 13));
+        a[2] = static_cast<uint8_t>(mul(a0, 13) ^ mul(a1, 9) ^ mul(a2, 14) ^ mul(a3, 11));
+        a[3] = static_cast<uint8_t>(mul(a0, 11) ^ mul(a1, 13) ^ mul(a2, 9) ^ mul(a3, 14));
+      }
+    }
+  }
+  memcpy(out, s, 16);
+  secureZero(s, sizeof(s));
+}
+
+bool aesCbcDecrypt(const uint8_t key[16], const uint8_t iv[16], uint8_t* buf, size_t len) {
+  if (len % 16) return false;
+  Aes128 c;
+  aesExpandKey(c, key);
+  uint8_t prev[16], cur[16];
+  memcpy(prev, iv, 16);
+  for (size_t o = 0; o < len; o += 16) {
+    memcpy(cur, buf + o, 16);
+    aesDecryptBlock(c, cur, buf + o);
+    for (int i = 0; i < 16; ++i) buf[o + i] ^= prev[i];
+    memcpy(prev, cur, 16);
+  }
+  secureZero(&c, sizeof(c));
+  secureZero(prev, sizeof(prev));
+  secureZero(cur, sizeof(cur));
+  return true;
+}
+
+const char* toString(Security s) {
+  switch (s) {
+    case Security::None: return "none";
+    case Security::Encrypted: return "key_missing";
+    case Security::Decrypted: return "decrypted";
+    case Security::DecryptFailed: return "decryption_failed";
+    case Security::Unsupported: return "method_not_supported";
+    case Security::Unknown: return "unknown";
+  }
+  return "unknown";
+}
+
+Security securityOf(const uint8_t* d, size_t len, const Header& h) {
+  if (!h.valid) return Security::Unknown;
+  if (h.decrypted) return Security::Decrypted;
+  if (h.has_ell && h.ell_encrypted) return Security::Unsupported;  // ELL AES-CTR
+  switch (h.tpl) {
+    case TplType::Short:
+    case TplType::Long:
+      if (h.security_mode < 0) return Security::Unknown;
+      return modeState(h);
+    case TplType::None: {
+      size_t b = 0;
+      if (qdsWalkByBlock(d, len, h, b) && d[b + 4] == 0x35) return Security::Encrypted;
+      return Security::None;
+    }
+    case TplType::Mfct:
+      return Security::Unknown;  // proprietary layout: encryption cannot be told from the header
+    default:
+      return Security::Unknown;
+  }
+}
+
+Security decryptTelegram(uint8_t* d, size_t len, Header& h, const uint8_t* key) {
+  const Security s = securityOf(d, len, h);
+  if (s != Security::Encrypted || key == nullptr) return s;
+  uint8_t iv[16];
+  if (h.tpl == TplType::Short || h.tpl == TplType::Long) {  // mode 5
+    const size_t pos = h.tpl_offset;
+    const size_t apl = pos + (h.tpl == TplType::Short ? 5 : 13);
+    const size_t n = static_cast<size_t>(h.encrypted_blocks) * 16;
+    if (apl + n > len) return Security::DecryptFailed;
+    if (h.tpl == TplType::Short) {
+      memcpy(iv, d + 2, 2);      // M
+      memcpy(iv + 2, d + 4, 6);  // A: ID, version, type
+    } else {
+      memcpy(iv, d + pos + 5, 2);      // TPL M
+      memcpy(iv + 2, d + pos + 1, 4);  // TPL ID
+      iv[6] = d[pos + 7];              // TPL version
+      iv[7] = d[pos + 8];              // TPL type
+    }
+    memset(iv + 8, h.access_no, 8);
+    aesCbcDecrypt(key, iv, d + apl, n);
+    secureZero(iv, sizeof(iv));
+    if (d[apl] != 0x2F || d[apl + 1] != 0x2F) return Security::DecryptFailed;
+    h.decrypted = true;
+    return Security::Decrypted;
+  }
+  // QUNDIS walk-by block: bytes 5..52 encrypted, ACC = byte 2. The IV uses
+  // the identity of the METER: for radio modules (type 0x37) that is the
+  // enhanced identification record (ID, M, version, type) in front of the
+  // block, not the module's link-layer address (wmbusmeters qheatv2 test
+  // "RealKeyHeat": a wrong IV only corrupts the first block).
+  size_t b = 0, eid = 0;
+  if (!qdsWalkByBlock(d, len, h, b, &eid) || b + 53 > len) return Security::Unknown;
+  if (eid && eid + 8 <= len) {
+    memcpy(iv, d + eid + 4, 2);      // M
+    memcpy(iv + 2, d + eid, 4);      // ID
+    iv[6] = d[eid + 6];              // version
+    iv[7] = d[eid + 7];              // type
+  } else {
+    memcpy(iv, d + 2, 2);
+    memcpy(iv + 2, d + 4, 6);
+  }
+  memset(iv + 8, d[b + 2], 8);
+  aesCbcDecrypt(key, iv, d + b + 5, 48);
+  secureZero(iv, sizeof(iv));
+  // Plausibility: the decrypted block must have a known plain layout
+  // (medium marker, VIF, BCD readings).
+  d[b + 4] = 0x00;  // mark the block as plain text for the walk-by decoder
+  QdsWalkBy w;
+  if (!decodeQdsWalkBy(d + b, 53, w) || !w.has_total) {
+    d[b + 4] = 0x35;
+    return Security::DecryptFailed;
+  }
+  h.decrypted = true;
+  return Security::Decrypted;
+}
+
+}  // namespace wmbus

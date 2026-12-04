@@ -1,0 +1,324 @@
+// Reference test of identification, decryption and decoding against the
+// public test telegrams of the wmbusmeters project (ref_vectors.h, generated
+// by tools/gen_catalog.py). Runs on the board (pio test -f test_catalog).
+//
+// For every vector:
+//  * the header triple must resolve to the family the vector belongs to,
+//  * with a (published TEST) key, mode 5 / QUNDIS walk-by must decrypt,
+//  * decoding must not fail with an internal error, and the primary value
+//    is compared with the value wmbusmeters prints (total_m3, total_kwh,
+//    current_hca ...). Mismatches of the generic decoder are reported (they
+//    can be naming differences), mismatches of MeterScope's own drivers fail.
+//
+// The per-family summary lines ("REF ...") are parsed by
+// tools/reftest_results.py into tools/catalog/reftest_results.json.
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unity.h>
+
+#include "wmbus_catalog.h"
+#include "wmbus_crypto.h"
+#include "wmbus_header.h"
+#include "wmbus_records.h"
+#include "wmbus_values.h"
+
+#include "ref_vectors.h"
+
+using namespace wmbus;
+
+static size_t hexToBytes(const char* hex, uint8_t* out, size_t cap) {
+  size_t n = 0;
+  auto nib = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+  };
+  while (hex[0] && hex[1] && n < cap) {
+    const int a = nib(hex[0]), b = nib(hex[1]);
+    if (a < 0 || b < 0) break;
+    out[n++] = static_cast<uint8_t>((a << 4) | b);
+    hex += 2;
+  }
+  return n;
+}
+
+static double toDouble(int64_t m, int8_t e) {
+  double v = static_cast<double>(m);
+  for (int i = 0; i < e; ++i) v *= 10.0;
+  for (int i = 0; i > e; --i) v /= 10.0;
+  return v;
+}
+
+static int familyIndex(const char* id) {
+  for (size_t i = 0; i < familyCount(); ++i)
+    if (!strcmp(familyAt(i).id, id)) return static_cast<int>(i);
+  return -1;
+}
+
+static bool tripleInFamily(int fam, uint16_t m, uint8_t v, uint8_t t) {
+  for (size_t i = 0; i < modelCount(); ++i) {
+    const ModelRow& r = modelAt(i);
+    if (r.family == fam && r.m == m && r.type == t && (r.version_any || r.version == v)) return true;
+  }
+  return false;
+}
+
+struct FamStat {
+  uint16_t vectors, ident, ident_foreign, decrypt_ok, decrypt_fail, compared, passed, decoded, values, skipped_enc;
+};
+static FamStat g_stat[200];
+static uint32_t g_own_driver_fail = 0, g_ident_fail = 0, g_total_values = 0;
+
+static bool countValue(const Value&, void* ctx) {
+  ++*static_cast<uint32_t*>(ctx);
+  return true;
+}
+
+void test_aes_fips197() {
+  // FIPS-197 appendix C.1
+  const uint8_t key[16] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                           0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f};
+  const uint8_t pt[16] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+                          0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff};
+  const uint8_t ct[16] = {0x69, 0xc4, 0xe0, 0xd8, 0x6a, 0x7b, 0x04, 0x30,
+                          0xd8, 0xcd, 0xb7, 0x80, 0x70, 0xb4, 0xc5, 0x5a};
+  Aes128 c;
+  aesExpandKey(c, key);
+  uint8_t out[16];
+  aesEncryptBlock(c, pt, out);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(ct, out, 16);
+  aesDecryptBlock(c, ct, out);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(pt, out, 16);
+}
+
+void test_catalog_basics() {
+  TEST_ASSERT_TRUE(manufacturerCount() > 1500);
+  TEST_ASSERT_EQUAL_STRING("Techem", manufacturerName(0x5068));
+  TEST_ASSERT_NOT_NULL(manufacturerName(encodeManufacturer("QDS")));
+  TEST_ASSERT_NULL(manufacturerName(0x0000));
+  // Own reference meter: QUNDIS Q water 5.5, version 0x1A, type 0x07.
+  Identification id = identify(encodeManufacturer("QDS"), 0x1A, 0x07);
+  TEST_ASSERT_EQUAL(Certainty::Identified, id.certainty);
+  TEST_ASSERT_EQUAL_STRING("qwaterv2", familyAt(id.family).id);
+  TEST_ASSERT_EQUAL(6, id.level);
+  TEST_ASSERT_EQUAL(DeviceClass::Water, id.cls);
+  // Ei Electronics smoke detector (EIE, 0x0C, 0x1A).
+  id = identify(encodeManufacturer("EIE"), 0x0C, 0x1A);
+  TEST_ASSERT_EQUAL_STRING("ei6500", familyAt(id.family).id);
+  TEST_ASSERT_EQUAL(DeviceClass::SmokeDetector, id.cls);
+  // Unknown version: class from medium only.
+  id = identify(encodeManufacturer("QDS"), 0x7E, 0x1A);
+  TEST_ASSERT_EQUAL(Certainty::None, id.certainty);
+  TEST_ASSERT_EQUAL(DeviceClass::SmokeDetector, id.cls);
+  TEST_ASSERT_EQUAL(2, id.level);
+  // Techem specific medium codes
+  TEST_ASSERT_EQUAL(DeviceClass::ColdWater, classFromMedium(0x5068, 0x72));
+  TEST_ASSERT_EQUAL_STRING("radio_converter_meter_side", deviceTypeName(0x37));
+}
+
+void test_reference_vectors() {
+  static uint8_t buf[300];
+  const size_t n_vec = sizeof(kRefVectors) / sizeof(kRefVectors[0]);
+  for (size_t i = 0; i < n_vec; ++i) {
+    const RefVector& rv = kRefVectors[i];
+    const int fam = familyIndex(rv.family);
+    TEST_ASSERT_TRUE_MESSAGE(fam >= 0 && fam < 200, rv.family);
+    FamStat& st = g_stat[fam];
+    st.vectors++;
+    const size_t len = hexToBytes(rv.hex, buf, sizeof(buf));
+    Header h;
+    if (!parseHeader(buf, len, h)) continue;
+    const Identification id = identify(h.m_field, h.version, h.device_type);
+    if (id.family == fam) st.ident++;
+    else if (tripleInFamily(fam, h.m_field, h.version, h.device_type)) {
+      g_ident_fail++;  // own triple resolved to another family
+      printf("IDENT_FAIL %s %s\n", rv.family, id.family >= 0 ? familyAt(id.family).id : "-");
+    } else {
+      st.ident_foreign++;  // vector of another device type (shared driver tests)
+    }
+    uint8_t key[16];
+    const bool has_key = rv.key[0] != 0;
+    if (has_key) hexToBytes(rv.key, key, 16);
+    const Security sec = decryptTelegram(buf, len, h, has_key ? key : nullptr);
+    if (has_key && sec == Security::Decrypted) st.decrypt_ok++;
+    if (has_key && sec == Security::DecryptFailed) st.decrypt_fail++;
+    const Reading rd = decodeReading(buf, len, h);
+    if (rd.result == DecodeResult::Ok) st.decoded++;
+    uint32_t nv = 0;
+    forEachValue(buf, len, h, countValue, &nv);
+    st.values += nv;
+    g_total_values += nv;
+    if (rv.q == 0) continue;
+    // wmbusmeters test telegrams without key are often pre-decrypted
+    // simulations (header says encrypted, payload is plain): not comparable.
+    if (!has_key && (sec == Security::Encrypted || sec == Security::Unsupported)) {
+      st.skipped_enc++;
+      continue;
+    }
+    st.compared++;
+    const double expect = atof(rv.expect);
+    bool ok = false;
+    double got = 0;
+    if (rd.has_value) {
+      got = toDouble(rd.value.mantissa, rd.value.exp10);
+      const Quantity q = rd.value.quantity;
+      if (rv.q == 1 && q == Quantity::Volume) ok = true;
+      else if (rv.q == 2 && q == Quantity::Energy) {
+        if (!strcmp(rd.value.unit, "MJ")) got /= 3.6;
+        ok = true;
+      } else if (rv.q == 3 && q == Quantity::Hca) ok = true;
+      const double diff = got - expect;
+      const double tol = 1e-6 + 1e-6 * (expect < 0 ? -expect : expect);
+      ok = ok && diff <= tol && diff >= -tol;
+    }
+    if (ok) st.passed++;
+    else {
+      const Driver d = rd.driver;
+      printf("VALUE_DIFF %s expect=%s got=%s%.6f result=%s sec=%s driver=%s\n", rv.family, rv.expect,
+             rd.has_value ? "" : "none/", got, toString(rd.result), toString(sec), toString(rd.driver));
+      if (d != Driver::Oms && d != Driver::None) g_own_driver_fail++;
+    }
+  }
+  for (size_t f = 0; f < familyCount() && f < 200; ++f) {
+    const FamStat& s = g_stat[f];
+    if (!s.vectors) continue;
+    printf("REF %s vectors=%u ident=%u other_type=%u decrypted=%u decrypt_failed=%u decoded=%u compared=%u passed=%u values=%u skipped_encrypted=%u\n",
+           familyAt(f).id, s.vectors, s.ident, s.ident_foreign, s.decrypt_ok, s.decrypt_fail, s.decoded, s.compared,
+           s.passed, s.values, s.skipped_enc);
+  }
+  printf("REF_TOTAL vectors=%u values=%u ident_fail=%u own_driver_fail=%u\n", static_cast<unsigned>(n_vec),
+         static_cast<unsigned>(g_total_values), static_cast<unsigned>(g_ident_fail),
+         static_cast<unsigned>(g_own_driver_fail));
+  TEST_ASSERT_EQUAL_UINT32(0, g_ident_fail);
+  TEST_ASSERT_EQUAL_UINT32(0, g_own_driver_fail);
+}
+
+// Named values of the Ei6500 reference telegram (wmbusmeters test "Smokey3").
+struct Seen {
+  int alarm_counter = -1, test_button_counter = -1, dust = -1;
+  bool install_ok = false, battery_ok = false, status_ok = false;
+};
+static bool seenCb(const Value& v, void* ctx) {
+  Seen& s = *static_cast<Seen*>(ctx);
+  if (!strcmp(v.key, "alarm_counter")) s.alarm_counter = static_cast<int>(v.mantissa);
+  if (!strcmp(v.key, "test_button_counter")) s.test_button_counter = static_cast<int>(v.mantissa);
+  if (!strcmp(v.key, "dust_level")) s.dust = static_cast<int>(v.mantissa);
+  if (!strcmp(v.key, "installation_date"))
+    s.install_ok = v.valid && v.year == 2022 && v.month == 5 && v.day == 24;
+  if (!strcmp(v.key, "battery_voltage")) s.battery_ok = v.mantissa == 300 && v.exp10 == -2;
+  if (!strcmp(v.key, "status")) s.status_ok = !strcmp(v.text, "OK");
+  return true;
+}
+
+void test_ei6500_named_values() {
+  static uint8_t buf[120];
+  const char* hex =
+      "58442515747209010C1A7A900000000BFD0F070101046D3406D82502FD17000082206CD825426CD0238440FF2C020F11008250FD610100"
+      "82506CD8258260FD6100008360FD3100000082606C01018270FD61020082706CD825";
+  const size_t len = hexToBytes(hex, buf, sizeof(buf));
+  Header h;
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  Seen s;
+  const ValueResult r = forEachValue(buf, len, h, seenCb, &s);
+  TEST_ASSERT_EQUAL(DecodeResult::Ok, r.result);
+  TEST_ASSERT_EQUAL(Driver::EiSmoke, r.driver);
+  TEST_ASSERT_EQUAL(1, s.alarm_counter);
+  TEST_ASSERT_EQUAL(2, s.test_button_counter);
+  TEST_ASSERT_EQUAL(2, s.dust);
+  TEST_ASSERT_TRUE(s.install_ok);
+  TEST_ASSERT_TRUE(s.battery_ok);
+  TEST_ASSERT_TRUE(s.status_ok);
+}
+
+// Techem MK Radio 3 (wmbusmeters test vector, CI A2): total 13.8, due 8.9
+// at 2018-12-31, current date 2019-04-27.
+void test_techem_mkradio3() {
+  static uint8_t buf[64];
+  const size_t len = hexToBytes("2F446850313233347462A2069F255900B029310000000306060906030609070606050509050505050407040605070500",
+                                buf, sizeof(buf));
+  Header h;
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_EQUAL(TplType::Mfct, h.tpl);
+  TEST_ASSERT_EQUAL(Security::Unknown, securityOf(buf, len, h));
+  const Reading rd = decodeReading(buf, len, h);
+  TEST_ASSERT_EQUAL(DecodeResult::Ok, rd.result);
+  TEST_ASSERT_EQUAL(Driver::TechemMkRadio3, rd.driver);
+  TEST_ASSERT_TRUE(rd.has_value);
+  TEST_ASSERT_EQUAL_INT32(138, static_cast<int32_t>(rd.value.mantissa));
+  TEST_ASSERT_EQUAL(-1, rd.value.exp10);
+  const ExtraValue& due = rd.extras.v[static_cast<size_t>(Extra::DueValue)];
+  TEST_ASSERT_TRUE(due.present);
+  TEST_ASSERT_EQUAL_INT32(89, due.mantissa);
+  const ExtraValue& dd = rd.extras.v[static_cast<size_t>(Extra::DueDate)];
+  TEST_ASSERT_TRUE(dd.date_valid);
+  TEST_ASSERT_EQUAL(2018, dd.year);
+  TEST_ASSERT_EQUAL(12, dd.month);
+  TEST_ASSERT_EQUAL(31, dd.day);
+  TEST_ASSERT_TRUE(rd.has_datetime);
+  TEST_ASSERT_EQUAL(2019, rd.datetime.year);
+  TEST_ASSERT_EQUAL(4, rd.datetime.month);
+  TEST_ASSERT_EQUAL(27, rd.datetime.day);
+}
+
+// Unknown manufacturer specific layout: unsupported, NOT "encrypted".
+void test_unknown_mfct_is_not_encrypted() {
+  static uint8_t buf[40];
+  const size_t len = hexToBytes("1E44685031323334FF72A2000102030405060708090A0B0C0D0E0F1011121314", buf, sizeof(buf));
+  Header h;
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  const Reading rd = decodeReading(buf, len, h);
+  TEST_ASSERT_EQUAL(DecodeResult::UnsupportedFormat, rd.result);
+  TEST_ASSERT_EQUAL(Security::Unknown, securityOf(buf, len, h));
+}
+
+// Mode 5 with a wrong key: decryption_failed, values not decoded.
+void test_mode5_wrong_key() {
+  const size_t n_vec = sizeof(kRefVectors) / sizeof(kRefVectors[0]);
+  static uint8_t buf[300];
+  for (size_t i = 0; i < n_vec; ++i) {
+    const RefVector& rv = kRefVectors[i];
+    if (strcmp(rv.family, "fhkvdataiv") != 0 || !rv.key[0]) continue;
+    const size_t len = hexToBytes(rv.hex, buf, sizeof(buf));
+    Header h;
+    TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+    uint8_t key[16];
+    hexToBytes(rv.key, key, 16);
+    key[0] ^= 0x01;
+    TEST_ASSERT_EQUAL(Security::DecryptFailed, decryptTelegram(buf, len, h, key));
+    TEST_ASSERT_NOT_EQUAL(DecodeResult::Ok, decodeReading(buf, len, h).result);
+    return;
+  }
+  TEST_FAIL_MESSAGE("no keyed fhkvdataiv vector");
+}
+
+#ifdef ARDUINO
+#include <Arduino.h>
+void setup() {
+  delay(2000);
+  UNITY_BEGIN();
+  RUN_TEST(test_aes_fips197);
+  RUN_TEST(test_catalog_basics);
+  RUN_TEST(test_ei6500_named_values);
+  RUN_TEST(test_techem_mkradio3);
+  RUN_TEST(test_unknown_mfct_is_not_encrypted);
+  RUN_TEST(test_mode5_wrong_key);
+  RUN_TEST(test_reference_vectors);
+  UNITY_END();
+}
+void loop() {}
+#else
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_aes_fips197);
+  RUN_TEST(test_catalog_basics);
+  RUN_TEST(test_ei6500_named_values);
+  RUN_TEST(test_techem_mkradio3);
+  RUN_TEST(test_unknown_mfct_is_not_encrypted);
+  RUN_TEST(test_mode5_wrong_key);
+  RUN_TEST(test_reference_vectors);
+  return UNITY_END();
+}
+#endif

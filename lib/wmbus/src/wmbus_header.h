@@ -1,0 +1,55 @@
+#pragma once
+// Link layer / transport layer header interpretation (EN 13757-4/-7, OMS).
+// Operates on CRC-stripped data (see wmbus_frame.h). All accesses are bounds
+// checked; unknown values are reported as unknown instead of being guessed.
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace wmbus {
+
+// Mfct: manufacturer specific CI (0xA0..0xB7), payload follows the CI byte.
+enum class TplType : uint8_t { Unknown = 0, None = 1, Short = 2, Long = 3, Mfct = 4 };
+
+struct Header {
+  bool valid = false;          // DLL header (L..type) present
+  uint8_t l_field = 0;
+  uint8_t c_field = 0;
+  bool c_field_known = false;  // 0x44 SND_NR or 0x46 SND_IR (per wmbusmeters)
+  uint16_t m_field = 0;        // manufacturer code (little endian on air)
+  char manufacturer[4] = {0};  // 3 letters, "" if invalid
+  uint8_t id_bcd[4] = {0};     // as on air (LSB first)
+  char id[9] = {0};            // 8 hex/BCD digits, MSB first, leading zeros kept
+  uint8_t version = 0;
+  uint8_t device_type = 0;     // medium
+  bool has_ci = false;
+  uint8_t ci = 0;              // CI field of the outermost layer
+  bool has_ell = false;        // extended link layer (CI 0x8C..0x8F)
+  uint8_t ell_ci = 0;
+  bool has_tpl_ci = false;     // CI after ELL (or == ci if no ELL)
+  uint8_t tpl_ci = 0;
+  TplType tpl = TplType::Unknown;
+  bool has_cfg = false;        // configuration field available
+  uint16_t cfg = 0;            // configuration field (little endian on air)
+  int security_mode = -1;      // -1 unknown; 0 = none; 5 = AES-CBC IV; 7 ...
+  int encrypted_blocks = -1;   // N field from configuration (mode 5/7), -1 unknown
+  uint8_t access_no = 0;
+  uint8_t status = 0;
+  bool ell_encrypted = false;  // ELL with session number (0x8D/0x8F): may encrypt
+  bool has_afl = false;        // authentication and fragmentation layer (CI 0x90)
+  uint16_t tpl_offset = 0;     // offset of the TPL CI byte (valid if has_tpl_ci)
+  bool decrypted = false;      // payload was decrypted in place (wmbus_crypto)
+};
+
+// Decode the 2-byte manufacturer code into three letters. Returns false if
+// any letter is outside A..Z.
+bool decodeManufacturer(uint16_t m, char out[4]);
+// Encode three letters (A..Z) into manufacturer code. Returns 0 on error.
+uint16_t encodeManufacturer(const char* three);
+
+// Parse header from CRC-stripped data. data_len must be >= 10.
+bool parseHeader(const uint8_t* data, size_t data_len, Header& h);
+
+const char* deviceTypeName(uint8_t t);
+
+}  // namespace wmbus
