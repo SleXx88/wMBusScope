@@ -323,6 +323,16 @@ Verwendete Komponenten und ihre Lizenzen:
 | Mozilla Stammzertifikate (über certifi) | MPL-2.0 |
 | Herstellerliste aus wmbusmeters | CC0-1.0 |
 
-Die Kennungen für die Gerätefamilien stammen aus dem Projekt [wmbusmeters](https://github.com/wmbusmeters/wmbusmeters), das viel Vorarbeit zum Thema geleistet hat. Herstellernamen dienen nur der Zuordnung der Geräte. wMBusScope steht in keiner Verbindung zu den genannten Herstellern oder Messdiensten.
+Die Kennungen für die Gerätefamilien stammen aus dem Projekt [wmbusmeters](https://github.com/wmbusmeters/wmbusmeters), das viel Vorarbeit zum Thema geleistet hat. Von dort kommen auch die öffentlichen Testtelegramme, mit denen die Decoder geprüft werden.
+
+Für den Funkempfang haben andere Projekte den Weg gezeigt. Übernommen sind daraus nur Einstellungen und Erkenntnisse, kein Code:
+
+* [SzczepanLeon/esphome-components](https://github.com/SzczepanLeon/esphome-components): Funkparameter für C1 und T1, Zeitverhalten des SX1262 nach dem Sync-Wort
+* [Kustonium/esphome-wmbus-bridge-rawonly](https://github.com/Kustonium/esphome-wmbus-bridge-rawonly): Funkparameter, Präambel und Pulsform für den SX1262
+* [RadioLib](https://github.com/jgromes/RadioLib): Befehle und Register des SX1262 zum Gegenprüfen mit dem Datenblatt von Semtech
+
+Die Einzelheiten mit dem jeweils geprüften Stand stehen in [docs/WMBUS.md](docs/WMBUS.md).
+
+Herstellernamen dienen nur der Zuordnung der Geräte. wMBusScope steht in keiner Verbindung zu den genannten Herstellern oder Messdiensten.
 
 Die Software kommt ohne jede Gewährleistung. Einzelheiten stehen in der Lizenz.

@@ -1035,7 +1035,7 @@ async function renderRadio() {
       <div class="panel"><div class="panel-head"><h2>Aktiv</h2>${pill(...(SCAN_DE[r.state] || [r.state, '']))}</div><dl class="kv"><dt>Profil</dt><dd>${esc(a.id)}</dd>
         <dt>Modi</dt><dd>${esc(modesDe(a.modes))}</dd><dt>Frequenz</dt><dd>${fmtMHz(a.frequency_hz)}</dd><dt>Chiprate</dt><dd>${fmtNum(a.chip_rate_cps)} cps</dd>
         <dt>Frequenzhub</dt><dd>${fmtHz(a.fdev_hz)}</dd><dt title="Einseitig (SSB) angegeben; die Filterbreite ist doppelt so groß">RX-Bandbreite</dt><dd>${fmtHz(a.rx_bw_hz)} <span class="small muted">je Seite</span></dd>${a.afc_bw_hz ? `<dt>AFC-Bandbreite</dt><dd>${fmtHz(a.afc_bw_hz)}</dd>` : ''}
-        <dt>Sync-Wort</dt><dd class="mono">${esc(a.sync_word)}</dd></dl></div>
+        <dt>Sync-Wort</dt><dd class="mono">${esc(a.sync_word)}</dd>${a.source ? `<dt>Quelle der Parameter</dt><dd class="small muted">${esc(a.source)}</dd>` : ''}</dl></div>
       <div class="panel"><h2>Nach einem Neustart</h2><dl class="kv"><dt>Profil</dt><dd>${esc(r.saved.profile)}</dd><dt>Empfang</dt><dd>${r.saved.autostart ? 'startet automatisch' : 'bleibt gestoppt'}</dd></dl>
         <label class="check" style="margin-top:12px"><input type="checkbox" id="r-auto" ${r.saved.autostart ? 'checked' : ''}> Empfang nach dem Start automatisch beginnen</label>
         <div class="actions"><button class="primary" id="r-save">Aktives Profil speichern</button><button id="r-def">Standardprofil anwenden</button></div>
@@ -1044,7 +1044,7 @@ async function renderRadio() {
     <div class="panel"><h2>Funkprofile</h2>
       <p class="small muted">„Anwenden“ ändert nur die laufende Konfiguration (kurze, gezählte Empfangslücke). „Speichern“ übernimmt sie dauerhaft. Ein Transceiver empfängt immer nur ein Profil; C1 und T1 teilen sich Frequenz und Sync-Wort und werden gleichzeitig empfangen.</p>
       <div class="tablewrap"><table><thead><tr><th>Profil</th><th>Beschreibung</th><th>Frequenz</th><th class="hide-sm">RX-Bandbreite</th><th>Status</th><th></th></tr></thead><tbody>
-      ${p.profiles.map((x) => `<tr><td>${esc(x.id)}</td><td>${esc(x.description)}<div class="small muted">Quelle: ${esc(x.source)}</div></td><td>${fmtMHz(x.frequency_hz)}</td><td class="hide-sm">${fmtHz(x.rx_bw_hz)}</td>
+      ${p.profiles.map((x) => `<tr><td>${esc(x.id)}</td><td title="${esc('Quelle der Parameter: ' + x.source)}">${esc(x.description)}</td><td>${fmtMHz(x.frequency_hz)}</td><td class="hide-sm">${fmtHz(x.rx_bw_hz)}</td>
         <td>${x.supported ? pill('unterstützt', 'ok') : pill('nicht implementiert', 'warn')}</td>
         <td>${x.supported && x.id !== a.id ? `<button data-apply="${esc(x.id)}">Anwenden</button>` : x.id === a.id ? pill('aktiv', 'ok') : ''}</td></tr>`).join('')}</tbody></table></div>
       <p class="small muted">Expertenparameter (Frequenz, Hub, Bandbreite einzeln) sind in dieser Version nur lesbar; geändert werden können ausschließlich validierte Profile.</p></div>`;
@@ -2189,7 +2189,7 @@ async function renderInfo() {
     <div class="panel"><h2>Verwendete Komponenten</h2>
       <div class="tablewrap"><table><thead><tr><th>Komponente</th><th>Version</th><th>Lizenz</th><th class="hide-sm">Quelle</th></tr></thead><tbody>
         ${THIRD_PARTY.map(([n, v, l, u]) => `<tr><td>${esc(n)}</td><td class="mono small">${esc(v)}</td><td class="small">${esc(l)}</td><td class="hide-sm small">${ext(u)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="small muted">Funktreiber, wM-Bus-Protokoll, Decoder, Verschlüsselung und Weboberfläche sind Eigenentwicklungen. Aus wmbusmeters (GPL-3.0) wurden nur Fakten wie Gerätekennungen, Feldpositionen und die Namen von Statusflags übernommen, kein Code. Grundlagen: EN 13757-2/-3/-4/-7, OMS-Spezifikation, Datenblätter von Semtech, LILYGO und Heltec.</p></div>`;
+      <p class="small muted">Funktreiber, wM-Bus-Protokoll, Decoder, Verschlüsselung und Weboberfläche sind Eigenentwicklungen. Aus wmbusmeters (GPL-3.0) wurden nur Fakten wie Gerätekennungen, Feldpositionen und die Namen von Statusflags übernommen, kein Code. Ebenso stammen aus SzczepanLeon/esphome-components, Kustonium/esphome-wmbus-bridge-rawonly und RadioLib nur Funkparameter und Erkenntnisse zum Empfang. Grundlagen: EN 13757-2/-3/-4/-7, OMS-Spezifikation, Datenblätter von Semtech, LILYGO und Heltec.</p></div>`;
 }
 
 /* ---------- Display ---------- */

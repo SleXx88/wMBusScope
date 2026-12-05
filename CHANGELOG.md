@@ -26,6 +26,8 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 * Sanxing S34U28: Entschlüsselung trotz abweichender Prüfbytes, wie in wmbusmeters.
 * Rauchwarnmelder, Strom, Gas und Sensoren gegen wmbusmeters geprüft: Stufe 5 jetzt bei 71 Familien. Kompakttelegramme zählen im Referenztest getrennt und sind auf der Kompatibilitätsseite ausgewiesen.
 * Neue Geräteliste [docs/GERAETE.md](docs/GERAETE.md): alle 140 Gerätefamilien nach Geräteart mit Prüfstand in Worten, dazu eine Übersicht im README. Beides entsteht automatisch aus dem Gerätekatalog. Mit einem echten Gerät geprüft ist weiterhin nur der QUNDIS Q water 5.5.
+* Funk: Die Quelle der Funkparameter steht nicht mehr in der Profiltabelle, sondern als Hinweis beim Darüberfahren und im Kasten „Aktiv“. Die Tabelle passt damit auch auf schmalen Bildschirmen.
+* README und Info-Seite nennen jetzt auch die Projekte, aus denen die Funkparameter stammen (SzczepanLeon/esphome-components, Kustonium/esphome-wmbus-bridge-rawonly, RadioLib).
 * Behoben: Auf dem LILYGO T3 V1.x war das Dateisystem für die Weboberfläche zu klein geworden, `openapi.json` kam dort nur abgeschnitten an. Die Web-Dateien sind jetzt kleiner, und der Bau bricht ab, sobald sie nicht mehr in die 128 KB passen.
 
 ## 1.0.0-beta.1 (2026-12-05)

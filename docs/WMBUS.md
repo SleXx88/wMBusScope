@@ -1,6 +1,6 @@
 # Wireless M-Bus – umgesetzte Fakten und Quellen
 
-Recherchestand: 2026-12-01. Bei den Quellen steht der jeweils geprüfte Commit.
+Recherchestand: 2026-12-01, ergänzt bis 2026-12-05. Bei den Quellen steht der jeweils geprüfte Commit.
 EN 13757-4 selbst ist kostenpflichtig und wurde nicht eingesehen. Die Werte
 stammen aus übereinstimmenden Implementierungen; Abweichungen sind markiert.
 
@@ -10,15 +10,17 @@ Quellen:
 |---|---|---|
 | SZ | SzczepanLeon/esphome-components | `76dda80` |
 | KU | Kustonium/esphome-wmbus-bridge-rawonly | `1e3aacd` |
-| WM | wmbusmeters | `1198e37` |
-| RL | RadioLib | 8.0.0 |
+| WM | wmbusmeters | `1198e37` (Frames, CRC, Header), `f502bf0fca` (Gerätekatalog, Referenztelegramme) |
+| RL | RadioLib | 8.0.0 (Befehle und Register des SX1262, gegengeprüft mit dem Semtech-Datenblatt) |
+
+Aus diesen Projekten stammen nur Werte und Erkenntnisse, kein Code (siehe DECISIONS D1 und D21).
 
 ## Funkprofile (SX1276, FXOSC 32 MHz)
 
 | Profil | Frequenz | Bitrate | Fdev | RxBw/AfcBw | Sync | Kodierung | Status |
 |---|---|---|---|---|---|---|---|
-| C1+T1 | 868,95 MHz | 100 kbps | 50 kHz (KU: 45 kHz für reines C1) | 0x09/0x10 (SZ), 0x02/0x02 (KU) | 0x54 0x3D | C: NRZ; T: 3-aus-6 | in Umsetzung |
-| S1 | 868,30 MHz | 32,768 kbps | 50 kHz | 0x02/0x02 (KU) | 0x54 0x76 0x96 | Manchester (Software) | experimentell, nur KU |
+| C1+T1 | 868,95 MHz | 100 kbps | 50 kHz (KU: 45 kHz für reines C1) | 0x09/0x10 (SZ), 0x02/0x02 (KU) | 0x54 0x3D | C: NRZ; T: 3-aus-6 | umgesetzt, im Alltag in Betrieb |
+| S1 | 868,30 MHz | 32,768 kbps | 50 kHz | 0x02/0x02 (KU) | 0x54 0x76 0x96 | Manchester (Software) | nicht umgesetzt (nur KU als Quelle) |
 
 Gemeinsame Einstellungen:
 
@@ -29,8 +31,8 @@ Gemeinsame Einstellungen:
 * RssiConfig 0x07
 
 Die RxBw-Werte von SZ und KU weichen voneinander ab. Welcher Wert für den
-eigenen Zähler besser ist, wird empirisch über die CRC-Quote bestimmt. Im
-Expertenmodus sind beide wählbar.
+eigenen Zähler besser ist, wird empirisch über die CRC-Quote bestimmt. Beide
+sind als Profil wählbar: C1T1 (KU, Standard) und C1T1_WIDE (SZ).
 
 ## Moduserkennung nach dem Sync-Wort 0x543D
 | Erste Bytes | Modus | Rohlänge (ab dem ersten Byte nach Sync) |
@@ -67,8 +69,8 @@ L C M(2, LE) ID(4, BCD LE) VER TYPE
 
 * Die ID-Zeichenkette sind die ID-Bytes in umgekehrter Reihenfolge.
 * Erwartete Werte für den eigenen Zähler laut Typenschild: Hersteller QDS =
-  0x4493, auf dem Funkweg `93 44`; ID `12345678` = `78 56 34 12`. Das ist eine
-  **Hypothese**, bis ein Empfang sie bestätigt.
+  0x4493, auf dem Funkweg `93 44`; ID `12345678` = `78 56 34 12`. Durch den
+  Empfang am 01.12.2026 bestätigt (docs/ANALYSIS.md).
 * Gültige C-Felder laut WM: 0x44 und 0x46.
 
 CI-Werte:
