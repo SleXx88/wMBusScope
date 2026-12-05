@@ -1409,3 +1409,24 @@ gestartet, LittleFS eingebunden, Geräte-WLAN aktiv. Empfang eigener Zähler und
 | Build `heltec_v4_sx1262` (ESP32-S3, Atomics in `lazy_mutex.h`) | build passed, nicht geflasht |
 | CLI unter Windows und mit nativem USB (ESP32-S3) nach der Änderung | nicht getestet |
 
+### Nachtrag: Neustart alle 1–2 Minuten ohne SD-Karte (2026-12-06)
+
+Mit Heim-WLAN und ohne eingelegte SD-Karte startete das Board alle 1–2 Minuten neu:
+`CORRUPT HEAP: Bad head … assert failed: multi_heap_free`, Backtrace `storage::tryMount()` → `unmountFs()` →
+`sdcard_unmount()` → `f_mount(NULL)` → `ff_del_syncobj()` → `vQueueDelete()`.
+
+Ursache in `sdcard_mount()` von Arduino-ESP32 2.0.17: Scheitert `f_mount()` (keine Karte, kein Dateisystem), gibt
+`esp_vfs_fat_unregister_path()` das FATFS-Objekt frei, FatFs behält den Zeiger darauf aber in seiner
+Laufwerkstabelle. Der nächste Mount-Versuch (alle 30 s) löscht dann einen „Mutex“ aus freigegebenem Speicher.
+Betroffen sind alle Boards mit SD-Slot, solange keine Karte steckt.
+
+| Befund | Status |
+|---|---|
+| **Bug:** Heap-Beschädigung bei Mount-Wiederholung ohne SD-Karte | behoben: eigene `mountCard()` mit denselben Schritten, nach einem Fehlschlag zuerst `f_mount(NULL)`, dann Freigabe |
+
+| Prüfung | Ergebnis |
+|---|---|
+| Aufzeichnung vor der Korrektur | Absturz nach 36 s Mitschnitt, `reset=panic` |
+| 6 min ohne Karte nach der Korrektur, Status alle 30 s | gleiche Boot-ID, 13 fehlgeschlagene Mount-Versuche, freier Heap 84–87 KB ohne Abwärtstrend |
+| Mit eingelegter SD-Karte auf diesem Board | nicht getestet (keine Karte eingelegt) |
+

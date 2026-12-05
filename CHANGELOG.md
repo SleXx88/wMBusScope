@@ -5,6 +5,7 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 ## Unveröffentlicht
 
 * Behoben: Ein Kommando über USB, das während des Starts ankam, brachte die Firmware zum Absturz. Im abgesicherten Modus stürzte schon `status` über USB jedes Mal ab, damit war der Recovery-Weg blockiert. Die Firmware antwortet jetzt in beiden Fällen.
+* Behoben: Boards mit SD-Slot starteten ohne eingelegte Karte alle 1–2 Minuten neu (Heap-Beschädigung beim erneuten Einbinden, Fehler in Arduino-ESP32 2.0.17 umgangen).
 * Abgesicherter Modus: Änderungen an Speicher- und E-Mail-Einstellungen werden wie bei MQTT und Display abgelehnt statt still nicht ausgeführt.
 * `tools/wmbusscope.py` startet das Board unter Linux und macOS beim Öffnen des Ports nicht mehr neu, der Empfang läuft weiter. Vor dem ersten Kommando wartet das Werkzeug, bis die Firmware antwortet.
 * TTGO LoRa32 V2.0 auf echter Hardware gestartet (Funkchip, Display, WLAN, USB). Empfang und SD Karte sind dort noch nicht geprüft.
