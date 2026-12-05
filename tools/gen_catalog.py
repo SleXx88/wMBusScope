@@ -15,6 +15,7 @@ Outputs:
   * test/test_catalog/ref_vectors.h        reference telegrams for the test
   * docs/compat/catalog.json               machine readable catalog
   * docs/COMPATIBILITY.md                  human readable summary
+  * docs/GERAETE.md, README.md block       via tools/gen_device_list.py
 
 Usage: python tools/gen_catalog.py --wmbusmeters PATH
 """
@@ -404,7 +405,8 @@ def main():
     lv = {i: sum(1 for f in fam_list if f["level"] == i) for i in range(1, 7)}
     md = ["# Kompatibilität", "",
           "Automatisch erzeugt von `tools/gen_catalog.py` – nicht von Hand ändern. Maschinenlesbar: "
-          "[`docs/compat/catalog.json`](compat/catalog.json), im Gerät: `GET /api/v1/catalog/...`.", "",
+          "[`docs/compat/catalog.json`](compat/catalog.json), im Gerät: `GET /api/v1/catalog/...`. "
+          "Eine lesbare Liste nach Geräteart steht in [GERAETE.md](GERAETE.md).", "",
           f"Quelle der Erkennungsdaten: wmbusmeters `{rev[:10]}` (nur Fakten: Herstellerkennung, Version, Gerätetyp; "
           "siehe [D21](DECISIONS.md)). Herstellerliste: {} Einträge (DLMS-FLAG-Kennungen aus wmbusmeters, CC0, ergänzt um {} neuere Kennungen aus dem DLMS-FLAG-Verzeichnis).".format(len(codes), len(supplement)), "",
           "## Unterstützungsstufen", "",
@@ -446,6 +448,8 @@ def main():
         md.append(f"| `{f['id']}` | {f['model']} | {f['class']} | {mv} | {f['driver']} | {f['level']} | {rt} |")
     (ROOT / "docs" / "COMPATIBILITY.md").write_text("\n".join(md) + "\n", encoding="utf-8", newline="\n")
     print(f"manufacturers={len(codes)} families={len(fam_list)} models={len(models)} vectors={n_vec} rev={rev[:10]}")
+    # readable device list (docs/GERAETE.md) and the summary block in README.md
+    subprocess.run([sys.executable, str(ROOT / "tools" / "gen_device_list.py")], check=True)
 
 
 if __name__ == "__main__":

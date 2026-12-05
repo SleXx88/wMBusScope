@@ -106,6 +106,26 @@ Ein paar Unterschiede aus der Praxis:
 
 Pinbelegungen und Details zu den Boards stehen in [docs/HARDWARE.md](docs/HARDWARE.md).
 
+## Unterstützte Zähler
+
+<!-- geraeteliste:start -->
+wMBusScope erkennt 140 Gerätefamilien und liest bei 122 davon die Werte aus. Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5. 71 weitere Familien liefern bei den öffentlichen Testtelegrammen von wmbusmeters dieselben Werte, der Rest ist im Funkbetrieb ungetestet.
+
+| Geräteart | Familien | davon mit Werten | Beispiele |
+|---|---|---|---|
+| Wasserzähler | 51 | 42 | QUNDIS Q water 5.5, Techem MK Radio 3 und 4, Diehl Hydrus, Sensus iPERL, Kamstrup Multical 21 |
+| Wärme und Kältezähler | 25 | 22 | QUNDIS Q heat 5.5, Kamstrup Multical, Diehl Sharky, Landis+Gyr Ultraheat, Zenner C5-ISF |
+| Heizkostenverteiler | 20 | 15 | QUNDIS Q caloric, Techem FHKV data III und IV, Engelmann HCA e2, Sontex 868 |
+| Rauchwarnmelder | 5 | 4 | Ei Electronics Ei6500, QUNDIS Q smoke, Hager, Lansen |
+| Stromzähler | 19 | 19 | EMH eHZ-P, Apator Amiplus, Kamstrup Omnipower, ABB B23 |
+| Gaszähler | 6 | 6 | Elster BK-G, Itron Cyble, Diehl Aerius, GWF |
+| Sensoren und Sonstiges | 14 | 14 | Elvaco und Lansen Raumsensoren, Impulszähler, Tür und Fensterkontakte |
+
+Die vollständige Liste mit dem Prüfstand jedes Geräts steht in [docs/GERAETE.md](docs/GERAETE.md).
+<!-- geraeteliste:end -->
+
+Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an. Senden sie Standardtelegramme nach OMS, kommen meist auch die Werte heraus.
+
 ## Bilder
 
 | | |
@@ -265,7 +285,8 @@ Weiterführende Dokumente:
 | [HARDWARE.md](docs/HARDWARE.md) | Boards, Pinbelegung, Quellen, Funk Frontend des Heltec V4 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Aufbau der Firmware, Empfangspfad, Tasks, Zeitbudget |
 | [WMBUS.md](docs/WMBUS.md) | Funkprofile, Frameformate und Quellen der Umsetzung |
-| [COMPATIBILITY.md](docs/COMPATIBILITY.md) | Alle erkannten Gerätefamilien und wie gut sie unterstützt werden |
+| [GERAETE.md](docs/GERAETE.md) | Unterstützte Zähler und Sensoren nach Geräteart, mit Prüfstand |
+| [COMPATIBILITY.md](docs/COMPATIBILITY.md) | Alle erkannten Gerätefamilien mit Kennungen und Ergebnissen des Referenztests |
 | [NETWORK_RECOVERY.md](docs/NETWORK_RECOVERY.md) | Ersteinrichtung und Wiederherstellung |
 | [openapi.yaml](docs/openapi.yaml) | Beschreibung der REST API |
 | [DECISIONS.md](docs/DECISIONS.md) | Getroffene Entscheidungen mit Begründung |

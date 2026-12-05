@@ -1210,3 +1210,27 @@ bei 71 statt 59 Familien (neu: ABB B23, Aerius, Cyble Gas, Unismart, Elster, GWF
 PadPuls M2, Kamstrup Multical Wärme, Zenner Minomess, Apator ELF). Offen bleiben Security Mode 7,
 Kompakttelegramme und die herstellereigenen Formate aus D45; Techem TSD2 (Rauchmelder) hat ebenfalls ein
 eigenes Format ohne Decoder. Nichts davon ist im Funkbetrieb geprüft.
+
+## D47 – Geräteliste in README und docs/GERAETE.md (2026-12-05, Nutzerwunsch)
+
+**Auftrag:** Abschluss der Geräteprüfung (D44 bis D46): eine Liste der unterstützten Geräte, kurz im README und
+vollständig auf einer eigenen Seite. Die meisten Einträge sind nicht mit echter Hardware geprüft, das muss
+erkennbar sein.
+
+**Entscheidung:**
+* `docs/GERAETE.md` wird von `tools/gen_device_list.py` aus `docs/compat/catalog.json` erzeugt und nicht von
+  Hand gepflegt. `tools/gen_catalog.py` ruft das Skript am Ende auf, damit Liste, README und Katalog nie
+  auseinanderlaufen. Der README-Block steht zwischen den Markierungen `geraeteliste:start/end`.
+* Gruppiert nach Geräteart (Wasser, Wärme und Kälte, Heizkostenverteiler, Rauchwarnmelder, Strom, Gas,
+  Sensoren). Statt Stufennummern steht der Prüfstand in Worten: „mit echtem Gerät geprüft“ (Stufe 6),
+  „mit Testtelegrammen geprüft“ (5), „Decoder vorhanden, ungeprüft“ (4), „nur erkannt“ (3).
+* Hinweise je Gerät nur aus belegten Daten des Referenztests: Verschlüsselung in Testtelegrammen,
+  Security Mode 7 (feste Liste aus D46), Kompakttelegramme, Funkaufsatz, Testdaten nur vom Kabel M-Bus.
+* Wo wmbusmeters kein Modell nennt, steht „Modell nicht näher bekannt“ und der Hersteller aus der
+  DLMS-FLAG-Liste. Keine geratenen Produktnamen. Die Spalte Familie nennt den Treibernamen in wmbusmeters,
+  damit Nutzer ihr Gerät dort nachschlagen können.
+* `COMPATIBILITY.md` bleibt die technische Sicht mit Kennungen und Testergebnissen; die Kompatibilitätsseite
+  der Weboberfläche verlinkt die neue Liste.
+
+**Status:** 140 Familien, davon 122 mit Werten (1 mit echtem Gerät, 71 mit Testtelegrammen, 50 ungeprüft),
+18 nur erkannt. Keine Firmwareänderung.
