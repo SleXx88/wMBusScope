@@ -2139,6 +2139,7 @@ const THIRD_PARTY = [
   ['QR Code generator (Nayuki, ESP-IDF-Komponente qrcode)', '4.4.7', 'MIT (Wrapper: Apache-2.0)', 'https://github.com/nayuki/QR-Code-generator'],
   ['Mozilla-Stammzertifikate (über certifi)', 'eingebettet', 'MPL-2.0', 'https://github.com/certifi/python-certifi'],
   ['Herstellerliste (DLMS-FLAG-Kennungen) aus wmbusmeters', 'eingebettet', 'CC0-1.0', 'https://github.com/wmbusmeters/wmbusmeters'],
+  ['Neuere Herstellerkennungen aus dem DLMS-FLAG-Verzeichnis', 'eingebettet', 'nur Fakten (Kennung, Firma, Land)', 'https://www.dlms.com/flag-id-directory/'],
 ];
 const LICENSE_DE = {
   'GPL-3.0-or-later': 'GNU General Public License v3.0 oder später', 'GPL-3.0-only': 'GNU General Public License v3.0',

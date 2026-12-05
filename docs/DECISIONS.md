@@ -1095,3 +1095,36 @@ falsch, die ihre Batteriewarnung nur in eigenen Statusflags melden (z. B. Kamstr
   ausgegeben.
 * Status: Test `test_flag_vectors` auf dem Heltec V4: 47 Vergleiche gleich, 0 abweichend, 17 nicht abgedeckt
   (siehe oben), übrige Vektoren verschlüsselt, kabelgebunden oder nur mit TPL-Status.
+
+## D44 – Herstellererkennung gegen das DLMS-FLAG-Verzeichnis geprüft (2026-12-05, Nutzerwunsch)
+
+**Anlass:** gründliche Prüfung, ob die Hersteller richtig erkannt werden (Etappe 1 von 3, danach Gerätefamilien).
+
+**Geprüft:**
+* Herstellertabelle der Firmware gegen wmbusmeters `f502bf0fca` (Stand 04.12.): 1591 Kennungen, identisch
+  einschließlich der Namen, sortiert und ohne Doppel (Binärsuche).
+* Gegen das offizielle DLMS-FLAG-Verzeichnis (`https://www.dlms.com/srv/FlagIdLoader.php`, 1644 Kennungen):
+  jede Kennung der Firmware ist dort registriert, 53 neuere fehlten.
+* Alle 71 Herstellerkennungen, die in den Gerätefamilien vorkommen, sind in der Liste. Keine Kennung
+  (Hersteller, Version, Typ) führt zu zwei Familien, Platzhalter für die Version überschneiden sich nicht mit
+  genauen Einträgen.
+
+**Geändert:**
+* `tools/gen_catalog.py --flag-list` übernimmt fehlende Kennungen aus dem DLMS-Verzeichnis (nur Kennung, Firma,
+  Land, als ASCII) nach `tools/catalog/flag_supplement.json`; ohne den Schalter wird diese Datei benutzt.
+* LUG, LGB und LGZ führt das DLMS-Verzeichnis inzwischen unter EYKON; angezeigt wird „Landis+Gyr (heute EYKON)“,
+  weil die Geräte im Feld als Landis+Gyr bekannt sind.
+* Katalog auf wmbusmeters `f502bf0fca`: neue Familie `xeeny`, `mkradio4a` ohne `TCH 95 37`.
+* MQTT-Kurznamen: `ITW` war fälschlich „ista“ (richtig Itron), `ENG` fälschlich „Engelmann“ (ENG ist ENER-G
+  Switch2, Engelmann sendet `EFE`). Weitere Kennungen derselben Marken ergänzt.
+* Neuer Test `test_catalog_all_triples`: jede Kennung der Tabelle ist gültig und sortiert, jede Erkennungszeile
+  führt mit genau einem Kandidaten zu ihrer eigenen Familie.
+
+**Status:** `test_catalog` auf dem Heltec V4: 9 von 9 Tests bestanden. Über die API des Boards geprüft:
+1644 Hersteller, 140 Familien, `PWG` bekannt, `XEE 02 37` wird als `xeeny` erkannt, `QDS 1A 07` weiter als Q water
+5.5 (Stufe 6). Die beiden Referenztelegramme von `mkradio4a` tragen `TCH 95 37` und zählen jetzt als anderer
+Gerätetyp. Bei `xeeny` wird keines der 4 Referenztelegramme verglichen (3 gelten als verschlüsselt ohne Schlüssel);
+die Ursache wird in Etappe 2 geprüft.
+
+**Offen:** Ein gesetztes oberstes Bit im M-Feld wird weiterhin als „kein gültiger Hersteller“ behandelt;
+wmbusmeters ignoriert das Bit. Ohne belastbare Quelle zur Bedeutung bleibt das Verhalten unverändert.

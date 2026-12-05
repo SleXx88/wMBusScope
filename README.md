@@ -39,7 +39,7 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 
 **Geräte in Reichweite**
 * Liste aller empfangenen Geräte mit Hersteller, Geräteart, Modell, Verschlüsselung, Signalstärke und letzter Sichtung
-* Erkennung über einen Katalog mit 1591 Herstellerkennungen und 139 Gerätefamilien
+* Erkennung über einen Katalog mit 1644 Herstellerkennungen und 140 Gerätefamilien
 * Diese Liste liegt nur im Arbeitsspeicher, wird nirgends gespeichert und nicht weitergegeben (mehr dazu unter Datenschutz).
 
 **Anbindung**

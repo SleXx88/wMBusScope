@@ -2,7 +2,7 @@
 
 Automatisch erzeugt von `tools/gen_catalog.py` – nicht von Hand ändern. Maschinenlesbar: [`docs/compat/catalog.json`](compat/catalog.json), im Gerät: `GET /api/v1/catalog/...`.
 
-Quelle der Erkennungsdaten: wmbusmeters `1198e376f0` (nur Fakten: Herstellerkennung, Version, Gerätetyp; siehe [D21](DECISIONS.md)). Herstellerliste: 1591 Einträge (DLMS-FLAG-Kennungen, CC0).
+Quelle der Erkennungsdaten: wmbusmeters `f502bf0fca` (nur Fakten: Herstellerkennung, Version, Gerätetyp; siehe [D21](DECISIONS.md)). Herstellerliste: 1644 Einträge (DLMS-FLAG-Kennungen aus wmbusmeters, CC0, ergänzt um 53 neuere Kennungen aus dem DLMS-FLAG-Verzeichnis).
 
 ## Unterstützungsstufen
 
@@ -11,7 +11,7 @@ Quelle der Erkennungsdaten: wmbusmeters `1198e376f0` (nur Fakten: Herstellerkenn
 | 1 | Hersteller bekannt | – |
 | 2 | Gerätetyp erkannt | – |
 | 3 | Gerätemodell identifiziert | 38 |
-| 4 | Decoder implementiert | 66 |
+| 4 | Decoder implementiert | 67 |
 | 5 | Decoder mit Referenztelegrammen getestet | 34 |
 | 6 | Decoder mit realer Hardware verifiziert | 1 |
 
@@ -111,7 +111,7 @@ Stufe 1 und 2 gelten für jedes empfangene Gerät mit bekannter Herstellerkennun
 | `mkradio3` | Techem MK Radio 3 (Wasserzähler-Funkmodul) | water | TCH 74 62, TCH 74 72 | techem_mkradio3 | 5 | 4/4 Hauptwerte = wmbusmeters; Einzelwerte geprüft |
 | `mkradio3a` | Techem MK Radio 3a (Wasserzähler-Funkmodul) | water | TCH 50 72 | none | 3 | 0/1 Hauptwerte = wmbusmeters |
 | `mkradio4` | Techem MK Radio 4 (Wasserzähler-Funkmodul) | water | TCH 95 62, TCH 70 62, TCH 95 72, TCH 70 72 | techem_mkradio4 | 5 | 1/1 Hauptwerte = wmbusmeters |
-| `mkradio4a` | Techem MK Radio 4a (Wasserzähler-Funkmodul) | water | HYD FE 06, TCH 95 37 | oms | 4 | 2 Telegramme, kein Vergleichswert |
+| `mkradio4a` | Techem MK Radio 4a (Wasserzähler-Funkmodul) | water | HYD FE 06 | oms | 4 | 2 Telegramme, kein Vergleichswert |
 | `munia` | Weptech Munia (Temperatur-/Feuchtesensor) | room_sensor | WEP 02 1B, WEP 04 1B | oms | 4 | 2 Telegramme, kein Vergleichswert |
 | `nemo` | ? (ElectricityMeter) | electricity | IME 1D 02 | oms | 4 | 3 Telegramme, kein Vergleichswert |
 | `nzr` | NZR (ElectricityMeter) | electricity | NZR 00 02 | oms | 3 | 0/2 Hauptwerte = wmbusmeters |
@@ -159,4 +159,5 @@ Stufe 1 und 2 gelten für jedes empfangene Gerät mit bekannter Herstellerkennun
 | `watertech` | Watertech (WaterMeter) | water | WTT 59 07 | oms | 4 | 1 verschlüsselt ohne Schlüssel |
 | `weh_07` | Wehrle Wasserzähler | water | WEH FE 07, WEH 03 07, WEH 04 07, WEH 04 06 | oms | 4 | 4 verschlüsselt ohne Schlüssel |
 | `werhlemodwm` | ? (WaterMeter) | water | WZG 03 16 | oms | 3 | 0/1 Hauptwerte = wmbusmeters |
+| `xeeny` | XEE Technology (ElectricityMeter) | electricity | XEE 02 37 | oms | 4 | 3 verschlüsselt ohne Schlüssel |
 | `zenner0b` | Zenner Wasserzähler (Typ 0B) | water | ZRI 0B 16 | none | 3 | 2 verschlüsselt ohne Schlüssel |

@@ -123,6 +123,37 @@ void test_catalog_basics() {
   TEST_ASSERT_EQUAL_STRING("radio_converter_meter_side", deviceTypeName(0x37));
 }
 
+// Every manufacturer code is valid and sorted (binary search), every
+// detection triple of the catalog leads back to its own family with a known
+// manufacturer name.
+void test_catalog_all_triples() {
+  uint16_t prev = 0;
+  for (size_t i = 0; i < manufacturerCount(); ++i) {
+    uint16_t m;
+    const char* name;
+    manufacturerAt(i, m, name);
+    char code[4];
+    TEST_ASSERT_TRUE(decodeManufacturer(m, code));
+    TEST_ASSERT_TRUE(i == 0 || m > prev);
+    TEST_ASSERT_TRUE(name != nullptr && name[0] != 0);
+    TEST_ASSERT_EQUAL_PTR(name, manufacturerName(m));
+    prev = m;
+  }
+  for (size_t i = 0; i < modelCount(); ++i) {
+    const ModelRow& row = modelAt(i);
+    TEST_ASSERT_NOT_NULL_MESSAGE(manufacturerName(row.m), familyAt(row.family).id);
+    const Identification id = identify(row.m, row.version, row.type);
+    TEST_ASSERT_EQUAL_MESSAGE(row.family, id.family, familyAt(row.family).id);
+    TEST_ASSERT_EQUAL(row.version_any ? Certainty::Suspected : Certainty::Identified, id.certainty);
+    TEST_ASSERT_EQUAL(1, id.candidates);
+  }
+  // Newer FLAG ids (DLMS directory supplement) and renamed holders.
+  TEST_ASSERT_NOT_NULL(manufacturerName(encodeManufacturer("PWG")));
+  TEST_ASSERT_NOT_NULL(strstr(manufacturerName(encodeManufacturer("LUG")), "Landis+Gyr"));
+  const Identification x = identify(encodeManufacturer("XEE"), 0x02, 0x37);
+  TEST_ASSERT_EQUAL_STRING("xeeny", familyAt(x.family).id);
+}
+
 void test_reference_vectors() {
   static uint8_t buf[300];
   const size_t n_vec = sizeof(kRefVectors) / sizeof(kRefVectors[0]);
@@ -398,6 +429,7 @@ void setup() {
   UNITY_BEGIN();
   RUN_TEST(test_aes_fips197);
   RUN_TEST(test_catalog_basics);
+  RUN_TEST(test_catalog_all_triples);
   RUN_TEST(test_ei6500_named_values);
   RUN_TEST(test_techem_mkradio3);
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
@@ -412,6 +444,7 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_aes_fips197);
   RUN_TEST(test_catalog_basics);
+  RUN_TEST(test_catalog_all_triples);
   RUN_TEST(test_ei6500_named_values);
   RUN_TEST(test_techem_mkradio3);
   RUN_TEST(test_unknown_mfct_is_not_encrypted);

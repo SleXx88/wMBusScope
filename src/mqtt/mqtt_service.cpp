@@ -349,10 +349,16 @@ void pubDiscovery(const char* topic, const JsonDocument& d) {
 // ---- Home Assistant discovery -------------------------------------------------
 
 const char* manufacturerName(const char* code) {
-  static const char* const kMap[][2] = {{"QDS", "QUNDIS"},  {"TCH", "Techem"},   {"KAM", "Kamstrup"},
-                                        {"EIE", "EI Electronics"}, {"DME", "Diehl Metering"}, {"SEN", "Sensus"},
-                                        {"ZRI", "Zenner"}, {"ITW", "ista"},   {"IST", "ista"}, {"BMT", "BMETERS"},
-                                        {"APA", "Apator"}, {"LUG", "Landis+Gyr"}, {"ENG", "Engelmann"}};
+  // Short brand names; codes checked against the DLMS FLAG directory
+  // (2026-12-05). Several brands send more than one code.
+  static const char* const kMap[][2] = {
+      {"QDS", "QUNDIS"},        {"TCH", "Techem"},        {"KAM", "Kamstrup"},   {"KAW", "Kamstrup"},
+      {"EIE", "Ei Electronics"}, {"DME", "Diehl Metering"}, {"HYD", "Diehl Metering"}, {"SAP", "Diehl Metering"},
+      {"SEN", "Sensus"},        {"SPX", "Sensus"},        {"ZRI", "Zenner"},     {"ZRM", "Zenner"},
+      {"ITW", "Itron"},         {"IST", "ista"},          {"BMT", "BMETERS"},    {"BMP", "BMETERS"},
+      {"APA", "Apator"},        {"APT", "Apator"},        {"LUG", "Landis+Gyr"}, {"EFE", "Engelmann"},
+      {"ELS", "Elster"},        {"ELR", "Elster"},        {"GWF", "GWF"},        {"SON", "Sontex"},
+      {"MWU", "Metrona"},       {"AXI", "Axioma"},        {"LAS", "Lansen"},     {"ELV", "Elvaco"}};
   for (const auto& m : kMap)
     if (!strcmp(m[0], code)) return m[1];
   // Full DLMS FLAG list (flash catalog) for all other manufacturers.
