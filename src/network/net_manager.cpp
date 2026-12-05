@@ -12,6 +12,7 @@
 
 #include "api/serial_api.h"
 #include "core/auth.h"
+#include "core/lazy_mutex.h"
 #include "netutil.h"
 
 namespace net {
@@ -68,7 +69,7 @@ struct ScanEntry {
 
 SemaphoreHandle_t g_mux = nullptr;
 struct Lock {
-  Lock() { xSemaphoreTake(g_mux, portMAX_DELAY); }
+  Lock() { xSemaphoreTake(core::lazyMutex(g_mux), portMAX_DELAY); }
   ~Lock() { xSemaphoreGive(g_mux); }
 };
 
@@ -739,7 +740,7 @@ Result busy(const char* what) {
 // ================================================================ public API
 void begin(void (*on_stack_ready)()) {
   g_on_ready = on_stack_ready;
-  g_mux = xSemaphoreCreateMutex();
+  core::lazyMutex(g_mux);  // may already exist: a command can arrive first
   WiFi.persistent(false);       // configuration lives in our own NVS namespace
   WiFi.setAutoReconnect(false); // reconnects are handled with backoff here
   WiFi.setSleep(false);         // no modem sleep: stationary receiver, reachability first (D17)

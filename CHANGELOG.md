@@ -2,6 +2,14 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## Unveröffentlicht
+
+* Behoben: Ein Kommando über USB, das während des Starts ankam, brachte die Firmware zum Absturz. Im abgesicherten Modus stürzte schon `status` über USB jedes Mal ab, damit war der Recovery-Weg blockiert. Die Firmware antwortet jetzt in beiden Fällen.
+* Abgesicherter Modus: Änderungen an Speicher- und E-Mail-Einstellungen werden wie bei MQTT und Display abgelehnt statt still nicht ausgeführt.
+* `tools/wmbusscope.py` startet das Board unter Linux und macOS beim Öffnen des Ports nicht mehr neu, der Empfang läuft weiter. Vor dem ersten Kommando wartet das Werkzeug, bis die Firmware antwortet.
+* TTGO LoRa32 V2.0 auf echter Hardware gestartet (Funkchip, Display, WLAN, USB). Empfang und SD Karte sind dort noch nicht geprüft.
+* README: Hinweise für Linux (Portnamen, fehlendes `intelhex` im Python von PlatformIO).
+
 ## 1.0.0-beta.2 (2026-12-05)
 
 Schwerpunkt ist die Geräteerkennung: Hersteller, Wasser, Wärme, Heizkostenverteiler, Rauchwarnmelder, Strom, Gas und Sensoren wurden gegen wmbusmeters geprüft, dazu kommen sechs weitere Boards und die ELL-Verschlüsselung. Wer die T3 Dateien aus beta.1 nutzt, sollte die neue `…-web.bin` flashen, dort kam die API-Beschreibung nur abgeschnitten an.

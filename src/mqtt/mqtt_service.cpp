@@ -11,6 +11,7 @@
 
 #include "api/serial_api.h"
 #include "board_profile.h"
+#include "core/lazy_mutex.h"
 #include "network/net_manager.h"
 #include "scanner/meters.h"
 #include "scanner/radio_task.h"
@@ -53,7 +54,7 @@ constexpr uint32_t kTestJobBase = 1000000;  // distinct from network scan job id
 
 SemaphoreHandle_t g_mux = nullptr;
 struct Lock {
-  Lock() { xSemaphoreTake(g_mux, portMAX_DELAY); }
+  Lock() { xSemaphoreTake(core::lazyMutex(g_mux), portMAX_DELAY); }
   ~Lock() { xSemaphoreGive(g_mux); }
 };
 
@@ -1217,7 +1218,7 @@ void task(void*) {
 }  // namespace
 
 void begin() {
-  if (g_mux == nullptr) g_mux = xSemaphoreCreateMutex();
+  core::lazyMutex(g_mux);  // may already exist: a command can arrive first
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   snprintf(g_mac6, sizeof(g_mac6), "%02x%02x%02x", mac[3], mac[4], mac[5]);

@@ -1137,6 +1137,9 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     data["logging"] = !storage::mounted() ? "ram_only" : (strcmp(storage::medium(), "flash") ? "ram_and_sd" : "ram_and_flash");
     return {};
   }
+  if (app.safe_mode && (!strcmp(cmd, "storage_set") || !strcmp(cmd, "storage_action") || !strcmp(cmd, "storage_format"))) {
+    return err("unavailable", "safe mode: storage logging is disabled");
+  }
   if (!strcmp(cmd, "storage_set")) {
     const storage::Result r = storage::applyConfig(args);
     if (r.code) return err(r.code, r.message);
@@ -1171,6 +1174,9 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
   if (!strcmp(cmd, "mail")) {
     mail::fillStatus(data);
     return {};
+  }
+  if (app.safe_mode && (!strcmp(cmd, "mail_set") || !strcmp(cmd, "mail_test") || !strcmp(cmd, "mail_send"))) {
+    return err("unavailable", "safe mode: e-mail is disabled");
   }
   if (!strcmp(cmd, "mail_set")) {
     const mail::Result r = mail::applyConfig(args);

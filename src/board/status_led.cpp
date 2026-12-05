@@ -303,7 +303,7 @@ const char* stateString() {
 void fillStatus(JsonObject o) {
   Config c;
   Status s;
-  {
+  if (g_mux) {  // not started yet (boot window, safe mode): default config
     Lock l;
     c = g_cfg;
   }

@@ -28,6 +28,7 @@
 #include "api/serial_api.h"
 #include "board_profile.h"
 #include "core/system_info.h"
+#include "core/lazy_mutex.h"
 #include "network/net_manager.h"
 #include "scanner/meters.h"
 #include "scanner/processor.h"
@@ -104,7 +105,7 @@ SemaphoreHandle_t g_mux = nullptr;
 struct Lock {
   bool ok;
   explicit Lock(uint32_t wait_ms = portMAX_DELAY)
-      : ok(xSemaphoreTake(g_mux, wait_ms == portMAX_DELAY ? portMAX_DELAY : pdMS_TO_TICKS(wait_ms)) == pdTRUE) {}
+      : ok(xSemaphoreTake(core::lazyMutex(g_mux), wait_ms == portMAX_DELAY ? portMAX_DELAY : pdMS_TO_TICKS(wait_ms)) == pdTRUE) {}
   ~Lock() {
     if (ok) xSemaphoreGive(g_mux);
   }
@@ -1187,7 +1188,7 @@ double roundTo(double v, uint8_t dec) {
 
 // ---------------------------------------------------------------------------
 void begin() {
-  if (g_mux == nullptr) g_mux = xSemaphoreCreateMutex();
+  core::lazyMutex(g_mux);  // may already exist: a command can arrive first
   if (board::kProfile.sd_cs >= 0) {
     g_medium = Medium::Sd;
     g_mount = "/sd";
