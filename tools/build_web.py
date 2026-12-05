@@ -19,6 +19,16 @@ import re
 import shutil
 import sys
 
+# Smallest LittleFS partition of all boards: 128 KB (min_spiffs.csv, T3 V1.x).
+FS_BYTES = 0x20000
+FS_BLOCK = 4096
+# Blocks LittleFS needs beyond the file data (copy-on-write of a directory
+# commit while writing); found with mklittlefs: an estimate of 30 is the most
+# that still fits into 32 blocks.
+FS_RESERVED = 2
+# Warn when fewer blocks than this stay free (room for the next text changes).
+FS_SPARE_WARN = 2
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 OUT = ROOT / "data" / "www"
@@ -43,6 +53,32 @@ def check_routes(spec: dict) -> list[str]:
     return problems
 
 
+def strip_comment_lines(js: str) -> str:
+    """Drop lines that hold only a // comment (saves ~1.3 KB gzip).
+
+    Only whole lines are removed, never the rest of a code line, so strings
+    and regular expressions stay intact. app.js has no template literal line
+    that starts with //.
+    """
+    return "\n".join(l for l in js.split("\n") if not re.match(r"\s*//", l))
+
+
+def ctz(n: int) -> int:
+    return (n & -n).bit_length() - 1
+
+
+def lfs_blocks(size: int) -> int:
+    """Blocks of a LittleFS file (CTZ skip list: block i > 0 starts with
+    ctz(i) + 1 pointers of 4 bytes). Files up to 256 bytes are inlined."""
+    if size <= 256:
+        return 0
+    blocks, cap = 0, 0
+    while cap < size:
+        cap += FS_BLOCK if blocks == 0 else FS_BLOCK - 4 * (ctz(blocks) + 1)
+        blocks += 1
+    return blocks
+
+
 def main() -> int:
     try:
         import yaml
@@ -58,6 +94,7 @@ def main() -> int:
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
     total = 0
+    blocks = 2 * 2  # directory pairs: root (with superblock) and a/
     files = {p.name: p.read_bytes() for p in WEB.iterdir() if p.is_file()}
     files["openapi.json"] = json.dumps(spec, separators=(",", ":")).encode()
     # Versioned asset names (a/app.<hash>.js): the firmware serves /a/ with
@@ -76,7 +113,7 @@ def main() -> int:
         return 1
     html = html.replace(link, "<style>" + css + "</style>")
     for name in ("app.js",):
-        data = files.pop(name)
+        data = strip_comment_lines(files.pop(name).decode("utf-8")).encode("utf-8")
         stem, ext = name.rsplit(".", 1)
         versioned = f"a/{stem}.{hashlib.sha256(data).hexdigest()[:10]}.{ext}"
         attr = "src" if ext == "js" else "href"
@@ -91,8 +128,18 @@ def main() -> int:
         gz = gzip.compress(data, compresslevel=9, mtime=0)  # reproducible
         (OUT / (name + ".gz")).write_bytes(gz)
         total += len(gz)
+        blocks += lfs_blocks(len(gz))
         print(f"{name:26s} {len(data):7d} -> {len(gz):6d} bytes")
     print(f"total {total} bytes in {OUT.relative_to(ROOT)}")
+    usable = FS_BYTES // FS_BLOCK - FS_RESERVED
+    print(f"LittleFS estimate: {blocks} of {usable} usable blocks (smallest partition, 128 KB)")
+    if blocks > usable:
+        print("web files do not fit into the 128 KB file system of the T3: "
+              "make them smaller", file=sys.stderr)
+        return 1
+    if usable - blocks < FS_SPARE_WARN:
+        print(f"warning: only {usable - blocks} block(s) of 4 KB left in the "
+              "128 KB file system", file=sys.stderr)
     return 0
 
 

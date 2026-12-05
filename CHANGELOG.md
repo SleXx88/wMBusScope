@@ -13,6 +13,7 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 * Neue Zeile „Herstellerstatus“ mit den Namen der gesetzten Flags.
 * Home Assistant: neue Sensoren für Batterie in Prozent, Restlaufzeit und Spannung, sofern das Gerät sie sendet. „Batterie schwach“ berücksichtigt auch die Herstellerflags.
 * QUNDIS Q heat 5.5: Monatsverbräuche aus dem Kurztelegramm werden jetzt angezeigt.
+* Behoben: Auf dem LILYGO T3 V1.x war das Dateisystem für die Weboberfläche zu klein geworden, `openapi.json` kam dort nur abgeschnitten an. Die Web-Dateien sind jetzt kleiner, und der Bau bricht ab, sobald sie nicht mehr in die 128 KB passen.
 
 ## 1.0.0-beta.1 (2026-12-05)
 

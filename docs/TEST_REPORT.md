@@ -1361,3 +1361,26 @@ Nicht auf Hardware geprüft: Batteriewarnung aus Herstellerflags (kein eigenes G
 Reichweite), Q heat 5.5 Energiedifferenzen (kein eigener Wärmezähler), MQTT-Sensoren für Prozent, Restlaufzeit und
 Spannung. Die Herstellerflags der Geräte in Reichweite werden nicht ausgewertet, weil Zusatzwerte nur für eigene
 Zähler gebildet werden.
+
+### Nachtrag: alle drei Boards, Dateisystem des T3 voll
+
+Danach wurden auch das Heltec V4.3 (COM8) und der T3 (COM7) mit Firmware und Weboberfläche geflasht. Beim
+Dateisystem-Abbild des T3 meldete mklittlefs `File system is full`: Die 128 KB LittleFS-Partition des T3
+(`min_spiffs.csv`) war mit den gewachsenen Hilfe- und Batterietexten um einen 4-KB-Block zu klein, `openapi.json`
+landete nur abgeschnitten im Abbild. Der Upload selbst meldete trotzdem SUCCESS.
+
+Abhilfe in `tools/build_web.py`:
+
+* Reine Kommentarzeilen in `app.js` werden beim Bau entfernt (gzip 66 491 → 65 146 Bytes, ein Block weniger).
+* `favicon.ico` enthält nur noch 16 und 32 Pixel (die Seite nutzt ohnehin das eingebettete SVG), das
+  Home-Bildschirm-Symbol ist als Palettenbild gespeichert (5 389 → 2 954 Bytes, optisch gleich).
+* Neue Prüfung: Das Skript schätzt die LittleFS-Blöcke (CTZ-Liste je Datei, Verzeichnispaare, 2 Blöcke Reserve)
+  und bricht ab, wenn die Dateien nicht in die 128 KB passen; unter 2 freien Blöcken gibt es eine Warnung.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Schätzung alter Stand | 31 von 30 nutzbaren Blöcken (passt nicht, wie mklittlefs) |
+| Schätzung neuer Stand | 28 von 30 |
+| mklittlefs mit Füllblöcken | genau 2 weitere 4-KB-Dateien passen, Schätzung stimmt |
+| Upload LittleFS auf COM7, COM8, COM9 | ohne Fehlermeldung |
+| `/openapi.json`, `index.html`, `app.js` auf allen drei Boards | HTTP 200, JSON gültig |
