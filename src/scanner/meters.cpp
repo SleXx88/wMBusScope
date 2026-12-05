@@ -480,6 +480,16 @@ void metersRecord(int idx, const wmbus::Header& h, uint32_t now, int16_t rssi, u
       x.status = extras->status;
       x.status_at_ms = now;
     }
+    if (extras->has_flags) {
+      x.has_flags = true;
+      x.flags_rule = extras->flags_rule;
+      x.flags = extras->flags;
+      x.flags_at_ms = now;
+    }
+    if (extras->battery_known) {
+      x.battery_known = true;
+      x.battery_low = extras->battery_low;
+    }
   }
   s.count++;
   s.last_ms = now;

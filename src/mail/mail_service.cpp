@@ -449,9 +449,11 @@ void fmtAgo(uint32_t ms, char* out, size_t cap) {
 double valueOf(const scanner::ValueSnapshot& v) { return static_cast<double>(v.mantissa) * pow(10.0, v.exp10); }
 uint8_t decOf(const scanner::ValueSnapshot& v) { return v.exp10 < 0 ? static_cast<uint8_t>(-v.exp10) : 0; }
 
-const char* statusText(uint8_t st) {
+// Status of a meter from the TPL status byte and the manufacturer battery flags.
+const char* statusText(const scanner::ExtrasSnapshot& x) {
+  const uint8_t st = x.has_status ? x.status : 0;
   if (st & 0x08) return "Dauerfehler gemeldet";
-  if (st & 0x04) return "Batterie schwach";
+  if (scanner::batteryWarning(x)) return "Batterie schwach";
   if (st & 0x10) return "vorübergehender Fehler";
   if ((st & 0x03) >= 2) return "Gerät meldet Fehler";  // application status error/abnormal (01 = busy is fine)
   return "ok";
@@ -521,7 +523,7 @@ void meterSection(Writer& w, bool html, const BodyCtx& c, size_t i) {
           row(w, html, "Stichtagswert Monatsende", b);
         }
       }
-      if (g_s->xs.has_status && strcmp(statusText(g_s->xs.status), "ok") != 0) row(w, html, "Gerätestatus", statusText(g_s->xs.status));
+      if (strcmp(statusText(g_s->xs), "ok") != 0) row(w, html, "Gerätestatus", statusText(g_s->xs));
     }
   }
   if ((content & kConsumption) && kind <= Kind::Monthly) {
@@ -980,14 +982,18 @@ void checkAlerts(const Config& c) {
     raiseAlert(c, a, kSilent, c.a_silent && since >= silent_ms, subj, text);
     // 2) status flags (battery / errors)
     bool st_bad = false;
-    uint8_t st = 0;
-    if (scanner::metersExtras(e.cfg.id, g_s->xs) && g_s->xs.has_status) {
-      st = g_s->xs.status;
-      st_bad = (st & 0x1C) != 0 || (st & 0x03) >= 2;
+    const char* st_text = "ok";
+    char st_src[40] = "";
+    if (scanner::metersExtras(e.cfg.id, g_s->xs)) {
+      const scanner::ExtrasSnapshot& x = g_s->xs;
+      const uint8_t st = x.has_status ? x.status : 0;
+      st_bad = (st & 0x1C) != 0 || (st & 0x03) >= 2 || scanner::batteryWarning(x);
+      st_text = statusText(x);
+      if (x.has_status) snprintf(st_src, sizeof(st_src), " (Statusbyte 0x%02X)", st);
+      if (x.battery_known && x.battery_low) strlcat(st_src, " (Herstellerstatus)", sizeof(st_src));
     }
-    snprintf(subj, sizeof(subj), "wMBusScope Warnung: %s meldet %s", name, statusText(st));
-    snprintf(text, sizeof(text), "Der Zähler %s (%s) meldet im Statusbyte 0x%02X: %s.", name, e.cfg.id, st,
-             statusText(st));
+    snprintf(subj, sizeof(subj), "wMBusScope Warnung: %s meldet %s", name, st_text);
+    snprintf(text, sizeof(text), "Der Zähler %s (%s) meldet: %s%s.", name, e.cfg.id, st_text, st_src);
     raiseAlert(c, a, kStatus, c.a_status && st_bad, subj, text);
     // 3) daily consumption above the limit (once per day)
     if (c.a_limit && today && a->day_ref_ok && a->has_last && a->day_date == today && a->limit_sent_date != today) {

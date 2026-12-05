@@ -487,8 +487,9 @@ void pageMeter(uint8_t i) {
   // last month end (both values decoded from telegrams of this boot).
   line[0] = 0;
   if (scanner::metersExtras(e.cfg.id, g_xs)) {
-    if (g_xs.has_status && (g_xs.status & 0x1C)) {
-      snprintf(line, sizeof(line), "%s", (g_xs.status & 0x04) ? "! Batterie schwach" : "! Störung gemeldet");
+    const bool batt = scanner::batteryWarning(g_xs);
+    if (batt || (g_xs.has_status && (g_xs.status & 0x18))) {
+      snprintf(line, sizeof(line), "%s", batt ? "! Batterie schwach" : "! Störung gemeldet");
     } else {
       const scanner::ExtraSnap& mv = g_xs.v[static_cast<size_t>(wmbus::Extra::MonthValue)];
       const scanner::ExtraSnap& md = g_xs.v[static_cast<size_t>(wmbus::Extra::MonthDate)];

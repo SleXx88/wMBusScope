@@ -98,6 +98,10 @@ enum class Extra : uint8_t {
   ExtTemp,
   Power,
   ErrorDate,     // date record with function "during error"
+  // 1.0.0-beta.2: battery, only what the device itself sends (D43)
+  BatteryDays,     // remaining battery lifetime in days (0xFD 0x74)
+  BatteryPercent,  // remaining battery in percent (Axioma: 1-byte 0xFD 0x74)
+  BatteryVoltage,  // battery voltage (Ei6500 head word, voltage record of battery devices)
   Count
 };
 constexpr size_t kExtraCount = static_cast<size_t>(Extra::Count);
@@ -119,6 +123,13 @@ struct Extras {
   ExtraValue v[kExtraCount];
   bool has_status = false;  // TPL status byte (short/long TPL only)
   uint8_t status = 0;
+  // Manufacturer status flags (first flag record with a known meaning, see
+  // wmbus_flags.h) and battery warnings from any source but the TPL byte.
+  bool has_flags = false;
+  int16_t flags_rule = -1;  // wmbus_flags rule index
+  uint32_t flags = 0;
+  bool battery_known = false;  // device reports a battery warning bit we can read
+  bool battery_low = false;    // ... and it is set
 };
 
 // Convenience: decode the primary reading (first instantaneous, storage 0,

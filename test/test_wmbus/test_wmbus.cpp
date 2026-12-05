@@ -7,6 +7,8 @@
 #include <string.h>
 #include <unity.h>
 
+#include "../flash_wear_stub.h"
+
 #include "wmbus_frame.h"
 #include "wmbus_header.h"
 #include "wmbus_records.h"

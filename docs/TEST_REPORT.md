@@ -1334,3 +1334,30 @@ Weboberfläche 0x7B0000 (256 KB). Die Weboberfläche (94 KB) passt in alle Parti
 
 Status aller sechs: **build passed**. Kein Board davon lag vor, nichts wurde geflasht. Die Änderung am
 SX1276-Treiber (TCXO) greift nur bei Profilen mit `radio_tcxo_en`, das T3-V1.6-Profil ist davon nicht betroffen.
+
+## Batterie und Herstellerflags (2026-12-05, D43)
+
+Firmware-Stand nach 1.0.0-beta.1 (noch nicht veröffentlicht), Heltec V4.2 an COM9 (192.168.1.52).
+
+| Test | Ergebnis |
+|---|---|
+| Build aller 11 Envs | bestanden |
+| `test_catalog` inkl. neuem `test_flag_vectors` | 8/8 bestanden |
+| `test_wmbus`, `test_netutil` (Regression) | bestanden |
+| Eigener QUNDIS Q water nach dem Flashen | `battery`: keine Warnung, Quelle Statusbyte; Weboberfläche zeigt „kein Batteriealarm“ |
+
+`test_flag_vectors` vergleicht die Flagnamen mit dem Text, den wmbusmeters für dieselben öffentlichen
+Testtelegramme ausgibt (465 Vektoren aus den Treiberbeschreibungen):
+
+| Ergebnis | Anzahl |
+|---|---|
+| gleich | 47 |
+| abweichend | 0 |
+| nicht abgedeckt (Flags aus herstellereigenen Datenblöcken: IZAR, Apator, Hydrodigit, Q heat 5.5 US, Gran-System u. a.) | 17 |
+| nur TPL-Status erwartet, kein Flag-Datensatz im Telegramm | 69 |
+| übersprungen (verschlüsselt bzw. vorab entschlüsselte Simulation, kabelgebundenes M-Bus) | 332 |
+
+Nicht auf Hardware geprüft: Batteriewarnung aus Herstellerflags (kein eigenes Gerät mit solchen Flags in
+Reichweite), Q heat 5.5 Energiedifferenzen (kein eigener Wärmezähler), MQTT-Sensoren für Prozent, Restlaufzeit und
+Spannung. Die Herstellerflags der Geräte in Reichweite werden nicht ausgewertet, weil Zusatzwerte nur für eigene
+Zähler gebildet werden.

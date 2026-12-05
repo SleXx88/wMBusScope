@@ -13,10 +13,13 @@
 // The per-family summary lines ("REF ...") are parsed by
 // tools/reftest_results.py into tools/catalog/reftest_results.json.
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unity.h>
+
+#include "../flash_wear_stub.h"
 
 #include "wmbus_catalog.h"
 #include "wmbus_crypto.h"
@@ -24,6 +27,7 @@
 #include "wmbus_records.h"
 #include "wmbus_values.h"
 
+#include "flag_vectors.h"
 #include "ref_vectors.h"
 
 using namespace wmbus;
@@ -196,6 +200,99 @@ void test_reference_vectors() {
   TEST_ASSERT_EQUAL_UINT32(0, g_own_driver_fail);
 }
 
+// Manufacturer status flags (wmbus_flags) against the text wmbusmeters prints
+// for the same public test telegrams. Compared as word sets; TPL status words
+// (wmbusmeters merges them into "status") and words for undocumented bits are
+// ignored on both sides.
+static bool ignoredFlagWord(const char* w, size_t n) {
+  static const char* const tpl[] = {"OK", "POWER_LOW", "PERMANENT_ERROR", "TEMPORARY_ERROR", "BUSY", "ERROR", "ABNORMAL"};
+  for (const char* t : tpl)
+    if (strlen(t) == n && !strncmp(w, t, n)) return true;
+  if (n > 8 && !strncmp(w, "TPL_STS_", 8)) return true;
+  if (n > 8 && !strncmp(w, "UNKNOWN_", 8)) return true;
+  // wmbusmeters writes undocumented bits as <FIELD>_<hex>
+  size_t i = n;
+  while (i > 0 && isxdigit(static_cast<unsigned char>(w[i - 1]))) --i;
+  return i > 1 && i < n && w[i - 1] == '_' && isdigit(static_cast<unsigned char>(w[n - 1]));
+}
+// Every word of `a` (not ignored) also appears in `b`.
+static bool flagWordsIn(const char* a, const char* b) {
+  for (const char* p = a; *p;) {
+    while (*p == ' ') ++p;
+    const char* q = p;
+    while (*q && *q != ' ') ++q;
+    const size_t n = q - p;
+    if (n && !ignoredFlagWord(p, n)) {
+      bool found = false;
+      for (const char* r = b; *r && !found;) {
+        while (*r == ' ') ++r;
+        const char* e = r;
+        while (*e && *e != ' ') ++e;
+        found = static_cast<size_t>(e - r) == n && !strncmp(p, r, n);
+        r = e;
+      }
+      if (!found) return false;
+    }
+    p = q;
+  }
+  return true;
+}
+struct FlagFind { const char* field; char text[96]; bool found; };
+static bool flagCb(const Value& v, void* ctx) {
+  FlagFind& f = *static_cast<FlagFind*>(ctx);
+  if (v.kind == ValueKind::Flags && !strcmp(v.key, f.field)) {
+    strlcpy(f.text, v.text, sizeof(f.text));
+    f.found = true;
+    return false;
+  }
+  return true;
+}
+
+void test_flag_vectors() {
+  static uint8_t buf[300];
+  const size_t n_vec = sizeof(kFlagVectors) / sizeof(kFlagVectors[0]);
+  unsigned compared = 0, matched = 0, missing = 0, differ = 0, skipped = 0, nothing = 0;
+  for (size_t i = 0; i < n_vec; ++i) {
+    const FlagVector& fv = kFlagVectors[i];
+    const size_t len = hexToBytes(fv.hex, buf, sizeof(buf));
+    Header h;
+    if (len > 4 && buf[0] == 0x68 && buf[3] == 0x68) {
+      ++skipped;  // wired M-Bus frame
+      continue;
+    }
+    if (!parseHeader(buf, len, h)) {
+      ++skipped;
+      continue;
+    }
+    const Security sec = decryptTelegram(buf, len, h, nullptr);
+    if (sec == Security::Encrypted || sec == Security::Unsupported) {
+      ++skipped;  // pre-decrypted simulation, not comparable
+      continue;
+    }
+    FlagFind f{fv.field, "", false};
+    forEachValue(buf, len, h, flagCb, &f);
+    ++compared;
+    if (!f.found && flagWordsIn(fv.expect, "")) {
+      ++nothing;  // only TPL words expected, no flag record in the telegram
+      continue;
+    }
+    if (!f.found) {
+      ++missing;
+      printf("FLAG_MISSING %s %s\n", fv.driver, fv.field);
+      continue;
+    }
+    if (flagWordsIn(fv.expect, f.text) && flagWordsIn(f.text, fv.expect)) {
+      ++matched;
+    } else {
+      ++differ;
+      printf("FLAG_DIFF %s %s expect=\"%s\" got=\"%s\"\n", fv.driver, fv.field, fv.expect, f.text);
+    }
+  }
+  printf("FLAG_TOTAL vectors=%u compared=%u matched=%u differ=%u missing=%u tpl_only=%u skipped=%u\n",
+         static_cast<unsigned>(n_vec), compared, matched, differ, missing, nothing, skipped);
+  TEST_ASSERT_EQUAL_UINT32(0, differ);
+}
+
 // Named values of the Ei6500 reference telegram (wmbusmeters test "Smokey3").
 struct Seen {
   int alarm_counter = -1, test_button_counter = -1, dust = -1;
@@ -306,6 +403,7 @@ void setup() {
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
   RUN_TEST(test_reference_vectors);
+  RUN_TEST(test_flag_vectors);
   UNITY_END();
 }
 void loop() {}
@@ -319,6 +417,7 @@ int main() {
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
   RUN_TEST(test_reference_vectors);
+  RUN_TEST(test_flag_vectors);
   return UNITY_END();
 }
 #endif

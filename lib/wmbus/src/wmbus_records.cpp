@@ -1,5 +1,6 @@
 #include "wmbus_records.h"
 
+#include "wmbus_flags.h"
 #include "wmbus_values.h"
 
 #include <stdint.h>
@@ -412,6 +413,9 @@ const char* key(Extra e) {
     case Extra::ExtTemp: return "external_temperature";
     case Extra::Power: return "power";
     case Extra::ErrorDate: return "error_date";
+    case Extra::BatteryDays: return "battery_days";
+    case Extra::BatteryPercent: return "battery_percent";
+    case Extra::BatteryVoltage: return "battery_voltage";
     default: return "unknown";
   }
 }
@@ -481,6 +485,9 @@ struct ReadCtx {
   uint8_t nd;
   bool has_wb;
   QdsWalkBy wb;
+  const Header* h;
+  int flag_drv;     // wmbus_flags driver of this device type, -1 none
+  bool flag_done;   // flag_drv looked up
 };
 
 bool fitsInt32(int64_t v) { return v >= INT32_MIN && v <= INT32_MAX; }
@@ -562,6 +569,62 @@ bool readingCb(const Record& r, void* ctx) {
     }
     ExtraValue* x = slot == Extra::Count ? nullptr : &ex.v[static_cast<size_t>(slot)];
     if (x && !x->present) setNumber(*x, r);
+  }
+  // Battery: remaining lifetime (or percent on Axioma), voltage of battery
+  // powered devices (not of electricity meters, there it is the mains).
+  const bool base_any = inst && r.storage == 0 && r.tariff == 0 && r.subunit == 0 && !(r.flags & kRecSynthetic);
+  auto flagDrv = [&]() {
+    if (!c.flag_done) {
+      c.flag_drv = flagDriverFor(c.h->m_field, c.h->version, c.h->device_type);
+      c.flag_done = true;
+    }
+    return c.flag_drv;
+  };
+  if (base_any && r.has_value && r.quantity == Quantity::RemainingBattery && fitsInt32(r.mantissa)) {
+    const FlagDriver* d = flagDriver(flagDrv());
+    if (d && d->fd74_percent && r.data_len == 1) {
+      ExtraValue& x = ex.v[static_cast<size_t>(Extra::BatteryPercent)];
+      setNumber(x, r);
+      x.unit = "%";
+      x.exp10 = 0;
+    } else {
+      setNumber(ex.v[static_cast<size_t>(Extra::BatteryDays)], r);
+    }
+  }
+  if (base_any && r.has_value && r.quantity == Quantity::Voltage && r.vife_count == 0 && c.h->device_type != 0x02 &&
+      fitsInt32(r.mantissa) && !ex.v[static_cast<size_t>(Extra::BatteryVoltage)].present)
+    setNumber(ex.v[static_cast<size_t>(Extra::BatteryVoltage)], r);
+  // Ei6500 detector head word (84 40 FF 2C): battery voltage and low battery bit.
+  if (rd.driver == Driver::EiSmoke && r.dif == 0x84 && r.vif_ext_table == 0xFF && r.vife_count >= 1 &&
+      (r.vife0 & 0x7F) == 0x2C && r.data_len == 4) {
+    const uint8_t* p = c.apl + r.data_offset;
+    const uint32_t raw = p[0] | (p[1] << 8) | (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+    ExtraValue& x = ex.v[static_cast<size_t>(Extra::BatteryVoltage)];
+    x = ExtraValue{};
+    x.present = true;
+    x.mantissa = 225 + 5 * static_cast<int32_t>((raw >> 8) & 0x0F);
+    x.exp10 = -2;
+    x.unit = "V";
+    ex.battery_known = true;
+    if (raw & 0x1000) ex.battery_low = true;  // LOW_BATTERY_FAULT
+  }
+  // Manufacturer status flags with a known meaning (wmbus_flags).
+  if (rd.driver != Driver::EiSmoke && r.has_value && r.data_len <= 4 && !(r.flags & kRecSynthetic)) {
+    const int drv = flagDrv();
+    const int rule = drv >= 0 ? flagRuleFor(drv, r, c.apl) : -1;
+    if (rule >= 0) {
+      const uint32_t v = static_cast<uint32_t>(r.mantissa);
+      char t[96];
+      bool batt = false;
+      flagText(rule, v, t, sizeof(t), &batt);
+      if (flagRule(rule)->battery) ex.battery_known = true;
+      if (batt) ex.battery_low = true;
+      if (!ex.has_flags) {
+        ex.has_flags = true;
+        ex.flags_rule = static_cast<int16_t>(rule);
+        ex.flags = v;
+      }
+    }
   }
   // QUNDIS walk-by block (manufacturer specific record 0D FF 5F).
   if (c.qds && !c.has_wb && r.dif == 0x0D && r.vif_ext_table == 0xFF && r.vife_count >= 1 &&
@@ -660,6 +723,8 @@ Reading decodeReading(const uint8_t* data, size_t len, const Header& h) {
   c.rd = &rd;
   c.apl = data + apl;
   c.qds = h.m_field == 0x4493;
+  c.h = &h;
+  c.flag_drv = -1;
   rd.driver = selectDriver(h, data, len);
   if (h.tpl == TplType::Mfct) {
     // Manufacturer specific layout: only with a driver for exactly this

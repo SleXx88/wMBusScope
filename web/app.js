@@ -650,8 +650,19 @@ function meterDetails(x, telegramOnly) {
   const st = x.meter_status;
   if (st) {
     const err = st.permanent_error || st.temporary_error || st.application === 'error' || st.application === 'abnormal';
-    rows.push(['Zählerstatus', `${st.power_low ? pill('Batterie schwach', 'err') : pill('Batterie ok', 'ok')} ${err ? pill(st.permanent_error ? 'dauerhafte Störung' : st.temporary_error ? 'vorübergehende Störung' : 'Fehlermeldung', 'err') : pill('keine Störung', 'ok')} <span class="small muted mono">${esc(st.byte)}</span>`]);
+    rows.push(['Zählerstatus', `${err ? pill(st.permanent_error ? 'dauerhafte Störung' : st.temporary_error ? 'vorübergehende Störung' : 'Fehlermeldung', 'err') : pill('keine Störung', 'ok')} <span class="small muted mono">${esc(st.byte)}</span>`]);
   }
+  const b = x.battery;
+  if (b) {  // only what the device itself sends, no estimate
+    const parts = [];
+    if (b.days != null) parts.push(b.days >= 730 ? `noch ca. ${Math.round(b.days / 365)} Jahre` : b.days >= 60 ? `noch ca. ${Math.round(b.days / 30.4)} Monate` : `noch ${b.days} Tage`);
+    if (b.percent != null) parts.push(`${b.percent} %`);
+    if (b.voltage != null) parts.push(`${fmtDecStr(b.voltage)} V`);
+    const alarm = b.warning ? pill('Batterie schwach', 'err') : (b.sources || []).length ? pill('kein Batteriealarm', 'ok') : '';
+    rows.push(['Batterie', `${alarm} ${esc(parts.join(' · '))}`.trim()]);
+  }
+  const mf = x.meter_flags;
+  if (mf && mf.text) rows.push(['Herstellerstatus', `${mf.text === 'OK' ? pill('OK', 'ok') : pill(mf.text, 'warn')} <span class="small muted mono">${esc(mf.value)}</span>`]);
   if (!telegramOnly && x.meter_time) { const [dd, tt] = x.meter_time.split('T'); rows.push(['Zähleruhr', esc(fmtDateDe(dd) + (tt ? ' ' + tt : ''))]); }
   if (!rows.length) return '<p class="small muted">Noch keine Zusatzwerte – sie erscheinen mit dem nächsten Telegramm.</p>';
   return `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
@@ -1918,7 +1929,8 @@ const VALUE_DE = { total: 'Zählerstand', due_value: 'Stichtagswert', due_date: 
   status: 'Fehlerflags', head_status: 'Melderstatus', dust_level: 'Verschmutzungsgrad (0–31)', battery_voltage: 'Batteriespannung', obstacle_distance: 'Hindernisabstand',
   alarm_counter: 'Rauchalarme', last_alarm_date: 'Letzter Rauchalarm', removed_counter: 'Demontagen', last_remove_date: 'Letzte Demontage', duration_removed: 'Dauer demontiert',
   test_button_counter: 'Testknopf betätigt', test_button_last_date: 'Letzter Test', installation_date: 'Installationsdatum', last_sound_check_date: 'Letzter Signaltest',
-  message_datetime: 'Zeitstempel des Melders', battery_change_date: 'Batteriewechsel', qds_walk_by: 'QUNDIS-Kurztelegramm' };
+  message_datetime: 'Zeitstempel des Melders', battery_change_date: 'Batteriewechsel', qds_walk_by: 'QUNDIS-Kurztelegramm',
+  battery_percent: 'Batterie', battery_days: 'Batterie-Restlaufzeit' };
 const QTY_DE = { volume: 'Volumen', energy: 'Energie', mass: 'Masse', power: 'Leistung', volume_flow: 'Durchfluss', mass_flow: 'Massenstrom',
   flow_temperature: 'Vorlauftemperatur', return_temperature: 'Rücklauftemperatur', temperature_difference: 'Temperaturdifferenz', external_temperature: 'Außen-/Raumtemperatur',
   pressure: 'Druck', date: 'Datum', datetime: 'Datum/Uhrzeit', hca_units: 'Heizkosten-Einheiten', on_time: 'Einschaltdauer', operating_time: 'Betriebsdauer',
@@ -1932,6 +1944,9 @@ function valueLabel(v) {
   if (VALUE_DE[v.key]) return VALUE_DE[v.key];
   const m = /^volume_delta_s(\d+)$/.exec(v.key);
   if (m) return `Volumendifferenz Speicher ${m[1]}`;
+  const me = /^energy_delta_s(\d+)$/.exec(v.key);
+  if (me) return `Energiedifferenz Speicher ${me[1]}`;
+  if (v.kind === 'flags' && v.key !== 'status' && v.key !== 'head_status') return `Status „${v.key}“`;
   let l = QTY_DE[v.quantity] || v.key;
   const sfx = [];
   if (/_forward/.test(v.key)) sfx.push('vorwärts');
@@ -2061,6 +2076,7 @@ async function renderHelp() {
     <dt>S1</dt><dd>868,30 MHz, 32,768 kcps Manchester. In dieser Firmware noch nicht implementiert.</dd></dl>
     <p class="small muted">wMBusScope empfängt nur. Es sendet nie auf 868 MHz und verändert keine Zähler.</p>`)}
   ${sec('h-values', 'Verbrauchswerte', `<p>Aus unverschlüsselten Telegrammen dekodiert wMBusScope den Hauptwert (Volumen, Energie oder HKV-Einheiten, aktueller Stand) sowie die Uhrzeit des Zählers; bei eigenen Zählern zusätzlich alle weiteren Messwerte wie Stichtagswerte. Angezeigt wird immer der zuletzt empfangene Stand – kein Live-Wert, keine Interpolation. Werte fremder Geräte werden nur im Arbeitsspeicher gehalten und nicht weitergegeben. Bitte Fernmeldegeheimnis und Datenschutz beachten (Aussendungen, die nicht für einen selbst bestimmt sind).</p>
+    <p><b>Batterie:</b> Angezeigt wird nur, was das Gerät selbst sendet. Eine Prozentangabe kommt nur von wenigen Geräten (z. B. Axioma), andere senden die Restlaufzeit oder die Spannung, die meisten nur eine Warnung. „Kein Batteriealarm“ heißt deshalb nur, dass das Gerät keine Warnung meldet, nicht dass die Batterie voll ist. Gewarnt wird über das Statusbyte und über die Statusflags der Hersteller, deren Bedeutung aus den Treiberbeschreibungen von wmbusmeters stammt. Die gesetzten Flags stehen unter „Herstellerstatus“.</p>
     <p class="small muted">Die Werte dienen der Information und ersetzen keine Abrechnung. Maßgeblich ist die Anzeige des Zählers.</p>`)}
   ${sec('h-crypt', 'Verschlüsselung', `<p>„Security Mode 0“ bedeutet unverschlüsselt. Bei Mode 5 ist ein gerätespezifischer AES-Schlüssel vom Messdienstleister nötig; ohne ihn zeigt wMBusScope „Schlüssel nötig“ (API: <code>key_required</code>). Mode 7 wird erkannt, aber noch nicht entschlüsselt. Es gibt keine Schlüsselsuche.</p>
     <p>Den Schlüssel unter „Eigene Zähler“ beim jeweiligen Zähler hinterlegen (32 Hexadezimalzeichen). Er lässt sich danach nur ersetzen oder löschen, nicht mehr anzeigen, und erscheint in keinem Log, Export oder MQTT-Topic.</p>
@@ -2068,7 +2084,7 @@ async function renderHelp() {
   ${sec('h-store', 'Aufzeichnung und Verlauf', `<p>Telegramme eigener Zähler und daraus berechnete Tageswerte werden auf der SD-Karte gespeichert oder – bei Boards ohne SD-Slot und mit 8 oder 16 MB Flash (Heltec V2, V3, V4) – im internen Flash. Geschrieben wird gesammelt (Standard alle 15 Minuten), um den Flash zu schonen; vor einem geplanten Neustart wird alles geschrieben. Ist der Speicher fast voll, werden die ältesten Telegrammdateien gelöscht, die Tageswerte bleiben.</p>
     <p class="small muted">Ohne Aufzeichnung gibt es keinen Verlauf und keine Verbrauchsseiten auf dem Display. Ohne Uhrzeit (NTP) wartet ein Telegramm bis zu 10 Minuten auf die Zeit.</p>`)}
   ${sec('h-mqtt', 'MQTT und Home Assistant', `<p>wMBusScope sendet an einen MQTT-Broker im eigenen Netz. Topics beginnen mit <code>wmbusscope/&lt;MAC&gt;/</code>: <code>status</code> (online/offline), <code>state</code> (Diagnose), <code>meter/&lt;ID&gt;/value</code> und <code>meter/&lt;ID&gt;/state</code> je eigenem Zähler, optional <code>meter/&lt;ID&gt;/telegram</code> mit dem Rohtelegramm für einen eigenen Decoder.</p>
-    <p>Mit „Home Assistant Discovery“ legt Home Assistant Gerät und Sensoren selbst an. Zählerstände sind als <code>total_increasing</code> gekennzeichnet und eignen sich für das Energie-Dashboard und Verbrauchszähler (Utility Meter).</p>
+    <p>Mit „Home Assistant Discovery“ legt Home Assistant Gerät und Sensoren selbst an. Zählerstände sind als <code>total_increasing</code> gekennzeichnet und eignen sich für das Energie-Dashboard und Verbrauchszähler (Utility Meter). Zusatzwerte stehen in <code>meter/&lt;ID&gt;/extra</code>, darunter <code>battery_low</code> (Statusbyte oder Batterieflag des Herstellers) und, wenn das Gerät sie sendet, Batterie in Prozent, Restlaufzeit und Spannung.</p>
     <p class="small muted">Es werden nur eigene Zähler gesendet, nie fremde Geräte und nie Schlüssel.</p>`)}
   ${sec('h-mail', 'E-Mail-Berichte', `<p>Berichte mit Zählerständen und Verbrauch täglich, wöchentlich oder monatlich sowie Warnungen (z. B. kein Empfang eines eigenen Zählers). Versand per SMTP mit SSL/TLS (Port 465), STARTTLS (587) oder unverschlüsselt an ein Relay im LAN (25). Das Serverzertifikat wird gegen die eingebauten Mozilla-Stammzertifikate geprüft.</p>
     <p class="small muted">TLS braucht rund 50 KB zusammenhängenden Arbeitsspeicher. Auf Boards ohne PSRAM wird der Versand bei zu wenig Speicher abgelehnt (<code>low_memory</code>) statt den Empfang zu gefährden.</p>`)}
@@ -2171,7 +2187,7 @@ async function renderInfo() {
     <div class="panel"><h2>Verwendete Komponenten</h2>
       <div class="tablewrap"><table><thead><tr><th>Komponente</th><th>Version</th><th>Lizenz</th><th class="hide-sm">Quelle</th></tr></thead><tbody>
         ${THIRD_PARTY.map(([n, v, l, u]) => `<tr><td>${esc(n)}</td><td class="mono small">${esc(v)}</td><td class="small">${esc(l)}</td><td class="hide-sm small">${ext(u)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="small muted">Funktreiber, wM-Bus-Protokoll, Decoder, Verschlüsselung und Weboberfläche sind Eigenentwicklungen. Aus wmbusmeters (GPL-3.0) wurden nur Fakten wie Gerätekennungen und Feldpositionen übernommen, kein Code. Grundlagen: EN 13757-2/-3/-4/-7, OMS-Spezifikation, Datenblätter von Semtech, LILYGO und Heltec.</p></div>`;
+      <p class="small muted">Funktreiber, wM-Bus-Protokoll, Decoder, Verschlüsselung und Weboberfläche sind Eigenentwicklungen. Aus wmbusmeters (GPL-3.0) wurden nur Fakten wie Gerätekennungen, Feldpositionen und die Namen von Statusflags übernommen, kein Code. Grundlagen: EN 13757-2/-3/-4/-7, OMS-Spezifikation, Datenblätter von Semtech, LILYGO und Heltec.</p></div>`;
 }
 
 /* ---------- Display ---------- */

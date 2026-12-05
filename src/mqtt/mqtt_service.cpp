@@ -16,6 +16,7 @@
 #include "scanner/radio_task.h"
 #include "scanner/rx_types.h"
 #include "scanner/telegram_store.h"
+#include "wmbus_flags.h"
 #include "wmbus_header.h"
 #include "wmbus_records.h"
 
@@ -582,8 +583,11 @@ constexpr ExtraSpec kExtraSpecs[wmbus::kExtraCount] = {
     {"Externe Temperatur", true, false, false}, // ExtTemp
     {"Leistung", true, false, false},           // Power
     {"Fehlerdatum", false, false, true},        // ErrorDate
+    {"Batterie Restlaufzeit", true, false, true},  // BatteryDays
+    {"Batterie", true, false, true},               // BatteryPercent
+    {"Batteriespannung", true, false, true},       // BatteryVoltage
 };
-constexpr uint32_t kBitBattery = 1u << 30;  // binary_sensor from the TPL status byte
+constexpr uint32_t kBitBattery = 1u << 30;  // binary_sensor: TPL status bit or manufacturer battery flag
 constexpr uint32_t kBitProblem = 1u << 31;
 
 uint32_t extrasMask(const scanner::ExtrasSnapshot& x) {
@@ -591,6 +595,7 @@ uint32_t extrasMask(const scanner::ExtrasSnapshot& x) {
   for (size_t k = 0; k < wmbus::kExtraCount; ++k)
     if (x.v[k].present) m |= 1u << k;
   if (x.has_status) m |= kBitBattery | kBitProblem;
+  if (x.battery_known) m |= kBitBattery;
   return m;
 }
 
@@ -617,6 +622,15 @@ const char* extraDeviceClass(const scanner::MeterEntry& e, size_t k, const char*
     case wmbus::Extra::Power:
       *state_class = "measurement";
       return !strcmp(unit, "kW") ? "power" : nullptr;
+    case wmbus::Extra::BatteryDays:
+      *state_class = "measurement";
+      return !strcmp(unit, "d") ? "duration" : nullptr;
+    case wmbus::Extra::BatteryPercent:
+      *state_class = "measurement";
+      return "battery";
+    case wmbus::Extra::BatteryVoltage:
+      *state_class = "measurement";
+      return !strcmp(unit, "V") ? "voltage" : nullptr;
     default:
       return nullptr;
   }
@@ -646,7 +660,7 @@ void announceExtras(const scanner::MeterEntry& e, const scanner::ExtrasSnapshot&
   }
   struct Bin { uint32_t bit; const char* key; const char* name; const char* dc; const char* tmpl; };
   static const Bin bins[] = {
-      {kBitBattery, "battery_low", "Batterie schwach", "battery", "{{ 'ON' if value_json.status.power_low else 'OFF' }}"},
+      {kBitBattery, "battery_low", "Batterie schwach", "battery", "{{ 'ON' if value_json.battery_low else 'OFF' }}"},
       {kBitProblem, "problem", "Störung", "problem",
        "{{ 'ON' if value_json.status.permanent_error or value_json.status.temporary_error or "
        "value_json.status.application in ['error', 'abnormal'] else 'OFF' }}"},
@@ -868,6 +882,12 @@ void publishMeter(const scanner::MeterEntry& e) {
       so["power_low"] = (st & 0x04) != 0;
       so["permanent_error"] = (st & 0x08) != 0;
       so["temporary_error"] = (st & 0x10) != 0;
+    }
+    // Battery warning from every source the device offers (TPL bit, flags).
+    if (g_xs.has_status || g_xs.battery_known) d["battery_low"] = scanner::batteryWarning(g_xs);
+    if (g_xs.has_flags) {
+      char ft[96];
+      if (wmbus::flagText(g_xs.flags_rule, g_xs.flags, ft, sizeof(ft))) d["meter_flags"] = ft;
     }
     snprintf(t, sizeof(t), "%s/meter/%s/extra", g_base, e.cfg.id);
     pubJson(t, d, true);

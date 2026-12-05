@@ -116,7 +116,18 @@ struct ExtrasSnapshot {
   bool has_status = false;  // TPL status byte seen
   uint8_t status = 0;
   uint32_t status_at_ms = 0;
+  // Manufacturer status flags (wmbus_flags) and battery warning bits.
+  bool has_flags = false;
+  int16_t flags_rule = -1;
+  uint32_t flags = 0;
+  uint32_t flags_at_ms = 0;
+  bool battery_known = false;  // a telegram carried a readable battery warning bit
+  bool battery_low = false;    // ... set in the newest such telegram
 };
+// Battery warning from any source: TPL "power low" or a manufacturer flag.
+inline bool batteryWarning(const ExtrasSnapshot& x) {
+  return (x.has_status && (x.status & 0x04)) || (x.battery_known && x.battery_low);
+}
 void toSnapshot(const wmbus::Reading& r, uint32_t at_ms, ValueSnapshot& out);
 const char* valueStatusString(const ValueSnapshot& v);
 

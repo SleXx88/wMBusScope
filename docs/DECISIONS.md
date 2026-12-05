@@ -1071,3 +1071,27 @@ Quellen gleich beschreiben (Herstellerdatei bzw. Arduino-Variante und Meshtastic
 * Status aller neuen Envs: `build passed`. Erst mit einem Bericht von echter Hardware wird ein Profil höher
   eingestuft.
 
+
+## D43 – Batterie und Statusflags der Hersteller (2026-12-05, Nutzerwunsch)
+
+Der Nutzer wollte wissen, ob die unterstützten Geräte eine echte Batterieanzeige in Prozent haben und ob alles
+ausgelesen wird. Ergebnis der Prüfung: Prozent sendet nur Axioma (Q400/W1, 1-Byte-Datensatz `01 FD 74`). Einige
+Geräte senden die Restlaufzeit in Tagen (`FD 74`), einige eine Spannung, die meisten nur Warnbits. Bisher stand in
+der Oberfläche „Batterie ok“, sobald das Bit POWER_LOW im TPL-Statusbyte nicht gesetzt war. Das war bei Geräten
+falsch, die ihre Batteriewarnung nur in eigenen Statusflags melden (z. B. Kamstrup, Apator, Zenner).
+
+* Angezeigt wird nur, was das Gerät selbst sendet: Restlaufzeit, Prozent, Spannung, Warnung. Keine geschätzten
+  Prozente aus Spannung oder Alter. Ohne Warnung heißt es „kein Batteriealarm“ statt „Batterie ok“.
+* Die Batteriewarnung (`battery.warning`, MQTT `battery_low`) ist gesetzt, wenn das TPL-Bit POWER_LOW oder ein
+  Batterieflag des Herstellers gesetzt ist. Als Batterieflag gilt ein Flag, dessen Name „BATT“ enthält.
+* Die Bedeutung der Herstellerflags stammt aus den öffentlichen Treiberbeschreibungen von wmbusmeters
+  (`drivers/src/*.xmq`, Commit `f502bf0f`). Übernommen werden nur Fakten (welcher Datensatz, welches Bit, welcher
+  Name), kein Code, wie in D21. `tools/gen_flags.py` erzeugt daraus `lib/wmbus/src/wmbus_flags_data.inc`
+  (74 Gerätetypen, 128 Regeln) und die Testvektoren `test/test_catalog/flag_vectors.h`.
+* Nicht abgedeckt sind Flags, die wmbusmeters aus herstellereigenen Datenblöcken liest (z. B. Diehl IZAR,
+  Apator, Hydrodigit, QUNDIS Q heat 5.5 US, Gran-System), und kombinierte Felder einzelner Treiber.
+* Ei6500: Batteriespannung und LOW_BATTERY_FAULT aus dem Kopfwort `84 40 FF 2C` (wie bisher in der Werteliste).
+* QUNDIS Q heat 5.5: die Monatsdifferenzen im Kurztelegramm werden wie beim Q water als Energiedifferenzen
+  ausgegeben.
+* Status: Test `test_flag_vectors` auf dem Heltec V4: 47 Vergleiche gleich, 0 abweichend, 17 nicht abgedeckt
+  (siehe oben), übrige Vektoren verschlüsselt, kabelgebunden oder nur mit TPL-Status.

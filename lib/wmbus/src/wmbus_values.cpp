@@ -1,5 +1,7 @@
 #include "wmbus_values.h"
 
+#include "wmbus_flags.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -204,6 +206,8 @@ struct ValCtx {
   Driver driver;
   uint16_t count;
   bool stop;
+  int flag_drv;    // wmbus_flags driver, looked up on first use
+  bool flag_done;
 };
 
 bool deliver(ValCtx& c, Value& v) {
@@ -357,6 +361,35 @@ bool recordToValue(const Record& r, void* ctxp) {
       (r.vife0 & 0x7F) == 0x2C && r.data_len == 4 && r.coding == Coding::Int)
     return eiHead(c, r, dp);
 
+  // Manufacturer status flags with a known meaning, Axioma battery percent.
+  if (dp && c.driver != Driver::EiSmoke && r.has_value && r.data_len <= 4) {
+    if (!c.flag_done) {
+      c.flag_drv = flagDriverFor(c.h->m_field, c.h->version, c.h->device_type);
+      c.flag_done = true;
+    }
+    const int rule = c.flag_drv >= 0 ? flagRuleFor(c.flag_drv, r, c.apl) : -1;
+    if (rule >= 0) {
+      Value v;
+      baseValue(r, v);
+      strlcpy(v.key, flagRule(rule)->field, sizeof(v.key));
+      v.kind = ValueKind::Flags;
+      v.quantity = Quantity::ErrorFlags;
+      v.unit = "";
+      v.mantissa = static_cast<uint32_t>(r.mantissa);
+      flagText(rule, static_cast<uint32_t>(r.mantissa), v.text, sizeof(v.text));
+      return deliver(c, v);
+    }
+    const FlagDriver* fd = flagDriver(c.flag_drv);
+    if (fd && fd->fd74_percent && r.quantity == Quantity::RemainingBattery && r.data_len == 1) {
+      Value v;
+      baseValue(r, v);
+      strlcpy(v.key, "battery_percent", sizeof(v.key));
+      v.unit = "%";
+      v.mantissa = r.mantissa;
+      v.exp10 = 0;
+      return deliver(c, v);
+    }
+  }
   Value v;
   baseValue(r, v);
   makeKey(r, c.driver, v.key, sizeof(v.key));
@@ -485,19 +518,25 @@ void expandQdsWalkBy(const QdsWalkBy& w, const uint8_t* b, RecordCallback cb, vo
   md.storage = 17;
   md.flags = kRecSynthetic;
   if (!emit(cb, ctx, md)) return;
-  // Q water: twelve signed 16-bit volume differences in litres (storage
-  // 2..13 as labelled by wmbusmeters); 0x8000 marks "no value". The other
-  // walk-by types are not interpreted beyond the stored values.
-  if (w.quantity != Quantity::Volume) return;
-  static const char* const kDelta[] = {"volume_delta_s2",  "volume_delta_s3",  "volume_delta_s4",
-                                       "volume_delta_s5",  "volume_delta_s6",  "volume_delta_s7",
-                                       "volume_delta_s8",  "volume_delta_s9",  "volume_delta_s10",
-                                       "volume_delta_s11", "volume_delta_s12", "volume_delta_s13"};
+  // Q water / Q heat: twelve signed 16-bit monthly differences (storage
+  // 2..13 as labelled by wmbusmeters drivers qwaterv2 / qheatv2) in the unit
+  // of the readings (litres, 0.1/1 kWh, 0.1/1 MJ); 0x8000 marks "no value".
+  // Q caloric is not interpreted beyond the stored values.
+  static const char* const kVol[] = {"volume_delta_s2",  "volume_delta_s3",  "volume_delta_s4",
+                                     "volume_delta_s5",  "volume_delta_s6",  "volume_delta_s7",
+                                     "volume_delta_s8",  "volume_delta_s9",  "volume_delta_s10",
+                                     "volume_delta_s11", "volume_delta_s12", "volume_delta_s13"};
+  static const char* const kEnergy[] = {"energy_delta_s2",  "energy_delta_s3",  "energy_delta_s4",
+                                        "energy_delta_s5",  "energy_delta_s6",  "energy_delta_s7",
+                                        "energy_delta_s8",  "energy_delta_s9",  "energy_delta_s10",
+                                        "energy_delta_s11", "energy_delta_s12", "energy_delta_s13"};
+  const bool vol = w.quantity == Quantity::Volume;
+  if (!vol && w.quantity != Quantity::Energy) return;
   for (int i = 0; i < 12; ++i) {
     const uint16_t raw = le16(b + 28 + 2 * i);
     if (raw == 0x8000) continue;
-    if (!emit(cb, ctx, synthNumber(Quantity::Volume, "m³", -3, static_cast<int16_t>(raw), static_cast<uint32_t>(2 + i),
-                                   kDelta[i], kRecNoPrimary)))
+    if (!emit(cb, ctx, synthNumber(w.quantity, w.unit, w.exp10, static_cast<int16_t>(raw), static_cast<uint32_t>(2 + i),
+                                   vol ? kVol[i] : kEnergy[i], kRecNoPrimary)))
       return;
   }
 }
@@ -511,7 +550,7 @@ ValueResult forEachValue(const uint8_t* data, size_t len, const Header& h, Value
     res.result = why;
     return res;
   }
-  ValCtx c{cb, user, data + apl, &h, res.driver, 0, false};
+  ValCtx c{cb, user, data + apl, &h, res.driver, 0, false, -1, false};
   if (h.tpl == TplType::Short || h.tpl == TplType::Long) {
     Value v;
     v = Value{};

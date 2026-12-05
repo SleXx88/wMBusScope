@@ -1,6 +1,8 @@
 // Unit tests for lib/netutil (IPv4 / network configuration validation).
 #include <unity.h>
 
+#include "../flash_wear_stub.h"
+
 #include "netutil.h"
 
 using namespace netutil;

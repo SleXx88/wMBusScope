@@ -30,6 +30,7 @@
 #include "storage/sd_log.h"
 #include "wmbus_catalog.h"
 #include "wmbus_crypto.h"
+#include "wmbus_flags.h"
 #include "wmbus_values.h"
 #include "core/resource_plan.h"
 
@@ -211,6 +212,32 @@ void toExtrasSnapshot(const wmbus::Extras& in, uint32_t at_ms, scanner::ExtrasSn
   out.has_status = in.has_status;
   out.status = in.status;
   out.status_at_ms = at_ms;
+  out.has_flags = in.has_flags;
+  out.flags_rule = in.flags_rule;
+  out.flags = in.flags;
+  out.flags_at_ms = at_ms;
+  out.battery_known = in.battery_known;
+  out.battery_low = in.battery_low;
+}
+
+// Battery summary: only what the device sends (D43). Omitted if nothing.
+void fillBattery(JsonObject o, const scanner::ExtrasSnapshot& x) {
+  const scanner::ExtraSnap& d = x.v[static_cast<size_t>(wmbus::Extra::BatteryDays)];
+  const scanner::ExtraSnap& p = x.v[static_cast<size_t>(wmbus::Extra::BatteryPercent)];
+  const scanner::ExtraSnap& v = x.v[static_cast<size_t>(wmbus::Extra::BatteryVoltage)];
+  if (!x.has_status && !x.battery_known && !d.present && !p.present && !v.present) return;
+  JsonObject b = o["battery"].to<JsonObject>();
+  b["warning"] = scanner::batteryWarning(x);
+  JsonArray src = b["sources"].to<JsonArray>();
+  if (x.has_status) src.add("status_byte");
+  if (x.battery_known) src.add("manufacturer_flags");
+  if (d.present) b["days"] = d.mantissa;
+  if (p.present) b["percent"] = p.mantissa;
+  if (v.present) {
+    char t[16];
+    wmbus::formatDecimal(v.mantissa, v.exp10, t, sizeof(t));
+    b["voltage"] = t;
+  }
 }
 
 // Additional values (see wmbus::Extra). with_age: per-value age (meter view).
@@ -241,6 +268,19 @@ void fillExtras(JsonObject o, const scanner::ExtrasSnapshot& x, uint32_t now, bo
     fillMeterStatus(s, x.status);
     if (with_age) s["age_ms"] = now - x.status_at_ms;
   }
+  char ft[96] = "";
+  if (x.has_flags) {
+    JsonObject f = o["meter_flags"].to<JsonObject>();
+    const wmbus::FlagRule* r = wmbus::flagRule(x.flags_rule);
+    f["field"] = r ? r->field : "";
+    char b[12];
+    snprintf(b, sizeof(b), "0x%08lX", static_cast<unsigned long>(x.flags));
+    f["value"] = b;
+    wmbus::flagText(x.flags_rule, x.flags, ft, sizeof(ft));
+    f["text"] = ft;
+    if (with_age) f["age_ms"] = now - x.flags_at_ms;
+  }
+  fillBattery(o, x);
 }
 
 uint32_t median(uint32_t* v, size_t n) {

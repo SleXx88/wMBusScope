@@ -8,6 +8,11 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 * Der SX1276 Treiber kann jetzt einen TCXO statt eines Quarzes nutzen (nötig für die T3 V1.6.1 TCXO Ausführung).
 * Heltec V2 und V3 zeichnen wie der V4 im internen Flash auf (eigene Partitionstabelle für 8 MB).
 * Hilfe: neuer Abschnitt „Unterstützte Boards“.
+* Batterie je Zähler: angezeigt wird nur, was das Gerät selbst sendet (Restlaufzeit, Prozent, Spannung, Warnung). Statt „Batterie ok“ steht jetzt „kein Batteriealarm“, weil viele Geräte gar keinen Batteriestand senden.
+* Batteriewarnungen aus den Statusflags der Hersteller werden erkannt, nicht mehr nur das Bit im Statusbyte. Das gilt für Weboberfläche, Display, E-Mail und Home Assistant. Die Bedeutung der Flags kommt aus den öffentlichen Treiberbeschreibungen von wmbusmeters (74 Gerätetypen).
+* Neue Zeile „Herstellerstatus“ mit den Namen der gesetzten Flags.
+* Home Assistant: neue Sensoren für Batterie in Prozent, Restlaufzeit und Spannung, sofern das Gerät sie sendet. „Batterie schwach“ berücksichtigt auch die Herstellerflags.
+* QUNDIS Q heat 5.5: Monatsverbräuche aus dem Kurztelegramm werden jetzt angezeigt.
 
 ## 1.0.0-beta.1 (2026-12-05)
 

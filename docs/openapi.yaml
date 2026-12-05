@@ -289,7 +289,7 @@ paths:
   /scan/status:
     get: {summary: "Profile, run time, counters, reception gaps", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /meters:
-    get: {summary: "Own meters (whitelist) with reception statistics, value_source, extras (due_value/due_date, month_value/month_date, flow, temperatures, power, error_date) and meter_status (TPL status byte)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Own meters (whitelist) with reception statistics, value_source, extras (due_value/due_date, month_value/month_date, flow, temperatures, power, error_date, battery_days, battery_percent, battery_voltage), meter_status (TPL status byte), meter_flags (manufacturer status flags: field, value, text, age_ms) and battery (warning, sources, days, percent, voltage; only what the device sends)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     post:
       summary: "Add own meter"
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [id], properties: {id: {type: string, pattern: '^[0-9A-Fa-f]{8}$'}, manufacturer: {type: string, pattern: '^[A-Za-z]{3}$'}, name: {type: string, maxLength: 24}}}}}}
