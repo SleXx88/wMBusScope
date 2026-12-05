@@ -30,7 +30,7 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 * Bis zu 8 eigene Zähler, eingetragen über die achtstellige Nummer vom Typenschild oder per Klick aus der Liste der Geräte in Reichweite
 * Zählerstand, Empfangsstatistik, Signalstärke, Sendeintervalle und die letzten Telegramme mit allen Feldern
 * Dekodierung nach EN 13757-3 (OMS) sowie eigene Decoder für QUNDIS Q water, Q heat und Q caloric, Techem MK Radio 3 und 4, Techem FHKV data III und Ei Electronics Ei6500 Rauchwarnmelder
-* AES-128 (OMS Security Mode 5) mit dem Schlüssel, den du von deinem Messdienst bekommst. Der Schlüssel wird nur geschrieben und nie wieder ausgegeben.
+* AES-128 (OMS Security Mode 5 und die ELL-Verschlüsselung von z. B. Kamstrup) mit dem Schlüssel, den du von deinem Messdienst bekommst. Der Schlüssel wird nur geschrieben und nie wieder ausgegeben.
 
 **Verlauf und Auswertung**
 * Aufzeichnung der eigenen Telegramme auf SD Karte (T3) oder im internen Flash (Heltec V4), mit Tageswerten und Verbrauchsverlauf über Tage, Monate und Jahre

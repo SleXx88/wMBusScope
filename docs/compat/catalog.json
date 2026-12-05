@@ -94,11 +94,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 12,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -126,11 +129,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 1,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -149,20 +155,23 @@
    "manufacturer": "Diehl",
    "class": "gas",
    "driver": "oms",
-   "level": 4,
+   "level": 3,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 6,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -185,16 +194,19 @@
    "proprietary_payload": false,
    "reference_tests": 10,
    "reftest": {
-    "compared": 1,
-    "decoded": 1,
+    "compared": 7,
+    "decoded": 9,
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 10,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 1,
-    "skipped_encrypted": 6,
-    "values": 21,
-    "vectors": 10
+    "passed": 7,
+    "simulated": 9,
+    "skipped_encrypted": 0,
+    "values": 151,
+    "vectors": 10,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -252,16 +264,19 @@
    "proprietary_payload": true,
    "reference_tests": 2,
    "reftest": {
-    "compared": 2,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 2,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -289,16 +304,19 @@
    "proprietary_payload": true,
    "reference_tests": 19,
    "reftest": {
-    "compared": 1,
+    "compared": 9,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 9,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
-    "skipped_encrypted": 8,
-    "values": 1,
-    "vectors": 9
+    "simulated": 8,
+    "skipped_encrypted": 0,
+    "values": 9,
+    "vectors": 9,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -326,16 +344,19 @@
    "proprietary_payload": true,
    "reference_tests": 2,
    "reftest": {
-    "compared": 2,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 2,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -358,16 +379,19 @@
    "proprietary_payload": true,
    "reference_tests": 3,
    "reftest": {
-    "compared": 3,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 3,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -400,11 +424,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -467,11 +494,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 10,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 10
+    "vectors": 10,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -490,20 +520,23 @@
    "manufacturer": "Apator",
    "class": "water",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 2,
    "reftest": {
-    "compared": 2,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 2,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 2
    },
    "verified_real": null,
    "mvts": [
@@ -527,15 +560,18 @@
    "reference_tests": 2,
    "reftest": {
     "compared": 1,
-    "decoded": 1,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 1,
     "passed": 1,
-    "skipped_encrypted": 1,
-    "values": 10,
-    "vectors": 2
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 18,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -559,20 +595,23 @@
    "manufacturer": "Aventies",
    "class": "heat_cost_allocator",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 20,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -595,16 +634,19 @@
    "proprietary_payload": false,
    "reference_tests": 2,
    "reftest": {
-    "compared": 1,
-    "decoded": 1,
+    "compared": 2,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 1,
-    "skipped_encrypted": 1,
-    "values": 17,
-    "vectors": 2
+    "passed": 2,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 34,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -632,11 +674,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 1,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 2,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -660,15 +705,18 @@
    "reference_tests": 6,
    "reftest": {
     "compared": 6,
-    "decoded": 1,
+    "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 6,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
-    "values": 72,
-    "vectors": 6
+    "values": 6,
+    "vectors": 6,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -687,20 +735,23 @@
    "manufacturer": "",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 5,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -723,16 +774,19 @@
    "proprietary_payload": false,
    "reference_tests": 3,
    "reftest": {
-    "compared": 1,
-    "decoded": 1,
+    "compared": 3,
+    "decoded": 3,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 1,
-    "skipped_encrypted": 2,
-    "values": 32,
-    "vectors": 3
+    "passed": 3,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 64,
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -770,11 +824,14 @@
     "decrypt_failed": 0,
     "decrypted": 4,
     "ident": 4,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 28,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -802,11 +859,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 34,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -834,11 +894,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 10,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -871,11 +934,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 4,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -914,20 +980,23 @@
    "manufacturer": "Itron",
    "class": "gas",
    "driver": "oms",
-   "level": 4,
+   "level": 3,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 8,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -946,20 +1015,23 @@
    "manufacturer": "Develco",
    "class": "electricity",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 7,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -987,11 +1059,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 2,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1010,20 +1085,23 @@
    "manufacturer": "Diehl",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 4,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 4,
+    "decoded": 4,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 4,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 4,
-    "values": 0,
-    "vectors": 4
+    "passed": 4,
+    "simulated": 4,
+    "skipped_encrypted": 0,
+    "values": 11,
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1051,11 +1129,14 @@
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 1,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 6,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1083,11 +1164,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 2,
     "passed": 0,
-    "skipped_encrypted": 2,
+    "simulated": 0,
+    "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1115,11 +1199,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 1,
+    "simulated": 0,
     "skipped_encrypted": 1,
     "values": 11,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1152,11 +1239,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 6,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 102,
-    "vectors": 6
+    "vectors": 6,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1175,20 +1265,23 @@
    "manufacturer": "Apator",
    "class": "heat",
    "driver": "oms",
-   "level": 5,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 1,
+    "compared": 0,
     "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 1,
-    "passed": 1,
+    "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 13,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1212,15 +1305,18 @@
    "reference_tests": 3,
    "reftest": {
     "compared": 0,
-    "decoded": 1,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 2,
-    "other_type": 1,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 1,
     "skipped_encrypted": 0,
-    "values": 16,
-    "vectors": 3
+    "values": 27,
+    "vectors": 3,
+    "wired": 1
    },
    "verified_real": null,
    "mvts": [
@@ -1254,15 +1350,18 @@
    "reference_tests": 2,
    "reftest": {
     "compared": 0,
-    "decoded": 0,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 2,
     "passed": 0,
-    "skipped_encrypted": 2,
-    "values": 0,
-    "vectors": 2
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 4,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1286,20 +1385,23 @@
    "manufacturer": "Eltako",
    "class": "electricity",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 1,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 1,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 1
    },
    "verified_real": null,
    "mvts": [
@@ -1323,15 +1425,18 @@
    "reference_tests": 3,
    "reftest": {
     "compared": 0,
-    "decoded": 1,
+    "decoded": 3,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 2,
     "skipped_encrypted": 0,
-    "values": 3,
-    "vectors": 3
+    "values": 11,
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1370,20 +1475,23 @@
    "manufacturer": "Carlo Gavazzi",
    "class": "electricity",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 3,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 3,
+    "decoded": 3,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 3,
-    "values": 0,
-    "vectors": 3
+    "passed": 3,
+    "simulated": 3,
+    "skipped_encrypted": 0,
+    "values": 26,
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1407,20 +1515,23 @@
    "manufacturer": "Elster",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 2,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 2,
-    "values": 0,
-    "vectors": 2
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 1,
+    "values": 6,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1444,20 +1555,23 @@
    "manufacturer": "GWF",
    "class": "heat",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 1,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 1,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 1
    },
    "verified_real": null,
    "mvts": [
@@ -1476,20 +1590,23 @@
    "manufacturer": "Engelmann",
    "class": "water",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 2,
    "reftest": {
-    "compared": 1,
+    "compared": 0,
     "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 2,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 19,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1538,16 +1655,19 @@
    "proprietary_payload": false,
    "reference_tests": 2,
    "reftest": {
-    "compared": 1,
-    "decoded": 1,
+    "compared": 2,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 1,
-    "skipped_encrypted": 1,
-    "values": 20,
-    "vectors": 2
+    "passed": 2,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 40,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1571,20 +1691,23 @@
    "manufacturer": "Elster",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 3,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1612,11 +1735,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 2,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 50,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1650,15 +1776,18 @@
    "reference_tests": 5,
    "reftest": {
     "compared": 4,
-    "decoded": 4,
+    "decoded": 5,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 4,
+    "other_quantity": 0,
     "other_type": 1,
     "passed": 4,
-    "skipped_encrypted": 1,
-    "values": 24,
-    "vectors": 5
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 28,
+    "vectors": 5,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1691,11 +1820,14 @@
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 1,
+    "simulated": 0,
     "skipped_encrypted": 1,
     "values": 7,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1733,11 +1865,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 2,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1765,11 +1900,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 2,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 36,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1793,15 +1931,18 @@
    "reference_tests": 1,
    "reftest": {
     "compared": 0,
-    "decoded": 0,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 1,
     "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 6,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1819,21 +1960,24 @@
    "model_name_curated": true,
    "manufacturer": "GWF",
    "class": "water",
-   "driver": "none",
-   "level": 3,
+   "driver": "oms",
+   "level": 5,
    "proprietary_payload": true,
    "reference_tests": 3,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 3,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 2,
-    "passed": 0,
-    "skipped_encrypted": 3,
-    "values": 0,
-    "vectors": 3
+    "passed": 1,
+    "simulated": 3,
+    "skipped_encrypted": 0,
+    "values": 17,
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1866,11 +2010,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1893,16 +2040,19 @@
    "proprietary_payload": false,
    "reference_tests": 7,
    "reftest": {
-    "compared": 6,
-    "decoded": 4,
+    "compared": 7,
+    "decoded": 5,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 7,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 6,
-    "skipped_encrypted": 1,
-    "values": 150,
-    "vectors": 7
+    "passed": 7,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 188,
+    "vectors": 7,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1936,15 +2086,18 @@
    "reference_tests": 1,
    "reftest": {
     "compared": 0,
-    "decoded": 0,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 1,
     "skipped_encrypted": 0,
-    "values": 0,
-    "vectors": 1
+    "values": 10,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -1972,11 +2125,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 5,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 32,
-    "vectors": 5
+    "vectors": 5,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2000,15 +2156,18 @@
    "reference_tests": 3,
    "reftest": {
     "compared": 0,
-    "decoded": 1,
+    "decoded": 3,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 2,
     "skipped_encrypted": 0,
-    "values": 2,
-    "vectors": 3
+    "values": 10,
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2041,11 +2200,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2063,21 +2225,24 @@
    "model_name_curated": true,
    "manufacturer": "BMeters",
    "class": "water",
-   "driver": "none",
-   "level": 3,
+   "driver": "oms",
+   "level": 5,
    "proprietary_payload": true,
    "reference_tests": 7,
    "reftest": {
-    "compared": 5,
-    "decoded": 5,
+    "compared": 7,
+    "decoded": 7,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 7,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 5,
-    "skipped_encrypted": 2,
-    "values": 15,
-    "vectors": 7
+    "passed": 7,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 21,
+    "vectors": 7,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2116,20 +2281,23 @@
    "manufacturer": "Diehl",
    "class": "water",
    "driver": "oms",
-   "level": 3,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 10,
    "reftest": {
     "compared": 2,
-    "decoded": 0,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 7,
+    "other_quantity": 0,
     "other_type": 3,
-    "passed": 0,
-    "skipped_encrypted": 8,
-    "values": 0,
-    "vectors": 10
+    "passed": 2,
+    "simulated": 2,
+    "skipped_encrypted": 5,
+    "values": 19,
+    "vectors": 10,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2188,20 +2356,23 @@
    "manufacturer": "Schneider Electric",
    "class": "electricity",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 13,
    "reftest": {
-    "compared": 8,
-    "decoded": 3,
+    "compared": 0,
+    "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 13,
-    "passed": 1,
+    "other_quantity": 0,
+    "other_type": 0,
+    "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
-    "values": 68,
-    "vectors": 13
+    "values": 0,
+    "vectors": 13,
+    "wired": 13
    },
    "verified_real": null,
    "mvts": [
@@ -2239,11 +2410,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 4,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 4
    },
    "verified_real": null,
    "mvts": [
@@ -2262,20 +2436,23 @@
    "manufacturer": "IOmeter",
    "class": "electricity",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 2,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 2
+    "passed": 1,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 11,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2298,16 +2475,19 @@
    "proprietary_payload": false,
    "reference_tests": 4,
    "reftest": {
-    "compared": 4,
+    "compared": 3,
     "decoded": 4,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 1,
-    "passed": 4,
+    "passed": 3,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 12,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2350,11 +2530,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 3,
     "values": 0,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2387,11 +2570,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 2,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2419,16 +2605,19 @@
    "proprietary_payload": false,
    "reference_tests": 4,
    "reftest": {
-    "compared": 2,
-    "decoded": 2,
+    "compared": 4,
+    "decoded": 4,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 4,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 2,
-    "skipped_encrypted": 2,
-    "values": 16,
-    "vectors": 4
+    "passed": 4,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 32,
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2471,11 +2660,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 6,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2494,20 +2686,23 @@
    "manufacturer": "Itron",
    "class": "heat",
    "driver": "oms",
-   "level": 3,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 3,
    "reftest": {
     "compared": 2,
-    "decoded": 2,
+    "decoded": 3,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 2,
     "other_type": 1,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 18,
-    "vectors": 3
+    "passed": 2,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 26,
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2540,11 +2735,14 @@
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 3,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 8,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2572,16 +2770,19 @@
    "proprietary_payload": true,
    "reference_tests": 6,
    "reftest": {
-    "compared": 6,
+    "compared": 1,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 5,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 6
+    "vectors": 6,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2630,20 +2831,23 @@
    "manufacturer": "Janz",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 6,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2671,11 +2875,14 @@
     "decrypt_failed": 0,
     "decrypted": 2,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 2,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 35,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2708,11 +2915,14 @@
     "decrypt_failed": 0,
     "decrypted": 2,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 24,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2740,11 +2950,14 @@
     "decrypt_failed": 0,
     "decrypted": 5,
     "ident": 5,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 5,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 50,
-    "vectors": 5
+    "vectors": 5,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2777,16 +2990,19 @@
    "proprietary_payload": false,
    "reference_tests": 34,
    "reftest": {
-    "compared": 8,
-    "decoded": 0,
+    "compared": 20,
+    "decoded": 17,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 22,
-    "other_type": 8,
-    "passed": 0,
-    "skipped_encrypted": 20,
-    "values": 0,
-    "vectors": 30
+    "other_quantity": 0,
+    "other_type": 0,
+    "passed": 15,
+    "simulated": 22,
+    "skipped_encrypted": 0,
+    "values": 209,
+    "vectors": 30,
+    "wired": 8
    },
    "verified_real": null,
    "mvts": [
@@ -2890,15 +3106,18 @@
    "reference_tests": 2,
    "reftest": {
     "compared": 0,
-    "decoded": 0,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 2,
     "skipped_encrypted": 0,
-    "values": 0,
-    "vectors": 2
+    "values": 6,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2921,16 +3140,19 @@
    "proprietary_payload": false,
    "reference_tests": 14,
    "reftest": {
-    "compared": 2,
-    "decoded": 0,
+    "compared": 10,
+    "decoded": 8,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 14,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 8,
-    "values": 0,
-    "vectors": 14
+    "passed": 4,
+    "simulated": 12,
+    "skipped_encrypted": 0,
+    "values": 37,
+    "vectors": 14,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -2993,11 +3215,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 2,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 60,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3025,11 +3250,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 10,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3057,11 +3285,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 3,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3099,11 +3330,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 24,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3127,15 +3361,18 @@
    "reference_tests": 2,
    "reftest": {
     "compared": 0,
-    "decoded": 0,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 2,
     "skipped_encrypted": 0,
-    "values": 0,
-    "vectors": 2
+    "values": 8,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3159,15 +3396,18 @@
    "reference_tests": 2,
    "reftest": {
     "compared": 0,
-    "decoded": 0,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 2,
     "skipped_encrypted": 0,
-    "values": 0,
-    "vectors": 2
+    "values": 15,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3195,16 +3435,19 @@
    "proprietary_payload": false,
    "reference_tests": 7,
    "reftest": {
-    "compared": 5,
+    "compared": 4,
     "decoded": 7,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 6,
+    "other_quantity": 0,
     "other_type": 1,
-    "passed": 5,
+    "passed": 4,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 46,
-    "vectors": 7
+    "vectors": 7,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3267,11 +3510,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 6,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3294,16 +3540,19 @@
    "proprietary_payload": false,
    "reference_tests": 3,
    "reftest": {
-    "compared": 2,
-    "decoded": 2,
+    "compared": 3,
+    "decoded": 3,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 2,
-    "skipped_encrypted": 1,
-    "values": 36,
-    "vectors": 3
+    "passed": 3,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 42,
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3342,15 +3591,18 @@
    "reference_tests": 1,
    "reftest": {
     "compared": 0,
-    "decoded": 0,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 1,
     "skipped_encrypted": 0,
-    "values": 0,
-    "vectors": 1
+    "values": 5,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3378,11 +3630,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 4,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 3,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 82,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3415,16 +3670,19 @@
    "proprietary_payload": true,
    "reference_tests": 7,
    "reftest": {
-    "compared": 2,
-    "decoded": 0,
+    "compared": 0,
+    "decoded": 5,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 7,
+    "other_quantity": 0,
+    "other_type": 5,
     "passed": 0,
-    "skipped_encrypted": 5,
-    "values": 0,
-    "vectors": 7
+    "simulated": 5,
+    "skipped_encrypted": 0,
+    "values": 34,
+    "vectors": 7,
+    "wired": 2
    },
    "verified_real": null,
    "mvts": [
@@ -3467,11 +3725,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 4,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 4,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 20,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3504,11 +3765,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3536,11 +3800,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 1,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 3,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3579,15 +3846,18 @@
    "reference_tests": 2,
    "reftest": {
     "compared": 0,
-    "decoded": 0,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 2,
     "passed": 0,
+    "simulated": 2,
     "skipped_encrypted": 0,
-    "values": 0,
-    "vectors": 2
+    "values": 6,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3615,11 +3885,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 8,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3652,11 +3925,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 3,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 3
    },
    "verified_real": null,
    "mvts": [
@@ -3675,20 +3951,23 @@
    "manufacturer": "NZR",
    "class": "electricity",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 3,
    "reftest": {
-    "compared": 2,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 3,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 3
    },
    "verified_real": null,
    "mvts": [
@@ -3707,20 +3986,23 @@
    "manufacturer": "",
    "class": "electricity",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 1,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 1,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 1
    },
    "verified_real": null,
    "mvts": [
@@ -3739,20 +4021,23 @@
    "manufacturer": "Kamstrup",
    "class": "electricity",
    "driver": "oms",
-   "level": 4,
+   "level": 3,
    "proprietary_payload": false,
    "reference_tests": 2,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 2,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 2,
-    "values": 0,
-    "vectors": 2
+    "passed": 1,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 4,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3771,20 +4056,23 @@
    "manufacturer": "Apator",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 3,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3803,20 +4091,23 @@
    "manufacturer": "Relay",
    "class": "pulse_counter",
    "driver": "oms",
-   "level": 5,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 1,
+    "compared": 0,
     "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 1,
-    "passed": 1,
+    "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 2,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3844,11 +4135,14 @@
     "decrypt_failed": 0,
     "decrypted": 3,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 3,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 18,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3876,11 +4170,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 2,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 2
    },
    "verified_real": null,
    "mvts": [
@@ -3908,11 +4205,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 4,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3940,11 +4240,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 4,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -3972,11 +4275,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 2,
     "passed": 0,
-    "skipped_encrypted": 1,
+    "simulated": 0,
+    "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4000,20 +4306,23 @@
    "manufacturer": "Sensus",
    "class": "heat",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 1,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 17,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4036,16 +4345,19 @@
    "proprietary_payload": false,
    "reference_tests": 5,
    "reftest": {
-    "compared": 3,
-    "decoded": 3,
+    "compared": 5,
+    "decoded": 5,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 5,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 3,
-    "skipped_encrypted": 2,
-    "values": 44,
-    "vectors": 5
+    "passed": 5,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 61,
+    "vectors": 5,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4078,16 +4390,19 @@
    "proprietary_payload": true,
    "reference_tests": 12,
    "reftest": {
-    "compared": 8,
-    "decoded": 8,
+    "compared": 10,
+    "decoded": 10,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 12,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 8,
-    "skipped_encrypted": 2,
-    "values": 62,
-    "vectors": 12
+    "passed": 10,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 77,
+    "vectors": 12,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4150,8 +4465,8 @@
    "model_name_curated": true,
    "manufacturer": "Landis+Gyr",
    "class": "heat",
-   "driver": "none",
-   "level": 3,
+   "driver": "oms",
+   "level": 5,
    "proprietary_payload": true,
    "reference_tests": 4,
    "reftest": {
@@ -4160,11 +4475,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 4,
+    "other_quantity": 1,
     "other_type": 0,
-    "passed": 3,
+    "passed": 4,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 58,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4192,16 +4510,19 @@
    "proprietary_payload": true,
    "reference_tests": 15,
    "reftest": {
-    "compared": 13,
-    "decoded": 13,
+    "compared": 10,
+    "decoded": 14,
     "decrypt_failed": 0,
     "decrypted": 2,
     "ident": 11,
+    "other_quantity": 0,
     "other_type": 4,
-    "passed": 13,
-    "skipped_encrypted": 1,
-    "values": 145,
-    "vectors": 15
+    "passed": 10,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 154,
+    "vectors": 15,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4364,11 +4685,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 26,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4416,11 +4740,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 3,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 60,
-    "vectors": 3
+    "vectors": 3,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4453,11 +4780,14 @@
     "decrypt_failed": 0,
     "decrypted": 2,
     "ident": 23,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 21,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 271,
-    "vectors": 23
+    "vectors": 23,
+    "wired": 0
    },
    "verified_real": "QUNDIS Q water 5.5, eigener Zähler des Entwicklers (Display-Abgleich, docs/ANALYSIS.md)",
    "mvts": [
@@ -4620,11 +4950,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 1,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 1
    },
    "verified_real": null,
    "mvts": [
@@ -4652,11 +4985,14 @@
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 32,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4684,11 +5020,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4707,20 +5046,23 @@
    "manufacturer": "Sanxing",
    "class": "electricity",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 1,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 1,
     "decrypted": 0,
     "ident": 0,
+    "other_quantity": 0,
     "other_type": 1,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4743,16 +5085,19 @@
    "proprietary_payload": false,
    "reference_tests": 8,
    "reftest": {
-    "compared": 6,
-    "decoded": 3,
+    "compared": 7,
+    "decoded": 5,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 7,
-    "other_type": 1,
-    "passed": 3,
-    "skipped_encrypted": 2,
-    "values": 49,
-    "vectors": 8
+    "other_quantity": 0,
+    "other_type": 0,
+    "passed": 4,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 72,
+    "vectors": 8,
+    "wired": 1
    },
    "verified_real": null,
    "mvts": [
@@ -4781,20 +5126,23 @@
    "manufacturer": "Diehl",
    "class": "heat",
    "driver": "oms",
-   "level": 3,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 5,
    "reftest": {
-    "compared": 1,
-    "decoded": 0,
+    "compared": 2,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 2,
-    "passed": 0,
-    "skipped_encrypted": 4,
-    "values": 0,
-    "vectors": 5
+    "passed": 2,
+    "simulated": 2,
+    "skipped_encrypted": 1,
+    "values": 26,
+    "vectors": 5,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4828,20 +5176,23 @@
    "manufacturer": "Diehl",
    "class": "heat",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 6,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 5,
+    "decoded": 5,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 6,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 6,
-    "values": 0,
-    "vectors": 6
+    "passed": 5,
+    "simulated": 5,
+    "skipped_encrypted": 1,
+    "values": 57,
+    "vectors": 6,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4884,11 +5235,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 1,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 21,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4907,20 +5261,23 @@
    "manufacturer": "Sontex",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 11,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4939,7 +5296,7 @@
    "manufacturer": "Sontex",
    "class": "heat",
    "driver": "oms",
-   "level": 3,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
@@ -4948,11 +5305,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 1,
     "other_type": 0,
-    "passed": 0,
+    "passed": 1,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 11,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -4980,11 +5340,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 2,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 34,
-    "vectors": 2
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5017,11 +5380,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5040,20 +5406,23 @@
    "manufacturer": "Integra",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 2,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 2,
+    "decoded": 2,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 2,
-    "values": 0,
-    "vectors": 2
+    "passed": 2,
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 24,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5077,20 +5446,23 @@
    "manufacturer": "Integra",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 9,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5109,20 +5481,23 @@
    "manufacturer": "Deltamess",
    "class": "heat",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 24,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5150,11 +5525,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 5,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 5
+    "vectors": 5,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5173,20 +5551,23 @@
    "manufacturer": "Zenner",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 10,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5214,11 +5595,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
-    "other_type": 1,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 9,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 1
    },
    "verified_real": null,
    "mvts": [
@@ -5237,20 +5621,23 @@
    "manufacturer": "Apator",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 7,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 5,
+    "decoded": 5,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 7,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 7,
-    "values": 0,
-    "vectors": 7
+    "passed": 5,
+    "simulated": 5,
+    "skipped_encrypted": 2,
+    "values": 25,
+    "vectors": 7,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5283,11 +5670,14 @@
     "decrypt_failed": 0,
     "decrypted": 1,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 12,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5315,11 +5705,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5347,11 +5740,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5384,11 +5780,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 1,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5411,16 +5810,19 @@
    "proprietary_payload": false,
    "reference_tests": 8,
    "reftest": {
-    "compared": 5,
-    "decoded": 5,
+    "compared": 8,
+    "decoded": 8,
     "decrypt_failed": 0,
     "decrypted": 3,
     "ident": 8,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 5,
-    "skipped_encrypted": 3,
-    "values": 80,
-    "vectors": 8
+    "passed": 8,
+    "simulated": 3,
+    "skipped_encrypted": 0,
+    "values": 114,
+    "vectors": 8,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5464,20 +5866,23 @@
    "manufacturer": "Watertech",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 1,
+    "decoded": 1,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 1,
+    "other_quantity": 0,
     "other_type": 0,
-    "passed": 0,
-    "skipped_encrypted": 1,
-    "values": 0,
-    "vectors": 1
+    "passed": 1,
+    "simulated": 1,
+    "skipped_encrypted": 0,
+    "values": 5,
+    "vectors": 1,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5496,20 +5901,23 @@
    "manufacturer": "Wehrle",
    "class": "water",
    "driver": "oms",
-   "level": 4,
+   "level": 5,
    "proprietary_payload": false,
    "reference_tests": 4,
    "reftest": {
-    "compared": 0,
-    "decoded": 0,
+    "compared": 3,
+    "decoded": 4,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 3,
+    "other_quantity": 0,
     "other_type": 1,
-    "passed": 0,
-    "skipped_encrypted": 4,
-    "values": 0,
-    "vectors": 4
+    "passed": 3,
+    "simulated": 4,
+    "skipped_encrypted": 0,
+    "values": 17,
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5543,20 +5951,23 @@
    "manufacturer": "",
    "class": "water",
    "driver": "oms",
-   "level": 3,
+   "level": 4,
    "proprietary_payload": false,
    "reference_tests": 1,
    "reftest": {
-    "compared": 1,
+    "compared": 0,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 0,
-    "other_type": 1,
+    "other_quantity": 0,
+    "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 0,
     "values": 0,
-    "vectors": 1
+    "vectors": 1,
+    "wired": 1
    },
    "verified_real": null,
    "mvts": [
@@ -5584,11 +5995,14 @@
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 4,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
+    "simulated": 0,
     "skipped_encrypted": 3,
     "values": 0,
-    "vectors": 4
+    "vectors": 4,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [
@@ -5611,16 +6025,19 @@
    "proprietary_payload": true,
    "reference_tests": 2,
    "reftest": {
-    "compared": 0,
+    "compared": 2,
     "decoded": 0,
     "decrypt_failed": 0,
     "decrypted": 0,
     "ident": 2,
+    "other_quantity": 0,
     "other_type": 0,
     "passed": 0,
-    "skipped_encrypted": 2,
-    "values": 0,
-    "vectors": 2
+    "simulated": 2,
+    "skipped_encrypted": 0,
+    "values": 2,
+    "vectors": 2,
+    "wired": 0
    },
    "verified_real": null,
    "mvts": [

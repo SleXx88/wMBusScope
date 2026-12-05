@@ -1128,3 +1128,42 @@ die Ursache wird in Etappe 2 geprüft.
 
 **Offen:** Ein gesetztes oberstes Bit im M-Feld wird weiterhin als „kein gültiger Hersteller“ behandelt;
 wmbusmeters ignoriert das Bit. Ohne belastbare Quelle zur Bedeutung bleibt das Verhalten unverändert.
+
+## D45 – Wasser-, Wärme- und Heizkostenzähler gegen wmbusmeters geprüft (2026-12-05, Nutzerwunsch)
+
+**Anlass:** Etappe 2 der Herstellerprüfung (D44): Werden die Geräte der großen Hersteller richtig gelesen?
+
+**Befund:**
+* Der Referenztest verglich auch kabelgebundene M-Bus-Telegramme (68 L L 68) und Telegramme anderer
+  Gerätetypen aus denselben Treibertests mit der Familie. Bereits entschlüsselte Testtelegramme von wmbusmeters
+  (Kopf sagt verschlüsselt, Inhalt ist Klartext) wurden übersprungen. Dadurch standen z. B. Kamstrup, Diehl
+  Sharky und Hydrus schlechter da, als sie sind.
+* ELL mit Sitzungsnummer (CI 0x8D, ENC = 1, AES-128-CTR) wurde nur erkannt, nicht entschlüsselt. Das betrifft
+  Kamstrup Multical 21, flowIQ und Multical 403/603.
+* Energie aus der VIF-Erweiterung FB (MWh, GJ) wurde nie Hauptwert, und bei Wärmezählern wurde ein Volumen, das
+  vor der Energie stand, zum Hauptwert (Kamstrup Multical: Volumen statt GJ).
+* BFW 240 Radio sendet hinter einem normalen Kurzkopf ein eigenes Format; als Datensätze gelesen kamen falsche
+  Zahlen heraus.
+* Offen: kompakte Telegramme (CI 0x79/0x7B/0x73) brauchen eine gemerkte Formatbeschreibung aus einem
+  vollständigen Telegramm. Ohne sie fehlen bei Kamstrup 6 von 10 Wasser- und 5 von 20 Wärmevergleichen, bei
+  Engelmann SensoStar 2. SensoStar überträgt die Energie teils in einem herstellereigenen Feld (FB 0D, Gcal),
+  das sich nicht dezimal in kWh oder MJ ausdrücken lässt. Security Mode 7 bleibt offen. Proprietäre Formate
+  ohne Decoder: Apator 08/16-2/17-2/NA-1/E-ITN, BFW 240 Radio, Techem Compact V, Vario 4.5.1, MK Radio 3a,
+  Diehl IZAR, BMeters RFM-TX1, Zenner Typ 0B.
+
+**Geändert:**
+* `wmbus_crypto`: ELL AES-128-CTR nach EN 13757-4 (Zählerblock wie wmbusmeters `decrypt_ELL_AES_CTR`),
+  Prüfung über die Payload-CRC, bei falschem Schlüssel werden die Originalbytes wiederhergestellt. Danach wird
+  AFL/TPL normal weitergelesen (`parseAfterEll`), eine verschlüsselte TPL dahinter mit demselben Schlüssel.
+* Hauptwert: Energie und Volumen auch aus Tabelle FB; bei Gerätetyp 0x04, 0x0A–0x0D hat Energie Vorrang.
+* BFW mit Gerätetyp 0x08: `unsupported_format` statt Datensatzauswertung.
+* Referenztest: nur eigene Gerätetypen werden verglichen, kabelgebundene Telegramme gezählt und übersprungen,
+  Klartext-Testtelegramme nur akzeptiert, wenn der Klartext sich selbst belegt (gültige ELL-Payload-CRC bzw.
+  `2F 2F` am Anfang). Nennt wmbusmeters bei einem Wärmezähler das Volumen als ersten Wert, wird mit dem Volumen
+  verglichen. Neuer Test `test_ell_aes_ctr` mit einem echten Multical 21 Telegramm und dem öffentlichen
+  Testschlüssel der wmbusmeters-Tests (Ergebnis 6,408 m³ wie wmbusmeters).
+* `gen_catalog.py`: Eine Familie mit herstellereigenem Teil gilt als „Decoder implementiert“, wenn der
+  allgemeine Decoder alle vergleichbaren Hauptwerte trifft (z. B. BMeters Hydrodigit 7/7).
+
+**Status:** `test_catalog` auf dem Heltec V4: alle 10 Tests bestanden, 0 Fehlzuordnungen. Stufe 5 jetzt bei 59
+statt 34 Familien. Im Funkbetrieb ist die ELL-Entschlüsselung mangels eigenem Kamstrup-Zähler nicht geprüft.

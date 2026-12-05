@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "wmbus_frame.h"
 #include "wmbus_records.h"
 
 namespace wmbus {
@@ -202,7 +203,7 @@ const char* toString(Security s) {
 Security securityOf(const uint8_t* d, size_t len, const Header& h) {
   if (!h.valid) return Security::Unknown;
   if (h.decrypted) return Security::Decrypted;
-  if (h.has_ell && h.ell_encrypted) return Security::Unsupported;  // ELL AES-CTR
+  if (h.has_ell && h.ell_encrypted) return h.ell_enc == 1 ? Security::Encrypted : Security::Unsupported;
   switch (h.tpl) {
     case TplType::Short:
     case TplType::Long:
@@ -220,9 +221,72 @@ Security securityOf(const uint8_t* d, size_t len, const Header& h) {
   }
 }
 
+namespace {
+
+// ELL AES-128-CTR (EN 13757-4, ENC = 1), used e.g. by Kamstrup in C1 mode.
+// Counter block: M(2) A(6) CC SN(4) FN(2) BC, CC without the hop count (0x10)
+// and repeated access (0x02) bits (as in wmbusmeters, decrypt_ELL_AES_CTR).
+// The payload CRC (first 2 decrypted bytes, CRC over the rest) tells whether
+// the key was right; with a wrong key the original bytes are restored.
+bool ellCtrApply(uint8_t* d, size_t len, const Header& h, const uint8_t* key) {
+  const size_t sn = h.ell_sn_offset, start = h.ell_crc_offset;
+  if (sn < 12 || start + 2 > len) return false;
+  uint8_t ctr[16], ks[16];
+  memcpy(ctr, d + 2, 2);  // M
+  memcpy(ctr + 2, d + 4, 6);  // A: ID, version, type
+  ctr[8] = d[11] & static_cast<uint8_t>(~0x12);  // CC
+  memcpy(ctr + 9, d + sn, 4);
+  ctr[13] = ctr[14] = ctr[15] = 0;  // FN, BC
+  Aes128 c;
+  aesExpandKey(c, key);
+  for (size_t o = start; o < len; o += 16) {
+    aesEncryptBlock(c, ctr, ks);
+    const size_t n = len - o < 16 ? len - o : 16;
+    for (size_t i = 0; i < n; ++i) d[o + i] ^= ks[i];
+    for (int i = 15; i >= 0; --i)  // big endian counter increment
+      if (++ctr[i] != 0) break;
+  }
+  secureZero(&c, sizeof(c));
+  secureZero(ks, sizeof(ks));
+  secureZero(ctr, sizeof(ctr));
+  return true;
+}
+
+bool ellPayloadCrcOk(const uint8_t* d, size_t len, const Header& h) {
+  const size_t p = h.ell_crc_offset;
+  if (p + 2 > len) return false;
+  return crc16(d + p + 2, len - p - 2) == static_cast<uint16_t>(d[p] | (d[p + 1] << 8));
+}
+
+Security decryptTpl(uint8_t* d, size_t len, Header& h, const uint8_t* key);
+
+}  // namespace
+
 Security decryptTelegram(uint8_t* d, size_t len, Header& h, const uint8_t* key) {
   const Security s = securityOf(d, len, h);
   if (s != Security::Encrypted || key == nullptr) return s;
+  if (h.has_ell && h.ell_encrypted && !h.decrypted) {
+    if (!ellCtrApply(d, len, h, key)) return Security::DecryptFailed;
+    if (!ellPayloadCrcOk(d, len, h)) {
+      ellCtrApply(d, len, h, key);  // CTR is symmetric: restore the original bytes
+      return Security::DecryptFailed;
+    }
+    h.ell_encrypted = false;  // the payload is plain text now (ell_enc keeps the method)
+    parseAfterEll(d, len, h, h.ell_crc_offset + 2);
+    // An encrypted TPL behind the ELL (rare) is decrypted with the same key.
+    if (securityOf(d, len, h) == Security::Encrypted) {
+      const Security t = decryptTpl(d, len, h, key);
+      if (t != Security::Decrypted) return t;
+    }
+    h.decrypted = true;
+    return Security::Decrypted;
+  }
+  return decryptTpl(d, len, h, key);
+}
+
+namespace {
+
+Security decryptTpl(uint8_t* d, size_t len, Header& h, const uint8_t* key) {
   uint8_t iv[16];
   if (h.tpl == TplType::Short || h.tpl == TplType::Long) {  // mode 5
     const size_t pos = h.tpl_offset;
@@ -276,4 +340,6 @@ Security decryptTelegram(uint8_t* d, size_t len, Header& h, const uint8_t* key) 
   return Security::Decrypted;
 }
 
+
+}  // namespace
 }  // namespace wmbus

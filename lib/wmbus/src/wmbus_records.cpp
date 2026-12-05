@@ -535,9 +535,20 @@ bool readingCb(const Record& r, void* ctx) {
   const bool base = plain && inst && r.storage == 0;
   const bool cumulative =
       r.quantity == Quantity::Volume || r.quantity == Quantity::Energy || r.quantity == Quantity::Hca;
-  if (base && r.has_value && !rd.has_value && cumulative && !(r.flags & kRecNoPrimary)) {
-    rd.value = r;
-    rd.has_value = true;
+  // Main value: the first cumulative value of the current period. Energy in
+  // MWh/GJ and volume in 100 m3 come from the extension table 0xFB (e.g.
+  // Kamstrup Multical). On heat and cooling meters energy wins over a volume
+  // that came first (before 1.0.0-beta.2 the volume became the main value).
+  const bool plain_fb = r.tariff == 0 && r.subunit == 0 && r.vife_count == 0 &&
+                        (r.vif_ext_table == 0 || r.vif_ext_table == 0xFB);
+  if (plain_fb && inst && r.storage == 0 && r.has_value && cumulative && !(r.flags & kRecNoPrimary)) {
+    const uint8_t t = c.h->device_type;
+    const bool heat = t == 0x04 || t == 0x0A || t == 0x0B || t == 0x0C || t == 0x0D;
+    if (!rd.has_value ||
+        (heat && rd.value.quantity == Quantity::Volume && r.quantity == Quantity::Energy)) {
+      rd.value = r;
+      rd.has_value = true;
+    }
   }
   if (base && r.is_date && r.date_valid && !rd.has_datetime) {
     rd.datetime = r;
@@ -735,6 +746,9 @@ Reading decodeReading(const uint8_t* data, size_t len, const Header& h) {
       return rd;
     }
     rd.result = DecodeResult::Ok;
+  } else if (rd.driver == Driver::None) {
+    rd.result = DecodeResult::UnsupportedFormat;  // standard header, proprietary layout
+    return rd;
   } else {
     rd.result = parseRecords(data + apl, len - apl, readingCb, &c);
   }

@@ -12,6 +12,7 @@ namespace {
 constexpr uint16_t kQDS = 0x4493;  // QUNDIS
 constexpr uint16_t kTCH = 0x5068;  // Techem
 constexpr uint16_t kEIE = 0x1525;  // Ei Electronics
+constexpr uint16_t kBFW = 0x08D7;  // BFW
 
 uint16_t le16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 
@@ -483,6 +484,10 @@ Driver selectDriver(const Header& h, const uint8_t* data, size_t len) {
   if (h.tpl == TplType::None || h.tpl == TplType::Short || h.tpl == TplType::Long) {
     if (h.m_field == kQDS && h.tpl == TplType::None) return Driver::QdsWalkBy;
     if (h.m_field == kEIE && h.device_type == 0x1A) return Driver::EiSmoke;
+    // BFW 240 Radio: proprietary layout behind a standard short header (per
+    // the wmbusmeters driver bfw240radio). Read as data records it gives
+    // wrong numbers, so it is reported as unsupported format.
+    if (h.m_field == kBFW && h.device_type == 0x08) return Driver::None;
     return Driver::Oms;
   }
   return Driver::None;
@@ -572,6 +577,9 @@ ValueResult forEachValue(const uint8_t* data, size_t len, const Header& h, Value
       return res;
     }
     res.result = DecodeResult::Ok;
+  } else if (res.driver == Driver::None) {
+    res.result = DecodeResult::UnsupportedFormat;
+    return res;
   } else {
     res.result = parseRecords(data + apl, len - apl, recordToValue, &c);
   }

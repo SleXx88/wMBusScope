@@ -92,6 +92,17 @@ Security Mode aus dem CFG-Feld:
 Ist ein Frame verschlüsselt und kein Schlüssel vorhanden, lautet der
 Decoderstatus `key_required`. Eine Schlüsselsuche findet nicht statt.
 
+ELL mit Sitzungsnummer (CI 0x8D/0x8F): Die oberen 3 Bit der Sitzungsnummer
+(ENC) geben das Verfahren an, 1 = AES-128-CTR. Verschlüsselt sind Payload-CRC
+und Nutzdaten. Zählerblock: M (2) A (6) CC (ohne die Bits 0x10 und 0x02)
+SN (4) FN (2, 0) BC (1, 0), hochgezählt als große Zahl. Ob der Schlüssel
+stimmt, zeigt die Payload-CRC (EN 13757-4, über die Bytes nach der CRC). Bei
+falschem Schlüssel stellt wMBusScope die Originalbytes wieder her. Kamstrup
+(Multical 21, flowIQ, Multical 403/603) nutzt dieses Verfahren im C1-Modus.
+
+Kompakte Telegramme (CI 0x79, 0x7B, 0x73: Formatsignatur und Daten ohne
+DIF/VIF) wertet wMBusScope noch nicht aus.
+
 ## QUNDIS
 wmbusmeters führt QDS-Wasserzähler als `qwaterv2` (`driver_qwater.cc` gilt als
 veraltet und nennt S1). Ob Version und Typ des eigenen Zählers dort erfasst

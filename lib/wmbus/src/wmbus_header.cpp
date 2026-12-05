@@ -91,25 +91,34 @@ bool parseHeader(const uint8_t* d, size_t n, Header& h) {
       if (sn + 4 <= n) {
         const uint32_t v = static_cast<uint32_t>(d[sn]) | (static_cast<uint32_t>(d[sn + 1]) << 8) |
                            (static_cast<uint32_t>(d[sn + 2]) << 16) | (static_cast<uint32_t>(d[sn + 3]) << 24);
-        h.ell_encrypted = ((v >> 29) & 0x07) != 0;
+        h.ell_enc = static_cast<uint8_t>((v >> 29) & 0x07);
+        h.ell_encrypted = h.ell_enc != 0;
+        h.ell_sn_offset = static_cast<uint16_t>(sn);
+        h.ell_crc_offset = static_cast<uint16_t>(sn + 4);
       }
     }
     pos += 1 + ell_len;
-    if (h.ell_encrypted) {  // payload behind SN is encrypted (AES-CTR): stop here
+    if (h.ell_encrypted) {  // payload CRC and payload are encrypted (AES-CTR): stop here
       h.tpl = TplType::Unknown;
       return true;
     }
     if (pos >= n) return true;
-    ci = d[pos];
   }
+  parseAfterEll(d, n, h, pos);
+  return true;
+}
+
+void parseAfterEll(const uint8_t* d, size_t n, Header& h, size_t pos) {
+  if (pos >= n) return;
+  uint8_t ci = d[pos];
   // Authentication and fragmentation layer (EN 13757-7): CI 0x90, AFL.L,
   // AFL.L bytes (FCL, MCL, KI, MCR, MAC, ML). Only skipped: the MAC is not
   // verified, the TPL behind it carries the security mode.
   if (ci == 0x90) {
-    if (pos + 1 >= n) return true;
+    if (pos + 1 >= n) return;
     h.has_afl = true;
     pos += 2 + d[pos + 1];
-    if (pos >= n) return true;
+    if (pos >= n) return;
     ci = d[pos];
   }
   h.has_tpl_ci = true;
@@ -145,7 +154,6 @@ bool parseHeader(const uint8_t* d, size_t n, Header& h) {
       else h.tpl = TplType::Unknown;  // further CI values deliberately not interpreted
       break;
   }
-  return true;
 }
 
 const char* deviceTypeName(uint8_t t) {

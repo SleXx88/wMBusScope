@@ -23,6 +23,7 @@
 
 #include "wmbus_catalog.h"
 #include "wmbus_crypto.h"
+#include "wmbus_frame.h"
 #include "wmbus_header.h"
 #include "wmbus_records.h"
 #include "wmbus_values.h"
@@ -71,7 +72,8 @@ static bool tripleInFamily(int fam, uint16_t m, uint8_t v, uint8_t t) {
 }
 
 struct FamStat {
-  uint16_t vectors, ident, ident_foreign, decrypt_ok, decrypt_fail, compared, passed, decoded, values, skipped_enc;
+  uint16_t vectors, ident, ident_foreign, decrypt_ok, decrypt_fail, compared, passed, decoded, values, skipped_enc,
+      wired, simulated, other_quantity;
 };
 static FamStat g_stat[200];
 static uint32_t g_own_driver_fail = 0, g_ident_fail = 0, g_total_values = 0;
@@ -154,6 +156,55 @@ void test_catalog_all_triples() {
   TEST_ASSERT_EQUAL_STRING("xeeny", familyAt(x.family).id);
 }
 
+// ELL AES-128-CTR with a real Kamstrup Multical 21 telegram and the public
+// test key of the wmbusmeters test suite (tests/test_aes.sh,
+// simulations/serial_aes.msg): the payload CRC must match after decryption.
+void test_ell_aes_ctr() {
+  static const char* kTel = "2A442D2C998734761B168D2091D37CAC21E1D68CDAFFCD3DC452BD802913FF7B1706CA9E355D6C2701CC24";
+  uint8_t buf[64], orig[64], key[16];
+  const size_t len = hexToBytes(kTel, buf, sizeof(buf));
+  memcpy(orig, buf, len);
+  Header h;
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_TRUE(h.has_ell && h.ell_encrypted);
+  TEST_ASSERT_EQUAL(1, h.ell_enc);
+  TEST_ASSERT_EQUAL(Security::Encrypted, securityOf(buf, len, h));
+  // Wrong key: failure reported, telegram left unchanged.
+  hexToBytes("28F64A24988064A079AA2C807D6102AF", key, 16);
+  TEST_ASSERT_EQUAL(Security::DecryptFailed, decryptTelegram(buf, len, h, key));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(orig, buf, len);
+  hexToBytes("28F64A24988064A079AA2C807D6102AE", key, 16);
+  TEST_ASSERT_EQUAL(Security::Decrypted, decryptTelegram(buf, len, h, key));
+  TEST_ASSERT_TRUE(h.decrypted);
+  TEST_ASSERT_TRUE(h.has_tpl_ci);
+  printf("ELL decrypted, inner CI %02X%c", h.tpl_ci, 10);
+  // wmbusmeters prints total_m3 6.408 for this telegram.
+  const Reading rd = decodeReading(buf, len, h);
+  TEST_ASSERT_TRUE(rd.has_value);
+  TEST_ASSERT_EQUAL(Quantity::Volume, rd.value.quantity);
+  TEST_ASSERT_EQUAL_INT32(6408, static_cast<int32_t>(rd.value.mantissa));
+  TEST_ASSERT_EQUAL_INT8(-3, rd.value.exp10);
+}
+
+static Quantity wantedQuantity(uint8_t q) {
+  return q == 1 ? Quantity::Volume : q == 2 ? Quantity::Energy : Quantity::Hca;
+}
+struct SameQ {
+  Quantity q;
+  bool found;
+  double value;
+};
+static bool findSameQ(const Value& v, void* ctx) {
+  SameQ& s = *static_cast<SameQ*>(ctx);
+  if (v.quantity != s.q || v.storage != 0 || v.tariff != 0 || v.subunit != 0 || v.synthetic ||
+      v.function != RecordFunction::Instantaneous || v.kind != ValueKind::Number)
+    return true;
+  s.value = toDouble(v.mantissa, v.exp10);
+  if (!strcmp(v.unit, "MJ")) s.value /= 3.6;
+  s.found = true;
+  return false;
+}
+
 void test_reference_vectors() {
   static uint8_t buf[300];
   const size_t n_vec = sizeof(kRefVectors) / sizeof(kRefVectors[0]);
@@ -164,10 +215,17 @@ void test_reference_vectors() {
     FamStat& st = g_stat[fam];
     st.vectors++;
     const size_t len = hexToBytes(rv.hex, buf, sizeof(buf));
+    // Wired M-Bus telegrams (68 L L 68) of the shared driver tests: wMBusScope
+    // only receives wireless telegrams, not comparable.
+    if (len > 4 && buf[0] == 0x68 && buf[3] == 0x68) {
+      st.wired++;
+      continue;
+    }
     Header h;
     if (!parseHeader(buf, len, h)) continue;
     const Identification id = identify(h.m_field, h.version, h.device_type);
-    if (id.family == fam) st.ident++;
+    const bool own = id.family == fam;
+    if (own) st.ident++;
     else if (tripleInFamily(fam, h.m_field, h.version, h.device_type)) {
       g_ident_fail++;  // own triple resolved to another family
       printf("IDENT_FAIL %s %s\n", rv.family, id.family >= 0 ? familyAt(id.family).id : "-");
@@ -177,6 +235,26 @@ void test_reference_vectors() {
     uint8_t key[16];
     const bool has_key = rv.key[0] != 0;
     if (has_key) hexToBytes(rv.key, key, 16);
+    // wmbusmeters test telegrams without key are often pre-decrypted
+    // simulations: the header says encrypted, the payload is plain text. Only
+    // accepted where the plain text proves itself (ELL payload CRC, 2F 2F).
+    bool simulated = false;
+    if (!has_key && h.has_ell && h.ell_encrypted && h.ell_crc_offset + 2 <= len &&
+        crc16(buf + h.ell_crc_offset + 2, len - h.ell_crc_offset - 2) ==
+            static_cast<uint16_t>(buf[h.ell_crc_offset] | (buf[h.ell_crc_offset + 1] << 8))) {
+      h.ell_encrypted = false;
+      parseAfterEll(buf, len, h, h.ell_crc_offset + 2);
+      simulated = true;
+    }
+    if (!has_key && (h.tpl == TplType::Short || h.tpl == TplType::Long) && h.security_mode == 5 &&
+        h.encrypted_blocks > 0) {
+      const size_t apl = h.tpl_offset + (h.tpl == TplType::Short ? 5 : 13);
+      if (apl + 2 <= len && buf[apl] == 0x2F && buf[apl + 1] == 0x2F) {
+        h.decrypted = true;
+        simulated = true;
+      }
+    }
+    if (simulated) st.simulated++;
     const Security sec = decryptTelegram(buf, len, h, has_key ? key : nullptr);
     if (has_key && sec == Security::Decrypted) st.decrypt_ok++;
     if (has_key && sec == Security::DecryptFailed) st.decrypt_fail++;
@@ -187,8 +265,9 @@ void test_reference_vectors() {
     st.values += nv;
     g_total_values += nv;
     if (rv.q == 0) continue;
-    // wmbusmeters test telegrams without key are often pre-decrypted
-    // simulations (header says encrypted, payload is plain): not comparable.
+    // Only telegrams of this family's own device types are compared; the
+    // driver tests also contain telegrams of other types (counted apart).
+    if (!own) continue;
     if (!has_key && (sec == Security::Encrypted || sec == Security::Unsupported)) {
       st.skipped_enc++;
       continue;
@@ -209,6 +288,20 @@ void test_reference_vectors() {
       const double tol = 1e-6 + 1e-6 * (expect < 0 ? -expect : expect);
       ok = ok && diff <= tol && diff >= -tol;
     }
+    // wmbusmeters names a heat meter's volume or energy as its first value
+    // where wMBusScope shows the other one: compare the value of the same
+    // quantity (current period, no tariff) instead.
+    if (!ok && rd.has_value && rd.value.quantity != wantedQuantity(rv.q)) {
+      SameQ sq{wantedQuantity(rv.q), false, 0};
+      forEachValue(buf, len, h, findSameQ, &sq);
+      if (sq.found) {
+        got = sq.value;
+        const double diff = got - expect;
+        const double tol = 1e-6 + 1e-6 * (expect < 0 ? -expect : expect);
+        ok = diff <= tol && diff >= -tol;
+        if (ok) st.other_quantity++;
+      }
+    }
     if (ok) st.passed++;
     else {
       const Driver d = rd.driver;
@@ -220,9 +313,9 @@ void test_reference_vectors() {
   for (size_t f = 0; f < familyCount() && f < 200; ++f) {
     const FamStat& s = g_stat[f];
     if (!s.vectors) continue;
-    printf("REF %s vectors=%u ident=%u other_type=%u decrypted=%u decrypt_failed=%u decoded=%u compared=%u passed=%u values=%u skipped_encrypted=%u\n",
+    printf("REF %s vectors=%u ident=%u other_type=%u decrypted=%u decrypt_failed=%u decoded=%u compared=%u passed=%u values=%u skipped_encrypted=%u wired=%u simulated=%u other_quantity=%u\n",
            familyAt(f).id, s.vectors, s.ident, s.ident_foreign, s.decrypt_ok, s.decrypt_fail, s.decoded, s.compared,
-           s.passed, s.values, s.skipped_enc);
+           s.passed, s.values, s.skipped_enc, s.wired, s.simulated, s.other_quantity);
   }
   printf("REF_TOTAL vectors=%u values=%u ident_fail=%u own_driver_fail=%u\n", static_cast<unsigned>(n_vec),
          static_cast<unsigned>(g_total_values), static_cast<unsigned>(g_ident_fail),
@@ -434,6 +527,7 @@ void setup() {
   RUN_TEST(test_techem_mkradio3);
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
+  RUN_TEST(test_ell_aes_ctr);
   RUN_TEST(test_reference_vectors);
   RUN_TEST(test_flag_vectors);
   UNITY_END();
@@ -449,6 +543,7 @@ int main() {
   RUN_TEST(test_techem_mkradio3);
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
+  RUN_TEST(test_ell_aes_ctr);
   RUN_TEST(test_reference_vectors);
   RUN_TEST(test_flag_vectors);
   return UNITY_END();

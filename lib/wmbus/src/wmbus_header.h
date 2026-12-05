@@ -35,7 +35,10 @@ struct Header {
   int encrypted_blocks = -1;   // N field from configuration (mode 5/7), -1 unknown
   uint8_t access_no = 0;
   uint8_t status = 0;
-  bool ell_encrypted = false;  // ELL with session number (0x8D/0x8F): may encrypt
+  bool ell_encrypted = false;  // ELL with session number (0x8D/0x8F), ENC != 0
+  uint8_t ell_enc = 0;         // ENC bits of the session number (1 = AES-128-CTR)
+  uint16_t ell_sn_offset = 0;  // offset of the session number (valid if ell_encrypted)
+  uint16_t ell_crc_offset = 0; // offset of the payload CRC, start of the encrypted part
   bool has_afl = false;        // authentication and fragmentation layer (CI 0x90)
   uint16_t tpl_offset = 0;     // offset of the TPL CI byte (valid if has_tpl_ci)
   bool decrypted = false;      // payload was decrypted in place (wmbus_crypto)
@@ -49,6 +52,10 @@ uint16_t encodeManufacturer(const char* three);
 
 // Parse header from CRC-stripped data. data_len must be >= 10.
 bool parseHeader(const uint8_t* data, size_t data_len, Header& h);
+
+// Continue parsing (AFL, TPL) at `pos`, after the payload of an encrypted
+// ELL has been decrypted in place (wmbus_crypto). Keeps the DLL/ELL fields.
+void parseAfterEll(const uint8_t* data, size_t data_len, Header& h, size_t pos);
 
 const char* deviceTypeName(uint8_t t);
 

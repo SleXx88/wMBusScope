@@ -278,14 +278,18 @@ def main():
         if not f["mvts"]:
             continue  # deprecated alias without own detection
         cls = METER_TYPE_CLASS.get(f["meter_type"], "unknown")
+        r = results.get(name)
         if name in SPECIFIC:
             driver = SPECIFIC[name]
         elif not f["proprietary"]:
             driver = "oms"
+        elif r and r.get("compared", 0) > 0 and r.get("passed") == r.get("compared"):
+            # wmbusmeters reads some fields from a manufacturer block, but the
+            # generic decoder reproduces every comparable main value.
+            driver = "oms"
         else:
             driver = "none"  # manufacturer specific layout not implemented
         level = 3 if driver == "none" else 4
-        r = results.get(name)
         if r and driver != "none":
             cmp_, ps = r.get("compared", 0), r.get("passed", 0)
             if (cmp_ > 0 and ps == cmp_) or name in EXPLICIT_TESTS:

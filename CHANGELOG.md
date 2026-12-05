@@ -16,6 +16,10 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 * Herstellerliste mit dem offiziellen DLMS-FLAG-Verzeichnis abgeglichen: alle 1591 bisherigen Kennungen sind dort registriert, 53 neuere kamen dazu (z. B. Apator Powogaz, Sagemcom Dr. Neuhaus, Heiman). Die Kennungen LUG, LGB und LGZ heißen jetzt „Landis+Gyr (heute EYKON)“.
 * Gerätekatalog auf den aktuellen Stand von wmbusmeters gebracht: neue Familie XEE Technology (Stromzähler-Lesekopf), bei Techem MK Radio 4a entfällt die Kennung TCH 95 37 wie in wmbusmeters.
 * Behoben: Home Assistant zeigte für Itron-Zähler (ITW) den Hersteller „ista“ und für die Kennung ENG „Engelmann“. Engelmann sendet als EFE, ENG ist ein anderer Hersteller. Kurznamen für weitere Kennungen derselben Hersteller ergänzt (z. B. HYD und SAP für Diehl, KAW für Kamstrup).
+* Neu: Entschlüsselung der ELL-Verschlüsselung (AES-128-CTR) mit eigenem Schlüssel. Damit lassen sich Kamstrup Multical 21, flowIQ und Multical 403/603 auswerten. Geprüft mit einem echten Multical 21 Telegramm aus der Testsammlung von wmbusmeters (6,408 m³ wie dort).
+* Wärme- und Kältezähler: Energie hat jetzt Vorrang vor dem Volumen, und Energie in MWh oder GJ (VIF-Erweiterung FB) zählt als Hauptwert. Vorher zeigte z. B. Kamstrup Multical das Volumen als Hauptwert. In Home Assistant ändert sich dadurch bei betroffenen Zählern die Einheit des Hauptsensors.
+* BFW 240 Radio: Der Inhalt ist herstellereigen. Statt falscher Zahlen steht dort jetzt „Format nicht unterstützt“.
+* Referenztest gegen wmbusmeters überarbeitet: Kabelgebundene M-Bus-Telegramme und Telegramme anderer Gerätetypen zählen nicht mehr gegen eine Familie, bereits entschlüsselte Testtelegramme werden mit verglichen. 59 statt 34 Gerätefamilien gelten jetzt als mit Referenztelegrammen getestet.
 * Behoben: Auf dem LILYGO T3 V1.x war das Dateisystem für die Weboberfläche zu klein geworden, `openapi.json` kam dort nur abgeschnitten an. Die Web-Dateien sind jetzt kleiner, und der Bau bricht ab, sobald sie nicht mehr in die 128 KB passen.
 
 ## 1.0.0-beta.1 (2026-12-05)
