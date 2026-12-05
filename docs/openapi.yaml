@@ -587,7 +587,7 @@ paths:
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /devices:
     get:
-      summary: "Devices in range: header metadata, reception statistics and identification (manufacturer_name, medium, device_class, model, family, model_certainty, driver, support_level, encryption, meter_status). RAM only, paginated. Foreign telegrams are never decrypted."
+      summary: "Devices in range: header metadata, reception statistics and identification (manufacturer_name, medium, device_class, model, family, model_certainty, identity_from_tpl, driver, support_level, encryption, meter_status). RAM only, paginated. Foreign telegrams are never decrypted."
       parameters:
         - {name: offset, in: query, schema: {type: integer, default: 0}}
         - {name: limit, in: query, schema: {type: integer, default: 8, maximum: 8}}

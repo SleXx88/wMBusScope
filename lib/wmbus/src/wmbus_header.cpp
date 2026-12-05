@@ -1,16 +1,22 @@
 #include "wmbus_header.h"
 
+#include "wmbus_catalog.h"
+
 #include <string.h>
 
 namespace wmbus {
 
 bool decodeManufacturer(uint16_t m, char out[4]) {
+  // Bit 15 is ignored like in wmbusmeters ("some meters send the first char
+  // in lower case", e.g. Sanxing as KPL with 0xAE0C). Before 1.0.0-beta.2 such
+  // codes counted as invalid. The raw M field stays in Header::m_field.
+  m &= 0x7FFF;
   const char a = static_cast<char>(((m >> 10) & 0x1F) + 64);
   const char b = static_cast<char>(((m >> 5) & 0x1F) + 64);
   const char c = static_cast<char>((m & 0x1F) + 64);
   out[0] = a; out[1] = b; out[2] = c; out[3] = 0;
   auto ok = [](char x) { return x >= 'A' && x <= 'Z'; };
-  if (!(ok(a) && ok(b) && ok(c)) || (m & 0x8000)) {
+  if (!(ok(a) && ok(b) && ok(c))) {
     out[0] = 0;
     return false;
   }
@@ -66,6 +72,9 @@ bool parseHeader(const uint8_t* d, size_t n, Header& h) {
   h.version = d[8];
   h.device_type = d[9];
   h.valid = true;
+  h.ident_m = h.m_field & 0x7FFF;
+  h.ident_version = h.version;
+  h.ident_type = h.device_type;
   if (n < 11) return true;
 
   size_t pos = 10;
@@ -142,6 +151,10 @@ void parseAfterEll(const uint8_t* d, size_t n, Header& h, size_t pos) {
     case 0x72:  // long TPL header: ID(4) M(2) VER TYPE ACC STS CFG(2)
       h.tpl = TplType::Long;
       if (pos + 13 <= n) {
+        h.has_tpl_addr = true;
+        h.tpl_m_field = static_cast<uint16_t>(d[pos + 5] | (d[pos + 6] << 8));
+        h.tpl_version = d[pos + 7];
+        h.tpl_type = d[pos + 8];
         h.access_no = d[pos + 9];
         h.status = d[pos + 10];
         parseCfg(h, d + pos + 11);
@@ -154,6 +167,7 @@ void parseAfterEll(const uint8_t* d, size_t n, Header& h, size_t pos) {
       else h.tpl = TplType::Unknown;  // further CI values deliberately not interpreted
       break;
   }
+  resolveIdentity(h);
 }
 
 const char* deviceTypeName(uint8_t t) {

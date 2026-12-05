@@ -365,7 +365,7 @@ bool recordToValue(const Record& r, void* ctxp) {
   // Manufacturer status flags with a known meaning, Axioma battery percent.
   if (dp && c.driver != Driver::EiSmoke && r.has_value && r.data_len <= 4) {
     if (!c.flag_done) {
-      c.flag_drv = flagDriverFor(c.h->m_field, c.h->version, c.h->device_type);
+      c.flag_drv = flagDriverFor(c.h->ident_m, c.h->ident_version, c.h->ident_type);
       c.flag_done = true;
     }
     const int rule = c.flag_drv >= 0 ? flagRuleFor(c.flag_drv, r, c.apl) : -1;

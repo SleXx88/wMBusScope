@@ -413,6 +413,10 @@ def main():
         md.append(f"| {i} | {t} | {lv.get(int(i), 0) if int(i) >= 3 else '–'} |")
     md += ["", "Stufe 1 und 2 gelten für jedes empfangene Gerät mit bekannter Herstellerkennung bzw. "
            "bekanntem Medium; sie hängen nicht von einer Gerätefamilie ab.", "",
+           "Stufe 5 heißt: Alle vollständigen Referenztelegramme der Familie liefern denselben Hauptwert wie "
+           "wmbusmeters. Kompakttelegramme (CI 79/7B) wertet wMBusScope noch nicht aus, sie stehen in der "
+           "Spalte Referenztest getrennt. Sitzt ein Zähler hinter einem Funkaufsatz (Gerätetyp 37), wird er wie bei "
+           "wmbusmeters über die Kennung im langen Transportkopf erkannt.", "",
            "## Gerätefamilien", "",
            "| Familie | Modell | Klasse | Kennungen (Hersteller, Version, Typ) | Decoder | Stufe | Referenztest |",
            "|---|---|---|---|---|---|---|"]
@@ -432,6 +436,10 @@ def main():
                 parts.append(f"{r['skipped_encrypted']} verschlüsselt ohne Schlüssel")
             if r.get("decrypted"):
                 parts.append(f"{r['decrypted']} mit Testschlüssel entschlüsselt")
+            if r.get("compact"):
+                parts.append(f"{r['compact']} Kompakttelegramme nicht ausgewertet")
+            if r.get("inner"):
+                parts.append(f"{r['inner']} über Funkaufsatz erkannt")
             if f["id"] in EXPLICIT_TESTS:
                 parts.append("Einzelwerte geprüft")
             rt = "; ".join(parts) or f"{r['vectors']} Telegramme, kein Vergleichswert"

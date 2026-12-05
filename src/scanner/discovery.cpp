@@ -75,6 +75,9 @@ void discoveryRecord(const wmbus::Header& h, uint32_t now, int16_t rssi, uint8_t
     memcpy(e->id_bcd, h.id_bcd, 4);
     e->version = h.version;
     e->device_type = h.device_type;
+    e->ident_m = h.m_field & 0x7FFF;
+    e->ident_version = h.version;
+    e->ident_type = h.device_type;
     e->first_ms = now;
     e->security = 5;  // wmbus::Security::Unknown until a CRC-valid frame arrives
     e->rssi_min_x2 = rssi;
@@ -98,6 +101,9 @@ void discoveryRecord(const wmbus::Header& h, uint32_t now, int16_t rssi, uint8_t
     e->encrypted_blocks = static_cast<int8_t>(h.encrypted_blocks);
     e->security = security;
     e->driver = driver;
+    e->ident_m = h.ident_m;
+    e->ident_version = h.ident_version;
+    e->ident_type = h.ident_type;
     e->has_status = h.tpl == wmbus::TplType::Short || h.tpl == wmbus::TplType::Long;
     if (e->has_status) e->tpl_status = h.status;
   } else if (e->count == 1) {

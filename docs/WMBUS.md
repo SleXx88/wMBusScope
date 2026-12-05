@@ -103,6 +103,29 @@ falschem Schlüssel stellt wMBusScope die Originalbytes wieder her. Kamstrup
 Kompakte Telegramme (CI 0x79, 0x7B, 0x73: Formatsignatur und Daten ohne
 DIF/VIF) wertet wMBusScope noch nicht aus.
 
+Funkaufsätze: Sitzt ein Zähler hinter einem Funkmodul (Gerätetyp 0x37, bei
+GWF und Diehl auch 0x0E), trägt der Link-Layer-Kopf die Kennung des Moduls.
+Die Kennung des Zählers steht im langen Transportkopf (CI 0x72). Wie
+wmbusmeters (`pickMeterDriver`) nimmt wMBusScope für Modell, Geräteklasse und
+Statusflags die Link-Layer-Kennung, wenn sie im Katalog steht, sonst die aus
+dem Transportkopf. Adresse, Zählerfilter und Entschlüsselung bleiben bei den
+Link-Layer-Feldern (der IV für Mode 5 kommt beim langen Kopf ohnehin aus dem
+Transportkopf).
+
+Herstellerkennung mit gesetztem Bit 15: wmbusmeters blendet das Bit aus
+(einige Geräte senden den ersten Buchstaben „klein“, z. B. Sanxing als KPL mit
+0xAE0C). wMBusScope macht das seit 1.0.0-beta.2 genauso. Im Telegramm und in
+`manufacturer_code` bleibt das Feld unverändert.
+
+Werte mit einer einzelnen kombinierbaren VIFE, die die Bedeutung nicht
+ändert, zählen als normaler Wert: 0x00 („kein Fehler“, ABB B23), 0x3A
+(unkorrigierter Zählerstand) und 0x3E (Wert im Normzustand, beides bei
+Gaszählern).
+
+Sanxing S34U28 (KPL 01 02) setzt nach der Mode-5-Entschlüsselung statt
+`2F 2F` fest `60 9B` an den Anfang; wie in wmbusmeters bestätigt dann das
+`2F 2F` am Telegrammende den Schlüssel.
+
 ## QUNDIS
 wmbusmeters führt QDS-Wasserzähler als `qwaterv2` (`driver_qwater.cc` gilt als
 veraltet und nennt S1). Ob Version und Typ des eigenen Zählers dort erfasst

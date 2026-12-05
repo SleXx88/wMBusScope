@@ -20,6 +20,11 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 * Wärme- und Kältezähler: Energie hat jetzt Vorrang vor dem Volumen, und Energie in MWh oder GJ (VIF-Erweiterung FB) zählt als Hauptwert. Vorher zeigte z. B. Kamstrup Multical das Volumen als Hauptwert. In Home Assistant ändert sich dadurch bei betroffenen Zählern die Einheit des Hauptsensors.
 * BFW 240 Radio: Der Inhalt ist herstellereigen. Statt falscher Zahlen steht dort jetzt „Format nicht unterstützt“.
 * Referenztest gegen wmbusmeters überarbeitet: Kabelgebundene M-Bus-Telegramme und Telegramme anderer Gerätetypen zählen nicht mehr gegen eine Familie, bereits entschlüsselte Testtelegramme werden mit verglichen. 59 statt 34 Gerätefamilien gelten jetzt als mit Referenztelegrammen getestet.
+* Zähler hinter einem Funkaufsatz (z. B. Strom- und Gaszähler mit Funkmodul, Sensus iPERL, Diehl Hydrus und Sharky, Zenner Minomess, Relay PadPuls M2) werden jetzt wie bei wmbusmeters über die Kennung im Transportkopf erkannt. Adresse und Zählernummer bleiben die des Funktelegramms.
+* Gaszähler: Der Stand als „unkorrigiert“ oder „im Normzustand“ gilt jetzt als Hauptwert (z. B. Itron Cyble Gas, Diehl Aerius, Apator Unismart, Elster). ABB B23 zeigt den Energiezähler jetzt als Hauptwert.
+* Herstellerkennungen mit gesetztem obersten Bit werden wie bei wmbusmeters erkannt (z. B. Sanxing als KPL). Vorher galten sie als unbekannt.
+* Sanxing S34U28: Entschlüsselung trotz abweichender Prüfbytes, wie in wmbusmeters.
+* Rauchwarnmelder, Strom, Gas und Sensoren gegen wmbusmeters geprüft: Stufe 5 jetzt bei 71 Familien. Kompakttelegramme zählen im Referenztest getrennt und sind auf der Kompatibilitätsseite ausgewiesen.
 * Behoben: Auf dem LILYGO T3 V1.x war das Dateisystem für die Weboberfläche zu klein geworden, `openapi.json` kam dort nur abgeschnitten an. Die Web-Dateien sind jetzt kleiner, und der Bau bricht ab, sobald sie nicht mehr in die 128 KB passen.
 
 ## 1.0.0-beta.1 (2026-12-05)

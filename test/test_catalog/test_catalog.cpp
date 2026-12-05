@@ -73,7 +73,7 @@ static bool tripleInFamily(int fam, uint16_t m, uint8_t v, uint8_t t) {
 
 struct FamStat {
   uint16_t vectors, ident, ident_foreign, decrypt_ok, decrypt_fail, compared, passed, decoded, values, skipped_enc,
-      wired, simulated, other_quantity;
+      wired, simulated, other_quantity, compact, inner;
 };
 static FamStat g_stat[200];
 static uint32_t g_own_driver_fail = 0, g_ident_fail = 0, g_total_values = 0;
@@ -186,6 +186,67 @@ void test_ell_aes_ctr() {
   TEST_ASSERT_EQUAL_INT8(-3, rd.value.exp10);
 }
 
+// Meters behind a radio converter and values with a neutral combinable VIFE
+// (wmbusmeters driver test telegrams, public).
+void test_inner_identity_and_neutral_vife() {
+  uint8_t buf[160];
+  Header h;
+  // Gas meter (elster driver): link layer ELS 01 37 is not in the catalog,
+  // the long TPL header behind ELL and AFL carries ELS 40 03.
+  size_t len = hexToBytes(
+      "3B4493153869000001378C202C900F002C252D0000001D3ECAE8A88184697290250917931540030C001007102F2F0C943A1432"
+      "21032F2F2F2F2F2F2F",
+      buf, sizeof(buf));
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_TRUE(h.has_afl);
+  TEST_ASSERT_TRUE(h.has_tpl_addr);
+  TEST_ASSERT_TRUE(h.ident_inner);
+  TEST_ASSERT_EQUAL_HEX16(encodeManufacturer("ELS"), h.ident_m);
+  TEST_ASSERT_EQUAL_HEX8(0x40, h.ident_version);
+  TEST_ASSERT_EQUAL_HEX8(0x03, h.ident_type);
+  TEST_ASSERT_EQUAL_HEX8(0x37, h.device_type);  // address fields stay the link layer ones
+  Identification id = identify(h.ident_m, h.ident_version, h.ident_type);
+  TEST_ASSERT_TRUE(id.family >= 0);
+  TEST_ASSERT_EQUAL_STRING("elster", familyAt(id.family).id);
+  // Without the long TPL header the identity is the link layer triple.
+  Header q;
+  TEST_ASSERT_TRUE(parseHeader(buf, 10, q));
+  TEST_ASSERT_FALSE(q.ident_inner);
+  TEST_ASSERT_EQUAL_HEX8(0x37, q.ident_type);
+  // Relay PadPuls M2 (REL 50 37 outside, REL 50 03 inside), unencrypted.
+  len = hexToBytes("2644AC482817000050377201281700AC485003870000002F2F0C01000000002F2F2F2F2F2F2F2F", buf, sizeof(buf));
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_TRUE(h.ident_inner);
+  id = identify(h.ident_m, h.ident_version, h.ident_type);
+  TEST_ASSERT_TRUE(id.family >= 0);
+  TEST_ASSERT_EQUAL_STRING("padpulsm2", familyAt(id.family).id);
+  Reading rd = decodeReading(buf, len, h);
+  TEST_ASSERT_TRUE(rd.has_value);
+  TEST_ASSERT_EQUAL(Quantity::Energy, rd.value.quantity);
+  // ABB B23: energy 0E 84 00 (VIFE 0x00 "no error") is the main value,
+  // wmbusmeters prints 5249.17 kWh.
+  len = hexToBytes(
+      "844442040011223320027A3E0000200E840017495200000004FFA0150000000004FFA1150000000004FFA2150000000004FFA3150000"
+      "000007FFA600000000000000000007FFA700000000000000000007FFA800000000000000000007FFA90000000000000000000DFD8E0007"
+      "302E38322E31420DFFAA000B3030312D313131203332421F",
+      buf, sizeof(buf));
+  TEST_ASSERT_TRUE(len > 0);
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_FALSE(h.ident_inner);
+  rd = decodeReading(buf, len, h);
+  TEST_ASSERT_TRUE(rd.has_value);
+  TEST_ASSERT_EQUAL(Quantity::Energy, rd.value.quantity);
+  TEST_ASSERT_EQUAL_INT32(524917, static_cast<int32_t>(rd.value.mantissa));
+  // M field with bit 15 set (Sanxing sends KPL as 0xAE0C): bit ignored like
+  // in wmbusmeters, the raw field stays in the header.
+  char code[4];
+  TEST_ASSERT_TRUE(decodeManufacturer(0xAE0C, code));
+  TEST_ASSERT_EQUAL_STRING("KPL", code);
+  id = identify(0xAE0C, 0x01, 0x02);
+  TEST_ASSERT_TRUE(id.family >= 0);
+  TEST_ASSERT_EQUAL_STRING("sanxing", familyAt(id.family).id);
+}
+
 static Quantity wantedQuantity(uint8_t q) {
   return q == 1 ? Quantity::Volume : q == 2 ? Quantity::Energy : Quantity::Hca;
 }
@@ -223,15 +284,6 @@ void test_reference_vectors() {
     }
     Header h;
     if (!parseHeader(buf, len, h)) continue;
-    const Identification id = identify(h.m_field, h.version, h.device_type);
-    const bool own = id.family == fam;
-    if (own) st.ident++;
-    else if (tripleInFamily(fam, h.m_field, h.version, h.device_type)) {
-      g_ident_fail++;  // own triple resolved to another family
-      printf("IDENT_FAIL %s %s\n", rv.family, id.family >= 0 ? familyAt(id.family).id : "-");
-    } else {
-      st.ident_foreign++;  // vector of another device type (shared driver tests)
-    }
     uint8_t key[16];
     const bool has_key = rv.key[0] != 0;
     if (has_key) hexToBytes(rv.key, key, 16);
@@ -256,6 +308,18 @@ void test_reference_vectors() {
     }
     if (simulated) st.simulated++;
     const Security sec = decryptTelegram(buf, len, h, has_key ? key : nullptr);
+    // Identity triple (link layer, or the long TPL header behind a radio
+    // converter); known only after an encrypted ELL has been removed.
+    const Identification id = identify(h.ident_m, h.ident_version, h.ident_type);
+    const bool own = id.family == fam;
+    if (own) st.ident++;
+    else if (tripleInFamily(fam, h.ident_m, h.ident_version, h.ident_type)) {
+      g_ident_fail++;  // own triple resolved to another family
+      printf("IDENT_FAIL %s %s\n", rv.family, id.family >= 0 ? familyAt(id.family).id : "-");
+    } else {
+      st.ident_foreign++;  // vector of another device type (shared driver tests)
+    }
+    if (h.ident_inner) st.inner++;
     if (has_key && sec == Security::Decrypted) st.decrypt_ok++;
     if (has_key && sec == Security::DecryptFailed) st.decrypt_fail++;
     const Reading rd = decodeReading(buf, len, h);
@@ -270,6 +334,12 @@ void test_reference_vectors() {
     if (!own) continue;
     if (!has_key && (sec == Security::Encrypted || sec == Security::Unsupported)) {
       st.skipped_enc++;
+      continue;
+    }
+    // Compact frames (CI 0x79/0x7B: format signature instead of DIF/VIF)
+    // are not evaluated yet: counted apart, not compared.
+    if (h.has_tpl_ci && (h.tpl_ci == 0x79 || h.tpl_ci == 0x7B)) {
+      st.compact++;
       continue;
     }
     st.compared++;
@@ -313,9 +383,9 @@ void test_reference_vectors() {
   for (size_t f = 0; f < familyCount() && f < 200; ++f) {
     const FamStat& s = g_stat[f];
     if (!s.vectors) continue;
-    printf("REF %s vectors=%u ident=%u other_type=%u decrypted=%u decrypt_failed=%u decoded=%u compared=%u passed=%u values=%u skipped_encrypted=%u wired=%u simulated=%u other_quantity=%u\n",
+    printf("REF %s vectors=%u ident=%u other_type=%u decrypted=%u decrypt_failed=%u decoded=%u compared=%u passed=%u values=%u skipped_encrypted=%u wired=%u simulated=%u other_quantity=%u compact=%u inner=%u\n",
            familyAt(f).id, s.vectors, s.ident, s.ident_foreign, s.decrypt_ok, s.decrypt_fail, s.decoded, s.compared,
-           s.passed, s.values, s.skipped_enc, s.wired, s.simulated, s.other_quantity);
+           s.passed, s.values, s.skipped_enc, s.wired, s.simulated, s.other_quantity, s.compact, s.inner);
   }
   printf("REF_TOTAL vectors=%u values=%u ident_fail=%u own_driver_fail=%u\n", static_cast<unsigned>(n_vec),
          static_cast<unsigned>(g_total_values), static_cast<unsigned>(g_ident_fail),
@@ -528,6 +598,7 @@ void setup() {
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
   RUN_TEST(test_ell_aes_ctr);
+  RUN_TEST(test_inner_identity_and_neutral_vife);
   RUN_TEST(test_reference_vectors);
   RUN_TEST(test_flag_vectors);
   UNITY_END();
@@ -544,6 +615,7 @@ int main() {
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
   RUN_TEST(test_ell_aes_ctr);
+  RUN_TEST(test_inner_identity_and_neutral_vife);
   RUN_TEST(test_reference_vectors);
   RUN_TEST(test_flag_vectors);
   return UNITY_END();

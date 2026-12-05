@@ -89,6 +89,12 @@ struct Identification {
 // standard telegram of an unknown family); Driver::None = unknown.
 Identification identify(uint16_t m, uint8_t version, uint8_t type, Driver driver_hint = Driver::None);
 
+struct Header;
+// Sets h.ident_*: the link layer triple, or the long TPL triple if the link
+// layer one is not in the catalog but the TPL one is (radio converters).
+// Called by the header parser; harmless to call again.
+void resolveIdentity(Header& h);
+
 // Medium name ("cold_water", ...), with the Techem specific codes.
 const char* mediumName(uint16_t m, uint8_t type);
 

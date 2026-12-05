@@ -59,6 +59,7 @@ const char* toString(Certainty c) {
 }
 
 const char* manufacturerName(uint16_t m) {
+  m &= 0x7FFF;  // bit 15 ignored, see decodeManufacturer
   size_t lo = 0, hi = kMfrCount;
   while (lo < hi) {
     const size_t mid = (lo + hi) / 2;
@@ -121,6 +122,22 @@ DeviceClass classFromMedium(uint16_t m, uint8_t t) {
   }
 }
 
+void resolveIdentity(Header& h) {
+  h.ident_m = h.m_field & 0x7FFF;  // bit 15 ignored, see decodeManufacturer
+  h.ident_version = h.version;
+  h.ident_type = h.device_type;
+  h.ident_inner = false;
+  if (!h.has_tpl_addr) return;
+  const uint16_t tm = h.tpl_m_field & 0x7FFF;
+  if (tm == h.ident_m && h.tpl_version == h.version && h.tpl_type == h.device_type) return;
+  if (identify(h.ident_m, h.version, h.device_type).family >= 0) return;  // link layer wins
+  if (identify(tm, h.tpl_version, h.tpl_type).family < 0) return;
+  h.ident_m = tm;
+  h.ident_version = h.tpl_version;
+  h.ident_type = h.tpl_type;
+  h.ident_inner = true;
+}
+
 const char* mediumName(uint16_t m, uint8_t t) {
   if (m == kTCH) {
     switch (t) {
@@ -136,6 +153,7 @@ const char* mediumName(uint16_t m, uint8_t t) {
 }
 
 Identification identify(uint16_t m, uint8_t version, uint8_t type, Driver hint) {
+  m &= 0x7FFF;  // bit 15 ignored like in wmbusmeters driver detection
   Identification r;
   r.manufacturer_name = manufacturerName(m);
   // Rows are sorted by (m, version, type); find the first row of this

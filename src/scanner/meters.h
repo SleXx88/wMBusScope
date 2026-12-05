@@ -32,6 +32,11 @@ struct MeterStats {
   uint8_t last_type = 0;
   uint8_t last_ci = 0;
   char last_manufacturer[4] = {0};
+  // Identity triple (wmbus::Header::ident_*), for model and device class.
+  uint16_t ident_m = 0;
+  uint8_t ident_version = 0;
+  uint8_t ident_type = 0;
+  bool ident_inner = false;  // identity from the long TPL header
   uint32_t address_changes = 0;   // version/type/manufacturer differs from first frame
   uint32_t intervals_ms[kIntervalHistory] = {0};
   uint8_t n_intervals = 0, i_head = 0;

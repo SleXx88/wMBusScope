@@ -324,6 +324,10 @@ bool metersSeedFromDiscovery(const char* id_in) {
   wmbus::decodeManufacturer(d.m_field, s.last_manufacturer);
   s.last_version = d.version;
   s.last_type = d.device_type;
+  s.ident_m = d.ident_m;
+  s.ident_version = d.ident_version;
+  s.ident_type = d.ident_type;
+  s.ident_inner = d.ident_m != (d.m_field & 0x7FFF) || d.ident_version != d.version || d.ident_type != d.device_type;
   s.last_ci = d.ci;
   s.last_mode = d.mode;
   s.last_security_mode = d.security_mode;
@@ -424,6 +428,10 @@ void metersRecord(int idx, const wmbus::Header& h, uint32_t now, int16_t rssi, u
   }
   s.last_security = security;
   s.last_driver = driver;
+  s.ident_m = h.ident_m;
+  s.ident_version = h.ident_version;
+  s.ident_type = h.ident_type;
+  s.ident_inner = h.ident_inner;
   if (s.count == 0) {
     s.first_ms = now;
     s.last_version = h.version;

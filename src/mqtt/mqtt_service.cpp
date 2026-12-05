@@ -414,13 +414,15 @@ void addMeterDevice(JsonObject dev, const scanner::MeterEntry& e) {
   if (e.cfg.name[0]) strlcpy(name, e.cfg.name, sizeof(name));
   else snprintf(name, sizeof(name), "Zähler %s", e.cfg.id);
   dev["name"] = name;
-  dev["manufacturer"] = manufacturerName(e.stats.last_manufacturer);
   {
-    // Identified device family (catalog) if known, else the medium.
-    const wmbus::Identification id =
-        wmbus::identify(wmbus::encodeManufacturer(e.stats.last_manufacturer), e.stats.last_version, e.stats.last_type);
+    // Identified device family (catalog) if known, else the medium. Meters
+    // behind a radio converter are named after the meter (identity triple).
+    char man[4];
+    if (!wmbus::decodeManufacturer(e.stats.ident_m, man)) strlcpy(man, e.stats.last_manufacturer, sizeof(man));
+    dev["manufacturer"] = manufacturerName(man);
+    const wmbus::Identification id = wmbus::identify(e.stats.ident_m, e.stats.ident_version, e.stats.ident_type);
     dev["model"] = id.certainty == wmbus::Certainty::Identified ? wmbus::familyAt(id.family).model
-                                                                : modelName(e.stats.last_type);
+                                                                : modelName(e.stats.ident_type);
   }
   dev["serial_number"] = e.cfg.id;
   dev["via_device"] = g_node;
@@ -517,7 +519,7 @@ void removeGateway(const char* disc_prefix) {
 
 const char* valueDeviceClass(const scanner::MeterEntry& e) {
   const auto q = static_cast<wmbus::Quantity>(e.stats.value.quantity);
-  const uint8_t t = e.stats.last_type;
+  const uint8_t t = e.stats.ident_type;
   if (q == wmbus::Quantity::Energy) return "energy";
   if (q == wmbus::Quantity::Volume) {
     if (t == 0x03) return "gas";
@@ -562,7 +564,7 @@ void announceMeter(const scanner::MeterEntry& e, MeterPub& mp) {
     pubDiscovery(topic, d);
     strlcpy(mp.unit, e.stats.value.unit, sizeof(mp.unit));
   }
-  mp.dtype = e.stats.last_type;
+  mp.dtype = e.stats.ident_type;
   mp.cfg_done = true;
   mp.ann_extras = 0;  // (re)announce additional entities with the next publish
 }
@@ -940,7 +942,7 @@ void pollMeters(bool force_all) {
     MeterPub& mp = meterPub(e.cfg.id);
     if (g_cur.discovery) {
       const bool unit_changed = freshValue(e) && strcmp(mp.unit, e.stats.value.unit) != 0;
-      if (!mp.cfg_done || mp.dtype != e.stats.last_type || unit_changed) {
+      if (!mp.cfg_done || mp.dtype != e.stats.ident_type || unit_changed) {
         announceMeter(e, mp);
         char ann[96];
         loadAnnounced(ann, sizeof(ann));

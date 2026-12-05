@@ -41,6 +41,11 @@ struct DeviceEntry {
   uint8_t driver;           // wmbus::Driver selected for it
   uint8_t tpl_status;       // TPL status byte (if has_status)
   bool has_status;
+  // Identity triple (wmbus::Header::ident_*): differs from the link layer
+  // fields for meters behind a radio converter.
+  uint16_t ident_m;
+  uint8_t ident_version;
+  uint8_t ident_type;
   uint32_t first_ms;
   uint32_t last_ms;
   uint32_t count;           // frames with valid address block

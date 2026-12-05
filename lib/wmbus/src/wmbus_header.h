@@ -42,6 +42,19 @@ struct Header {
   bool has_afl = false;        // authentication and fragmentation layer (CI 0x90)
   uint16_t tpl_offset = 0;     // offset of the TPL CI byte (valid if has_tpl_ci)
   bool decrypted = false;      // payload was decrypted in place (wmbus_crypto)
+  // Address of the long TPL header (CI 0x72). Radio converters (type 0x37)
+  // and some gas modules carry the meter behind it.
+  bool has_tpl_addr = false;
+  uint16_t tpl_m_field = 0;
+  uint8_t tpl_version = 0;
+  uint8_t tpl_type = 0;
+  // Triple used to identify the device in the catalog: the link layer one,
+  // or the long TPL one if only that is known (wmbusmeters pickMeterDriver).
+  // Address, whitelist and decryption always use the link layer fields.
+  uint16_t ident_m = 0;
+  uint8_t ident_version = 0;
+  uint8_t ident_type = 0;
+  bool ident_inner = false;    // identity taken from the long TPL header
 };
 
 // Decode the 2-byte manufacturer code into three letters. Returns false if

@@ -526,11 +526,23 @@ void addValCand(ReadCtx& c, uint8_t storage, Quantity q, int8_t e, int32_t m, co
   if (c.nv < 6) c.vals[c.nv++] = {storage, q, e, m, unit};
 }
 
+// A single combinable VIFE that does not change what the value means
+// (EN 13757-3 table 15): 0x00 "no error" (ABB B23), 0x3A uncorrected meter
+// unit and 0x3E value at base conditions (gas meters, e.g. Itron Cyble Gas,
+// Diehl Aerius, Apator Unismart). Before 1.0.0-beta.2 such values were never
+// the main value.
+bool neutralVife(const Record& r) {
+  if (r.vife_count == 0) return true;
+  if (r.vife_count != 1 || r.vif_ext_table == 0xFF || r.vif_ext_table == 0x7C) return false;
+  const uint8_t q = r.vife0;  // extension bit clear: it is the only VIFE
+  return q == 0x00 || q == 0x3A || q == 0x3E;
+}
+
 bool readingCb(const Record& r, void* ctx) {
   ReadCtx& c = *static_cast<ReadCtx*>(ctx);
   Reading& rd = *c.rd;
   rd.records++;
-  const bool plain = r.tariff == 0 && r.subunit == 0 && r.vif_ext_table == 0 && r.vife_count == 0;
+  const bool plain = r.tariff == 0 && r.subunit == 0 && r.vif_ext_table == 0 && neutralVife(r);
   const bool inst = r.function == RecordFunction::Instantaneous;
   const bool base = plain && inst && r.storage == 0;
   const bool cumulative =
@@ -539,10 +551,10 @@ bool readingCb(const Record& r, void* ctx) {
   // MWh/GJ and volume in 100 m3 come from the extension table 0xFB (e.g.
   // Kamstrup Multical). On heat and cooling meters energy wins over a volume
   // that came first (before 1.0.0-beta.2 the volume became the main value).
-  const bool plain_fb = r.tariff == 0 && r.subunit == 0 && r.vife_count == 0 &&
+  const bool plain_fb = r.tariff == 0 && r.subunit == 0 && neutralVife(r) &&
                         (r.vif_ext_table == 0 || r.vif_ext_table == 0xFB);
   if (plain_fb && inst && r.storage == 0 && r.has_value && cumulative && !(r.flags & kRecNoPrimary)) {
-    const uint8_t t = c.h->device_type;
+    const uint8_t t = c.h->ident_type;
     const bool heat = t == 0x04 || t == 0x0A || t == 0x0B || t == 0x0C || t == 0x0D;
     if (!rd.has_value ||
         (heat && rd.value.quantity == Quantity::Volume && r.quantity == Quantity::Energy)) {
@@ -586,7 +598,7 @@ bool readingCb(const Record& r, void* ctx) {
   const bool base_any = inst && r.storage == 0 && r.tariff == 0 && r.subunit == 0 && !(r.flags & kRecSynthetic);
   auto flagDrv = [&]() {
     if (!c.flag_done) {
-      c.flag_drv = flagDriverFor(c.h->m_field, c.h->version, c.h->device_type);
+      c.flag_drv = flagDriverFor(c.h->ident_m, c.h->ident_version, c.h->ident_type);
       c.flag_done = true;
     }
     return c.flag_drv;
@@ -602,7 +614,7 @@ bool readingCb(const Record& r, void* ctx) {
       setNumber(ex.v[static_cast<size_t>(Extra::BatteryDays)], r);
     }
   }
-  if (base_any && r.has_value && r.quantity == Quantity::Voltage && r.vife_count == 0 && c.h->device_type != 0x02 &&
+  if (base_any && r.has_value && r.quantity == Quantity::Voltage && r.vife_count == 0 && c.h->ident_type != 0x02 &&
       fitsInt32(r.mantissa) && !ex.v[static_cast<size_t>(Extra::BatteryVoltage)].present)
     setNumber(ex.v[static_cast<size_t>(Extra::BatteryVoltage)], r);
   // Ei6500 detector head word (84 40 FF 2C): battery voltage and low battery bit.

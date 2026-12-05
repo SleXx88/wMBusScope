@@ -1167,3 +1167,46 @@ wmbusmeters ignoriert das Bit. Ohne belastbare Quelle zur Bedeutung bleibt das V
 
 **Status:** `test_catalog` auf dem Heltec V4: alle 10 Tests bestanden, 0 Fehlzuordnungen. Stufe 5 jetzt bei 59
 statt 34 Familien. Im Funkbetrieb ist die ELL-Entschlüsselung mangels eigenem Kamstrup-Zähler nicht geprüft.
+
+## D46 – Rauchwarnmelder, Strom, Gas und Sensoren gegen wmbusmeters geprüft (2026-12-05, Nutzerwunsch)
+
+Etappe 3 der Geräteprüfung (D44, D45). Grundlage wie dort: die öffentlichen Testtelegramme der
+wmbusmeters-Treiber (`f502bf0fca`), Vergleich des Hauptwerts auf dem Heltec V4.
+
+**Befunde:**
+* Die Firmware erkannte Geräte nur über die Kennung im Link-Layer-Kopf. Sitzt ein Zähler hinter einem
+  Funkaufsatz (Gerätetyp 0x37, bei GWF und Diehl 0x0E), ist das die Kennung des Aufsatzes, und kein Modell
+  wurde gefunden. wmbusmeters nimmt in diesem Fall die Kennung aus dem langen Transportkopf (`pickMeterDriver`:
+  Link-Layer zuerst, sonst TPL). In den Testdaten betrifft das 15 Familien, darunter Strom (EBZ), Gas (Elster,
+  GWF, Pipersberg), Wasser (Sensus iPERL, Diehl Hydrus, Zenner Minomess, GWF) und Wärme (Sharky, Apator ELF).
+* Gaszähler senden den Stand mit der kombinierbaren VIFE 0x3A (unkorrigiert) oder 0x3E (Normzustand), ABB B23
+  die Energie mit VIFE 0x00 („kein Fehler“). Solche Werte wurden nie Hauptwert.
+* Herstellerkennungen mit gesetztem Bit 15 galten als ungültig (offener Punkt aus D44). wmbusmeters blendet
+  das Bit bei Namen und Treibererkennung aus; ein reales Gerät dafür ist Sanxing S34U28 (KPL als 0xAE0C,
+  wmbusmeters Issue 2042). Damit gibt es jetzt eine belastbare Quelle, und das Verhalten wird übernommen.
+* Sanxing setzt nach der Mode-5-Entschlüsselung `60 9B` statt `2F 2F` an den Anfang; wmbusmeters prüft dann
+  das `2F 2F` am Ende. Eng auf KPL 01 02 begrenzt übernommen.
+* Kompakttelegramme (CI 0x79/0x7B) wurden im Referenztest als Fehlvergleich gezählt. Sie werden jetzt getrennt
+  gezählt und auf der Kompatibilitätsseite ausgewiesen. Stufe 5 heißt damit: alle vollständigen Telegramme
+  stimmen.
+* Security Mode 7 betrifft hier Hager-Rauchmelder, XEE, Elster und Pipersberg (Testtelegramme mit Mode 7
+  werden übersprungen). Rauchwarnmelder und Raumsensoren haben keinen kumulativen Hauptwert; dort wird nur
+  geprüft, dass die Datensätze lesbar sind (Ei6500 mit eigenem Decoder ist auf Stufe 5).
+
+**Geändert:**
+* `Header`: Adresse des langen Transportkopfs (`has_tpl_addr`, `tpl_m_field`, `tpl_version`, `tpl_type`) und
+  Identitäts-Tripel `ident_m/ident_version/ident_type/ident_inner`, gesetzt von `resolveIdentity()` im Katalog.
+  Genutzt für Modell, Geräteklasse, Statusflags, Wärmevorrang, Geräteliste, Zählerstatistik und Home Assistant
+  (Hersteller, Modell, device_class). API-Feld `identity_from_tpl`.
+* `decodeManufacturer`, `manufacturerName`, `identify`: Bit 15 wird ausgeblendet; `m_field` bleibt roh.
+* Hauptwert und Stichtagswerte: eine einzelne VIFE 0x00, 0x3A oder 0x3E gilt als neutral.
+* Mode 5: Sanxing-Ausnahme in `decryptTpl`, der Marker wird durch Füllbytes ersetzt.
+* Referenztest: Zuordnung nach der Entschlüsselung über das Identitäts-Tripel, Zähler `compact` und `inner`.
+  Neuer Test `test_inner_identity_and_neutral_vife` (Elster hinter Funkaufsatz, PadPuls M2, ABB B23, KPL mit
+  Bit 15).
+
+**Status:** `test_catalog` (11 Tests) und `test_wmbus` auf dem Heltec V4 bestanden, 0 Fehlzuordnungen. Stufe 5
+bei 71 statt 59 Familien (neu: ABB B23, Aerius, Cyble Gas, Unismart, Elster, GWF Gas, Omnipower, Sanxing,
+PadPuls M2, Kamstrup Multical Wärme, Zenner Minomess, Apator ELF). Offen bleiben Security Mode 7,
+Kompakttelegramme und die herstellereigenen Formate aus D45; Techem TSD2 (Rauchmelder) hat ebenfalls ein
+eigenes Format ohne Decoder. Nichts davon ist im Funkbetrieb geprüft.

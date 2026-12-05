@@ -305,7 +305,18 @@ Security decryptTpl(uint8_t* d, size_t len, Header& h, const uint8_t* key) {
     memset(iv + 8, h.access_no, 8);
     aesCbcDecrypt(key, iv, d + apl, n);
     secureZero(iv, sizeof(iv));
-    if (d[apl] != 0x2F || d[apl + 1] != 0x2F) return Security::DecryptFailed;
+    if (d[apl] != 0x2F || d[apl + 1] != 0x2F) {
+      // Sanxing S34U28 (KPL 01 02) puts a fixed 60 9B where OMS expects the
+      // 2F 2F check bytes; the 2F 2F filler at the end of the telegram
+      // confirms the key instead (wmbusmeters buggy_sanxing_609B). The
+      // marker is replaced by filler so the records parse as usual.
+      const bool sanxing = (h.m_field & 0x7FFF) == 0x2E0C && h.version == 0x01 && h.device_type == 0x02 &&
+                           d[apl] == 0x60 && d[apl + 1] == 0x9B && len >= apl + 4 && d[len - 2] == 0x2F &&
+                           d[len - 1] == 0x2F;
+      if (!sanxing) return Security::DecryptFailed;
+      d[apl] = 0x2F;
+      d[apl + 1] = 0x2F;
+    }
     h.decrypted = true;
     return Security::Decrypted;
   }

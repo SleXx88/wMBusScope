@@ -296,8 +296,12 @@ uint32_t median(uint32_t* v, size_t n) {
 
 // Identification from the header triple (flash catalog, see wmbus_catalog.h).
 // compact: device list pages (heap) - no family id, certainty only with a model.
-void fillIdentity(JsonObject o, uint16_t m, uint8_t version, uint8_t type, uint8_t driver_hint, bool compact = false) {
+// inner: the triple comes from the long TPL header (meter behind a radio
+// converter, wmbus::Header::ident_inner).
+void fillIdentity(JsonObject o, uint16_t m, uint8_t version, uint8_t type, uint8_t driver_hint, bool compact = false,
+                  bool inner = false) {
   const wmbus::Identification id = wmbus::identify(m, version, type, static_cast<wmbus::Driver>(driver_hint));
+  if (inner) o["identity_from_tpl"] = true;
   if (id.manufacturer_name) o["manufacturer_name"] = id.manufacturer_name;
   else o["manufacturer_name"] = nullptr;
   o["device_class"] = wmbus::toString(id.cls);
@@ -356,7 +360,7 @@ void fillMeter(JsonObject o, const scanner::MeterEntry& e) {
   else o["security_mode"] = nullptr;
   o["address_changes"] = s.address_changes;
   fillSecurity(o, s.last_security);
-  fillIdentity(o, wmbus::encodeManufacturer(s.last_manufacturer), s.last_version, s.last_type, s.last_driver);
+  fillIdentity(o, s.ident_m, s.ident_version, s.ident_type, s.last_driver, false, s.ident_inner);
   fillValue(o, s.value, now);
   if (s.value.has_value && !s.value.restored)
     o["value_source"] = s.value.from_walk_by ? "qds_walk_by" : "data_record";
@@ -480,7 +484,7 @@ void fillTelegram(JsonObject o, const scanner::TelegramRecord& r, bool with_valu
   o["access_no"] = h.access_no;
   o["decode_status"] = scanner::toString(r.decode);
   fillSecurity(o, r.security);
-  fillIdentity(o, h.m_field, h.version, h.device_type, r.driver);
+  fillIdentity(o, h.ident_m, h.ident_version, h.ident_type, r.driver, false, h.ident_inner);
   // Decoded data (own telegrams): re-strip the stored link layer and decrypt
   // it again with the stored key (RAM only, the key is never returned).
   if (!with_decoded) {
@@ -710,7 +714,8 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
       else if (sec == wmbus::Security::None) o["encrypted"] = false;
       else o["encrypted"] = nullptr;
       fillSecurity(o, d.security);
-      fillIdentity(o, d.m_field, d.version, d.device_type, d.driver, true);
+      fillIdentity(o, d.ident_m, d.ident_version, d.ident_type, d.driver, true,
+                   d.ident_m != (d.m_field & 0x7FFF) || d.ident_version != d.version || d.ident_type != d.device_type);
       if (d.has_status) {  // TPL status byte; decoded form via /telegrams (own meters)
         snprintf(t, sizeof(t), "0x%02X", d.tpl_status);
         o["status_byte"] = t;
