@@ -2,7 +2,9 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
-## Noch nicht veröffentlicht
+## 1.0.0-beta.2 (2026-12-05)
+
+Schwerpunkt ist die Geräteerkennung: Hersteller, Wasser, Wärme, Heizkostenverteiler, Rauchwarnmelder, Strom, Gas und Sensoren wurden gegen wmbusmeters geprüft, dazu kommen sechs weitere Boards und die ELL-Verschlüsselung. Wer die T3 Dateien aus beta.1 nutzt, sollte die neue `…-web.bin` flashen, dort kam die API-Beschreibung nur abgeschnitten an.
 
 * Sechs weitere Boards mit dem gleichen 0,96 Zoll OLED: Heltec WiFi LoRa 32 V1, V2 und V3, LILYGO T3-S3 V1.x mit SX1262 oder SX1276 und LILYGO T3 V1.6.1 in der Ausführung mit TCXO. Die Pinbelegungen stammen aus den Unterlagen der Hersteller und wurden mit einer zweiten Quelle abgeglichen. Auf Hardware getestet ist keines davon, Rückmeldungen sind willkommen.
 * Der SX1276 Treiber kann jetzt einen TCXO statt eines Quarzes nutzen (nötig für die T3 V1.6.1 TCXO Ausführung).

@@ -49,8 +49,33 @@ def version():
 
 def flash_args(env):
     """chip, mode, freq, size and the extra images (offset, path) from PlatformIO's upload command."""
-    r = run([PIO, "run", "-e", env, "-t", "upload", "-v", "--upload-port", "COM_NONE"], check=False)
+    dry = [PIO, "run", "-e", env, "-t", "upload", "-v", "--upload-port", "COM_NONE"]
+    r = run(dry, check=False)
     line = next((l for l in (r.stdout + r.stderr).splitlines() if "write_flash" in l), None)
+    if not line:
+        # Boards with native USB (T3-S3) first reset via a 1200 baud touch and wait for the port
+        # to come back; that aborts on the dummy port before the esptool command is printed. Retry
+        # with both switched off in platformio.ini (empty value = off, PlatformIO tests the string
+        # for truth) and restore the file afterwards. A separate config via `pio run -c` breaks
+        # the build of firmware.bin.
+        ini_path = os.path.join(ROOT, "platformio.ini")
+        with open(ini_path, "rb") as f:
+            original = f.read()
+        head = f"[env:{env}]".encode()
+        off = b"\nboard_upload.use_1200bps_touch =\nboard_upload.wait_for_upload_port ="
+        try:
+            with open(ini_path, "wb") as f:
+                f.write(original.replace(head, head + off, 1))
+            # Build first without -v: SCons fails to print the firmware.bin step verbosely when
+            # the changed options force it to run again.
+            run([PIO, "run", "-e", env])
+            r = run(dry, check=False)
+        finally:
+            with open(ini_path, "wb") as f:
+                f.write(original)
+        # The restored configuration clears the build folder again; rebuild so the images exist.
+        run([PIO, "run", "-e", env])
+        line = next((l for l in (r.stdout + r.stderr).splitlines() if "write_flash" in l), None)
     if not line:
         sys.exit(f"{env}: upload command not found")
     chip = re.search(r"--chip (\S+)", line).group(1)
@@ -94,8 +119,9 @@ def main():
         name, desc, status = BOARDS[env]
         print(f"== {env}")
         run([PIO, "run", "-e", env])
-        run([PIO, "run", "-e", env, "-t", "buildfs"])
         chip, mode, freq, size, images = flash_args(env)
+        # after flash_args: a changed configuration makes PlatformIO clear the build folder
+        run([PIO, "run", "-e", env, "-t", "buildfs"])
         build = os.path.join(ROOT, ".pio", "build", env)
         app = next(p for o, p in images if int(o, 16) == 0x10000)
         base = f"wmbusscope-{ver}-{name}"
