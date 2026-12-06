@@ -7,6 +7,9 @@
 
 [![Release](https://img.shields.io/github/v/release/SleXx88/wMBusScope?include_prereleases&sort=semver&logo=github&label=Release&color=orange)](https://github.com/SleXx88/wMBusScope/releases)
 [![Downloads](https://img.shields.io/github/downloads/SleXx88/wMBusScope/total?logo=github&label=Downloads)](https://github.com/SleXx88/wMBusScope/releases)
+[![Sterne](https://img.shields.io/github/stars/SleXx88/wMBusScope?logo=github&label=Sterne)](https://github.com/SleXx88/wMBusScope/stargazers)
+[![Issues](https://img.shields.io/github/issues/SleXx88/wMBusScope?logo=github&label=Issues)](https://github.com/SleXx88/wMBusScope/issues)
+[![Letzter Commit](https://img.shields.io/github/last-commit/SleXx88/wMBusScope?logo=github&label=Letzter%20Commit)](https://github.com/SleXx88/wMBusScope/commits/main)
 [![Lizenz](https://img.shields.io/github/license/SleXx88/wMBusScope?label=Lizenz)](LICENSE)
 ![Plattform](https://img.shields.io/badge/Plattform-ESP32%20868%20MHz-blue)
 
