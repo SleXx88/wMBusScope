@@ -2,6 +2,10 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## 1.0.0-beta.4 (2026-12-06)
+
+* Behoben: Ein Telegramm mit einer sehr langen DIFE-Kette (ab dem neunten Erweiterungsfeld) löste im Parser eine Bitverschiebung über die Breite eines 32-Bit-Werts hinaus aus (undefiniertes Verhalten). Die betroffene Speichernummer wurde ohnehin nie über die ersten acht Stellen hinaus genutzt; der Parser liest die Kette jetzt sauber zu Ende. Auf der ESP32-Hardware war kein Absturz auslösbar, der Empfang und die Zählerfilterung waren nicht betroffen. Dank an den Hinweisgeber auf GitHub.
+
 ## 1.0.0-beta.3 (2026-12-06)
 
 * Behoben: Ein Kommando über USB, das während des Starts ankam, brachte die Firmware zum Absturz. Im abgesicherten Modus stürzte schon `status` über USB jedes Mal ab, damit war der Recovery-Weg blockiert. Die Firmware antwortet jetzt in beiden Fällen.

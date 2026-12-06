@@ -17,7 +17,7 @@ wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip eine
 
 Alles läuft lokal auf dem kleinen Board. Es gibt keine Cloud, kein Konto und keine App. Das Board sendet nichts auf 868 MHz, es empfängt nur.
 
-Aktuelle Version: **1.0.0-beta.3**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
+Aktuelle Version: **1.0.0-beta.4**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
 
 ![Dashboard der Weboberfläche](docs/screenshots/dashboard.png)
 
@@ -181,7 +181,7 @@ Wer nichts selbst bauen will, nimmt die fertigen Dateien aus den [Releases](http
 
 Geflasht wird mit esptool (`python -m pip install esptool`) oder direkt im Browser mit dem [ESP Web Flasher von Espressif](https://espressif.github.io/esptool-js/) in Chrome oder Edge. Die genauen Befehle je Board stehen in der Datei `FLASHEN.txt` im Release, für den Heltec V4 sieht die Erstinstallation zum Beispiel so aus:
 ```
-python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-1.0.0-beta.3-heltec-v4-komplett.bin 0xef0000 wmbusscope-1.0.0-beta.3-heltec-v4-web.bin
+python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-1.0.0-beta.4-heltec-v4-komplett.bin 0xef0000 wmbusscope-1.0.0-beta.4-heltec-v4-web.bin
 ```
 
 ### Selbst bauen

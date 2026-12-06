@@ -279,6 +279,32 @@ void test_records_encrypted_and_errors() {
   TEST_ASSERT_FALSE(hv);
 }
 
+// A record whose DIF carries a long chain of DIFEs. From the ninth DIFE the
+// storage shift (1 + 4*nd) reaches 33 bits; the parser must not shift a
+// uint32_t by >= 32 (undefined behaviour) and must still find the VIF and
+// decode the value that follows. Synthetic, constructed here.
+void test_records_long_dife_chain() {
+  uint8_t apl[1 + 9 + 1 + 4];
+  size_t o = 0;
+  apl[o++] = 0x84;                       // DIF: ext bit set, dfield 4 (32-bit int)
+  for (int i = 0; i < 8; ++i) apl[o++] = 0x8F;  // 8 DIFEs, continuation + storage nibble
+  apl[o++] = 0x0F;                       // 9th DIFE (nd == 8 -> shift 33), chain ends
+  apl[o++] = 0x13;                       // VIF: volume, 10^-3 m³
+  apl[o++] = 0x39; apl[o++] = 0x30; apl[o++] = 0x00; apl[o++] = 0x00;  // 12345 LE
+  struct C {
+    static bool cb(const Record& r, void* c) {
+      int* k = static_cast<int*>(c);
+      k[0]++;
+      if (r.quantity == Quantity::Volume && r.mantissa == 12345 && r.data_len == 4) k[1] = 1;
+      return true;
+    }
+  };
+  int k[2] = {0, 0};
+  TEST_ASSERT_EQUAL(DecodeResult::Ok, parseRecords(apl, sizeof(apl), C::cb, k));
+  TEST_ASSERT_EQUAL(1, k[0]);  // exactly one record, chain fully consumed
+  TEST_ASSERT_EQUAL(1, k[1]);  // value after the chain still decoded
+}
+
 void test_records_hca_and_energy() {
   const uint8_t apl[] = {0x0B, 0x6E, 0x34, 0x12, 0x00,        // HCA BCD6: 1234
                          0x04, 0x06, 0x10, 0x27, 0x00, 0x00}; // energy kWh (VIF 06: 10^3 Wh): 10000 kWh
@@ -441,6 +467,7 @@ static void runAll() {
   RUN_TEST(test_records_reading);
   RUN_TEST(test_records_storage_and_dates);
   RUN_TEST(test_records_encrypted_and_errors);
+  RUN_TEST(test_records_long_dife_chain);
   RUN_TEST(test_records_hca_and_energy);
   RUN_TEST(test_format_decimal);
   RUN_TEST(test_extras_synthetic_records);

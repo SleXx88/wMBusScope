@@ -279,7 +279,14 @@ DecodeResult parseRecords(const uint8_t* apl, size_t len, RecordCallback cb, voi
       if (p >= len) return DecodeResult::Truncated;
       if (nd >= 10) return DecodeResult::UnsupportedFormat;
       const uint8_t dife = apl[p++];
-      r.storage |= static_cast<uint32_t>(dife & 0x0F) << (1 + 4 * nd);
+      // Storage number: DIF bit 6 is the LSB, each DIFE adds 4 bits at bit
+      // (1 + 4*nd). Only accumulate while the shift stays inside the 32-bit
+      // field; from the ninth DIFE (nd == 8) the shift would reach 33 and be
+      // undefined behaviour. The firmware uses only storage < 256 anyway, so
+      // the dropped high bits never matter; keep consuming the chain so the
+      // VIF that follows is still found.
+      const unsigned storage_shift = 1u + 4u * static_cast<unsigned>(nd);
+      if (storage_shift < 32) r.storage |= static_cast<uint32_t>(dife & 0x0F) << storage_shift;
       r.tariff |= static_cast<uint8_t>(((dife >> 4) & 0x03) << (2 * nd));
       r.subunit |= static_cast<uint8_t>(((dife >> 6) & 0x01) << nd);
       ext = dife & 0x80;
