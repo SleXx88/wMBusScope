@@ -74,6 +74,7 @@ class Sx1276 final : public Driver {
 
   const DriverInfo& info() const override { return info_; }
   ProbeResult probe() override;
+  WiringResult testWiring(const ProfileParams& p) override;
   bool supports(const ProfileParams& p) const override;
   void bandwidths(const ProfileParams& p, uint32_t& rx_hz, uint32_t& afc_hz) const override {
     rx_hz = rxBwHz(p.reg_rxbw);

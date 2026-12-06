@@ -2,6 +2,10 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## Unveröffentlicht
+
+* Vorbereitung für Eigenbau-Hardware: Funkchip (SX1276 oder SX1262) und Pins lassen sich in einer eigenen Firmware für ESP32 und ESP32-S3 zur Laufzeit einstellen, vorerst über USB, API und `tools/wmbusscope.py hardware`. Eine neue Belegung wird beim Neustart geprüft und nur übernommen, wenn sie funktioniert. Fertige Dateien und eine Einrichtung in der Weboberfläche folgen später.
+
 ## 1.0.0-beta.4 (2026-12-06)
 
 * Behoben: Ein Telegramm mit einer sehr langen DIFE-Kette (ab dem neunten Erweiterungsfeld) löste im Parser eine Bitverschiebung über die Breite eines 32-Bit-Werts hinaus aus (undefiniertes Verhalten). Die betroffene Speichernummer wurde ohnehin nie über die ersten acht Stellen hinaus genutzt; der Parser liest die Kette jetzt sauber zu Ende. Auf der ESP32-Hardware war kein Absturz auslösbar, der Empfang und die Zählerfilterung waren nicht betroffen. Dank an den Hinweisgeber für die Analyse.

@@ -555,6 +555,7 @@ async function refreshDashboard() {
     scan_stopped: 'Funkempfang ist gestoppt.', radio_queue_drops: 'Frames gingen in der internen Queue verloren.',
     fifo_overruns: 'FIFO-Überläufe im Funkchip aufgetreten.', mqtt_disconnected: 'MQTT ist aktiv, aber seit über 5 Minuten nicht mit dem Broker verbunden – Home Assistant erhält keine Werte.',
     time_not_synced: 'Uhrzeit nicht synchronisiert (kein NTP) – Zeitangaben relativ zur Laufzeit.', low_heap: 'Wenig freier Arbeitsspeicher.',
+    radio_not_configured: 'Noch kein Funkmodul eingerichtet: Funkchip und Pins fehlen.',
     radio_not_detected: 'Funkchip nicht erkannt.', radio_error: 'Funkchip im Fehlerzustand.',
   };
   $('#warnings').innerHTML = [...h.errors.map((w) => `<div class="notice err">${esc(warnText[w] || w)}</div>`),

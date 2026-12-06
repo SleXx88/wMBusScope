@@ -623,7 +623,7 @@ bool tryMountFlash() {
 
 bool tryMount() {
   if (isFlash()) return tryMountFlash();
-  const board::Profile& p = board::kProfile;
+  const board::Profile& p = board::profile();
   if (!g_spi_started) {
     g_spi.begin(p.sd_sck, p.sd_miso, p.sd_mosi, -1);
     g_spi_started = true;
@@ -1207,7 +1207,7 @@ double roundTo(double v, uint8_t dec) {
 // ---------------------------------------------------------------------------
 void begin() {
   core::lazyMutex(g_mux);  // may already exist: a command can arrive first
-  if (board::kProfile.sd_cs >= 0) {
+  if (board::profile().sd_cs >= 0) {
     g_medium = Medium::Sd;
     g_mount = "/sd";
   } else if (esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, kFlashLabel)) {
@@ -1277,7 +1277,7 @@ void fillStatus(JsonObject o) {
   const Settings s = settings();
   o["state"] = toString(g_st.state);
   o["medium"] = medium();
-  o["present_in_profile"] = board::kProfile.sd_cs >= 0;
+  o["present_in_profile"] = board::profile().sd_cs >= 0;
   static const char* const types[] = {"none", "mmc", "sd", "sdhc", "unknown"};
   o["card_type"] = isFlash() ? "flash" : types[g_st.card_type < 5 ? g_st.card_type : 4];
   o["card_bytes"] = g_st.card_bytes;
@@ -1317,11 +1317,11 @@ void fillStatus(JsonObject o) {
   }
   if (isFlash()) return;  // no pins
   JsonObject pins = o["pins"].to<JsonObject>();
-  pins["sck"] = board::kProfile.sd_sck;
-  pins["miso"] = board::kProfile.sd_miso;
-  pins["mosi"] = board::kProfile.sd_mosi;
-  pins["cs"] = board::kProfile.sd_cs;
-  pins["shares_radio_spi"] = board::kProfile.sd_shares_radio_spi;
+  pins["sck"] = board::profile().sd_sck;
+  pins["miso"] = board::profile().sd_miso;
+  pins["mosi"] = board::profile().sd_mosi;
+  pins["cs"] = board::profile().sd_cs;
+  pins["shares_radio_spi"] = board::profile().sd_shares_radio_spi;
 }
 
 Result applyConfig(JsonObjectConst in) {

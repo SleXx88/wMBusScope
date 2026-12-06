@@ -9,7 +9,7 @@
 namespace board {
 
 struct FrontendState {
-  const char* type = "none";  // "none", "GC1109", "KCT8103L"
+  const char* type = "none";  // "none", "GC1109", "KCT8103L", "rxen"
   bool lna = false;           // RX path through the front end's LNA
   const char* source = "profile";  // how the type was determined
 };

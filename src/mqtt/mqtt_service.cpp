@@ -392,7 +392,7 @@ void addGatewayDevice(JsonObject dev) {
   dev["identifiers"].to<JsonArray>().add(g_node);
   dev["name"] = "wMBusScope";
   dev["manufacturer"] = "wMBusScope (DIY)";
-  dev["model"] = board::kProfile.name;
+  dev["model"] = board::profile().name;
   dev["sw_version"] = MS_FW_VERSION;
   if (net::staConnected()) {
     char url[40];

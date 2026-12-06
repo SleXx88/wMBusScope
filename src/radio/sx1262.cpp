@@ -53,6 +53,7 @@ constexpr uint8_t kFallbackStdbyXosc = 0x30;
 constexpr uint8_t kRxGainBoosted = 0x96;
 constexpr uint16_t kIrqRxDone = 0x0002;
 constexpr uint16_t kIrqSyncWordValid = 0x0008;
+constexpr uint16_t kIrqTimeout = 0x0200;
 constexpr uint8_t kModeStdbyRc = 2, kModeStdbyXosc = 3, kModeRx = 5;  // status bits 6:4
 // Preamble detector length (SetPacketParams, datasheet 13.4.6.3): 0x04 = 8 bit,
 // 0x05 = 16 bit. 16 bit since 0.9.8: crossover test with two Heltec V4
@@ -242,6 +243,42 @@ ProbeResult Sx1262::probe() {
     writeReg(reg::SyncWord0, old);
     r.write_readback_ok = (a == 0x5A && b == 0xA5);
   }
+  return r;
+}
+
+WiringResult Sx1262::testWiring(const ProfileParams& prof) {
+  writeReg(reg::SyncWord0, 0x5A);
+  hardReset();
+  if (readReg(reg::SyncWord0) == 0x5A) return WiringResult::ResetNoEffect;
+  // BUSY is high for the whole calibration (~3.5 ms).
+  if (!lineIs(p_.radio_busy, false)) return WiringResult::BusyNoSignal;
+  cmd1(op::Calibrate, kCalibrateAll);
+  if (!lineIs(p_.radio_busy, true)) return WiringResult::BusyNoSignal;
+  delay(10);
+  if (!lineIs(p_.radio_busy, false)) return WiringResult::BusyNoSignal;
+
+  if (!configure(prof)) return WiringResult::ChipSetup;
+  // DIO1: a 1 ms receive window that ends with the timeout interrupt.
+  const uint8_t dio[8] = {static_cast<uint8_t>(kIrqTimeout >> 8), static_cast<uint8_t>(kIrqTimeout & 0xFF),
+                          static_cast<uint8_t>(kIrqTimeout >> 8), static_cast<uint8_t>(kIrqTimeout & 0xFF),
+                          0, 0, 0, 0};
+  const uint8_t clr[2] = {0xFF, 0xFF};
+  cmd(op::SetDioIrqParams, dio, 8);
+  WiringResult r = WiringResult::Ok;
+  for (int round = 0; round < 2 && r == WiringResult::Ok; ++round) {
+    cmd(op::ClearIrqStatus, clr, 2);
+    if (!lineIs(p_.radio_dio1, false)) {
+      r = WiringResult::IrqNoSignal;
+      break;
+    }
+    const uint8_t to[3] = {0, 0, 64};  // x 15.625 us
+    cmd(op::SetRx, to, 3);
+    delay(20);
+    if (!(irqStatus() & kIrqTimeout)) r = WiringResult::ChipSetup;
+    else if (!lineIs(p_.radio_dio1, true)) r = WiringResult::IrqNoSignal;
+  }
+  cmd(op::ClearIrqStatus, clr, 2);
+  cmd1(op::SetStandby, kStandbyRc);  // configure() restores the interrupt mask
   return r;
 }
 

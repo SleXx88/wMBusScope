@@ -1242,3 +1242,36 @@ erkennbar sein.
 
 **Status:** 140 Familien, davon 122 mit Werten (1 mit echtem Gerät, 71 mit Testtelegrammen, 50 ungeprüft),
 18 nur erkannt. Keine Firmwareänderung.
+
+## D48 – Eigenbau-Hardware, Phase 1: Funkchip und Pins zur Laufzeit (2026-12-06, Nutzerwunsch)
+
+**Auftrag:** Selbst verdrahtete ESP32 mit Funkmodul sollen ohne eigenen Build laufen, später auch mit CC1101
+(`docs/PLAN_EIGENBAU.md`). Phase 1 schafft die Grundlage mit den beiden vorhandenen Treibern.
+
+**Entscheidung:**
+* Je ESP-Typ eine Firmware (`custom_esp32`, `custom_esp32s3`, Flag `MS_BOARD_CUSTOM`) mit beiden Treibern. Zugriff
+  auf das Profil überall über `board::profile()`. Feste Boards liefern dort weiter ihre Konstante.
+* Beide nutzen die Aufteilung für 4 MB und laufen so auf jeder üblichen Flashgröße. Auf größeren Boards entfällt
+  dafür die Aufzeichnung im internen Flash.
+* Einstellung, Kandidat und Testzustand liegen als ein Block im NVS (`ms_hw`), damit nie eine halbe Belegung gilt.
+  Der Zustand „wird getestet“ wird gespeichert, bevor ein Pin geschaltet wird. Ein Absturz führt deshalb sicher zur
+  vorherigen Belegung zurück. Nach drei Neustarts ohne Ergebnis gilt der Test als gescheitert.
+* Übernommen wird erst nach Chipkennung, Verdrahtungstest und 60 s stabilem Lauf.
+* Der Verdrahtungstest lässt den Chip seine Leitungen selbst umschalten: RESET über ein Register, das danach gelöscht
+  sein muss, DIO1 des SX1276 über den FIFO-Füllstand im Standby, BUSY des SX1262 während der Kalibrierung, DIO1 des
+  SX1262 über einen Empfang von 1 ms mit Timeout. Gelesen wird gegen den internen Pull-Widerstand, damit ein offener
+  Pin nicht zufällig besteht. Gesendet wird nie.
+* RXEN liegt fest auf HIGH, TXEN fest auf LOW.
+* Antwortet der erwartete Chip nicht, sucht die Firmware an denselben Pins nach SX127x, SX126x und CC1101 und nennt
+  den gefundenen. Der SX127x kommt zuerst, weil die CC1101-Abfrage dort Register beschreiben würde.
+* Belegte Pins je Modul erkennt die Firmware selbst: GPIO 16/17 beim ESP32-PICO und bei vorhandenem PSRAM, GPIO 33
+  bis 37 bei S3-Modulen mit Octal-PSRAM (eFuse).
+* Auf dem S3 hört die serielle Schnittstelle auf nativem USB und UART0 und antwortet dort, woher die letzte Anfrage
+  kam.
+* Ein nicht eingerichtetes Funkmodul ist eine Warnung (`radio_not_configured`), kein Fehler.
+
+**Nicht enthalten:** Bedienung in der Weboberfläche, Einrichtung ohne Display, Release-Dateien (Phase 3), CC1101
+(Phase 2). README, Hilfe und Info bleiben bis zur Veröffentlichung unverändert, weil Nutzer die Firmware vorher nicht
+bekommen. Der Plan hat dafür einen eigenen Doku-Abschluss.
+
+**Status:** auf T3 V1.6 und Heltec V4.2 geprüft, siehe `docs/TEST_REPORT.md`.

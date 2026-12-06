@@ -139,7 +139,7 @@ Hw effectiveHw(const Config& c) {
   if (c.custom_hw) {
     h = {c.sda >= 0 && c.scl >= 0, c.driver, c.geometry, c.addr, c.sda, c.scl, c.rst, c.i2c_hz};
   } else {
-    const auto& p = board::kProfile;
+    const auto& p = board::profile();
     int8_t rst = p.oled_rst;
     if (isPico() && (rst == 16 || rst == 17)) rst = -1;  // never drive embedded flash lines
     h = {p.i2c_sda >= 0 && p.i2c_scl >= 0, 0, 0, 0, p.i2c_sda, p.i2c_scl, rst, 400000};
@@ -572,7 +572,7 @@ void pageSystem() {
     snprintf(line, sizeof(line), "%02d:%02d  %02d.%02d.%04d", t.tm_hour, t.tm_min, t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
     txt(0, 33, line);
   }
-  txt(0, 44, board::kProfile.id);
+  txt(0, 44, board::profile().id);
 }
 
 // ---- consumption pages (0.9.14) -------------------------------------------------------
@@ -1206,7 +1206,7 @@ void fillStatus(JsonObject o, bool with_gpio) {
   hw["sda"] = s.sda;
   hw["scl"] = s.scl;
   hw["rst"] = s.rst;
-  const auto& p = board::kProfile;
+  const auto& p = board::profile();
   hw["board_has_display"] = p.i2c_sda >= 0;
   hw["board_sda"] = p.i2c_sda;
   hw["board_scl"] = p.i2c_scl;

@@ -25,6 +25,9 @@
 // Vext power switch, the RF
 // front-end control pins (board/frontend.cpp) and the status LED
 // (board/status_led.cpp) where a profile names them.
+//
+// Self-built hardware (MS_BOARD_CUSTOM) has no fixed profile: radio chip and
+// pins come from the settings at boot (board/custom_hw.cpp).
 
 #include <stdint.h>
 
@@ -60,6 +63,9 @@ struct Profile {
   int8_t vext = -1;            // switched supply for OLED/peripherals, -1 = none
   bool vext_on_low = true;     // level that switches Vext on
   Frontend frontend = Frontend::None;
+  // ---- antenna switch lines of radio modules (self-built hardware) ----
+  int8_t radio_rxen = -1;      // held HIGH (receive path on)
+  int8_t radio_txen = -1;      // held LOW (transmit path always off)
 };
 
 #if defined(MS_BOARD_T3_V1_6)
@@ -200,8 +206,21 @@ constexpr Profile kProfile = {
     0x02, true,
     36, true,
     Frontend::HeltecV4};
+#elif defined(MS_BOARD_CUSTOM)
+// no constant: see profile() below
 #else
 #error "No wMBusScope board profile selected (MS_BOARD_*)"
 #endif
+
+// The profile in use. Self-built hardware: valid after customBegin(), constant
+// until the next restart.
+#ifdef MS_BOARD_CUSTOM
+const Profile& profile();
+#else
+static inline const Profile& profile() { return kProfile; }
+#endif
+
+// False only on self-built hardware before the wiring has been entered.
+inline bool radioConfigured() { return profile().radio_cs >= 0; }
 
 }  // namespace board

@@ -96,7 +96,7 @@ void sdFeature(JsonObject f, const char* key, bool needs_logging) {
 
 void fillCapabilityFeatures(JsonObject f) {
   const auto& a = app::ctx();
-  const auto& p = board::kProfile;
+  const auto& p = board::profile();
   const bool safe = a.safe_mode;
   char buf[200];
 
@@ -106,7 +106,9 @@ void fillCapabilityFeatures(JsonObject f) {
     feat(f, "mode_c1", "available");
     feat(f, "mode_t1", "available");
   } else {
-    if (a.hw.radio.ident[0])
+    if (!board::radioConfigured())
+      snprintf(buf, sizeof(buf), "Noch kein Funkmodul eingerichtet: Funkchip und Pins eintragen");
+    else if (a.hw.radio.ident[0])
       snprintf(buf, sizeof(buf), "Funkchip %s antwortet nicht wie erwartet an den Pins des Boardprofils (Kennung \"%s\")",
                p.radio_family, a.hw.radio.ident);
     else
@@ -210,7 +212,7 @@ void fillCapabilityResources(JsonObject o) {
 
 void fillCapabilityHardware(JsonObject o) {
   const auto& a = app::ctx();
-  const auto& p = board::kProfile;
+  const auto& p = board::profile();
   core::fillInventory(o, a.inv);
   JsonObject r = o["radio"].to<JsonObject>();
   r["expected_family"] = p.radio_family;

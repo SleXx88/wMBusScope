@@ -17,6 +17,7 @@
 #include "core/log_ring.h"
 #include "core/system_info.h"
 #include "display/oled.h"
+#include "board/custom_hw.h"
 #include "board/status_led.h"
 #include "mail/mail_service.h"
 #include "mqtt/mqtt_service.h"
@@ -646,7 +647,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     JsonArray p = data["token_required_for"].to<JsonArray>();
     if (core::kTokenAuthEnabled)
       for (const char* c : {"network_set", "network_confirm", "network_rollback", "network_reset", "restart", "access_set",
-                            "meter_key_set", "meter_key_clear"})
+                            "meter_key_set", "meter_key_clear", "hardware_set", "hardware_test", "hardware_reset"})
         p.add(c);
     data["note"] = !core::kTokenAuthEnabled ? "token authentication is switched off in this firmware (local network only)"
                    : core::authAccessMode() == core::AccessMode::Open
@@ -925,10 +926,12 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     JsonArray w = data["warnings"].to<JsonArray>();
     JsonArray e = data["errors"].to<JsonArray>();
     JsonArray info = data["info"].to<JsonArray>();  // normal conditions, do not degrade status
-    if (!app.hw.radio.family_ok) e.add("radio_not_detected");
+    const bool configured = board::radioConfigured();  // false: self-built hardware before its setup
+    if (!configured) w.add("radio_not_configured");
+    else if (!app.hw.radio.family_ok) e.add("radio_not_detected");
     if (app.safe_mode) e.add("safe_mode_after_crashes");
     if (s.state == scanner::RadioState::Error) e.add("radio_error");
-    if (s.state == scanner::RadioState::Stopped) w.add("scan_stopped");
+    if (configured && s.state == scanner::RadioState::Stopped) w.add("scan_stopped");
     if (c.queue_drops.load()) w.add("radio_queue_drops");
     if (c.fifo_overruns.load()) w.add("fifo_overruns");
     // The RAM ring keeps the newest 32 own telegrams; overwriting older ones
@@ -941,8 +944,8 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     return {};
   }
   if (!strcmp(cmd, "capabilities")) {
-    data["board_profile"] = board::kProfile.id;
-    data["radio_chip"] = board::kProfile.radio_family;
+    data["board_profile"] = board::profile().id;
+    data["radio_chip"] = board::profile().radio_family;
     data["radio_detected"] = app.hw.radio.family_ok;
     JsonArray a = data["radio_profiles"].to<JsonArray>();
     for (size_t i = 0; i < radio::kProfileCount; ++i) {
@@ -963,8 +966,13 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     i["oled"] = app.hw.oled_present;
     i["display_settings"] = true;  // /display: pages, on-time, night mode, button, custom hardware
     i["status_led"] = true;        // /led: patterns, brightness, night, custom GPIO, "find device"
-    i["sd_logging"] = board::kProfile.sd_cs >= 0;
-    i["history"] = board::kProfile.sd_cs >= 0;  // daily/monthly consumption from the SD card
+#ifdef MS_BOARD_CUSTOM
+    i["hardware_settings"] = true;  // /hardware: radio chip and pins
+#else
+    i["hardware_settings"] = false;
+#endif
+    i["sd_logging"] = board::profile().sd_cs >= 0;
+    i["history"] = board::profile().sd_cs >= 0;  // daily/monthly consumption from the SD card
     i["email_reports"] = true;
     i["mqtt"] = true;
     i["mqtt_tls"] = false;
@@ -1092,6 +1100,19 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     if (accepted) *accepted = true;
     return {};
   }
+  if (!strcmp(cmd, "hardware")) {
+    board::customFillStatus(data);
+    return {};
+  }
+  if (!strcmp(cmd, "hardware_set") || !strcmp(cmd, "hardware_test") || !strcmp(cmd, "hardware_reset")) {
+    bool restart = false;
+    const board::HwResult r = !strcmp(cmd, "hardware_set")    ? board::customSet(args, data, restart)
+                              : !strcmp(cmd, "hardware_test") ? board::customTest(data, restart)
+                                                              : board::customReset(data, restart);
+    if (r.code) return err(r.code, r.message);
+    if (restart) scheduleRestart(500);  // after the response has been sent
+    return {};
+  }
   if (!strcmp(cmd, "led")) {
     led::fillStatus(data);
     return {};
@@ -1214,7 +1235,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     n["time_synced"] = net::timeSynced();
     // 0.9.2: the web UI starts with /status alone (no /system, /network).
     n["transaction_state"] = net::transactionState();
-    data["board_name"] = board::kProfile.name;
+    data["board_name"] = board::profile().name;
     data["mqtt"]["state"] = mqtt::stateString();
     data["heap_free"] = ESP.getFreeHeap();
     data["heap_min_free"] = ESP.getMinFreeHeap();
@@ -1259,6 +1280,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     return {};
   }
   if (!strcmp(cmd, "scan_start")) {
+    if (!board::radioConfigured()) return err("hardware_error", "radio not configured: set chip and pins first (/hardware)");
     if (!app.hw.radio.family_ok) return err("hardware_error", "radio not detected");
     if (!scanner::requestStart()) return err("busy", "radio task did not confirm");
     fillScanStatus(data);
@@ -1417,7 +1439,8 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
                           "network_rollback", "network_reset", "network_scan", "job", "storage", "auth_show",
                           "auth_rotate_token", "auth_rotate_ap_password", "access", "access_set", "devices",
                           "devices_clear", "discovery_set", "mqtt", "mqtt_set", "mqtt_test", "display", "display_set",
-                          "display_action", "display_scan", "led", "led_set", "led_action", "storage_set", "storage_action",
+                          "display_action", "display_scan", "led", "led_set", "led_action", "hardware",
+                          "hardware_set", "hardware_test", "hardware_reset", "storage_set", "storage_action",
                           "storage_format", "storage_files", "history", "mail", "mail_set", "mail_test", "mail_send",
                           "meter_key_set", "meter_key_clear", "catalog", "catalog_manufacturers", "catalog_families",
                           "catalog_lookup", "help"})

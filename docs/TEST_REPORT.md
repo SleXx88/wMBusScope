@@ -1444,3 +1444,46 @@ im laufenden Betrieb gezogen und drei Minuten beobachtet.
 | Heap während der drei Minuten | 74–85 KB, kein Abwärtstrend |
 | Empfang während des Tests | lief weiter (`SCANNING`), abgesicherter Modus aus |
 
+## Eigenbau-Firmware, Phase 1 (2026-12-06)
+
+Stand nach 1.0.0-beta.4, nicht veröffentlicht (D48). Geräte: LILYGO T3 V1.6 (ESP32-PICO-D4, SX1276, COM7) und Heltec V4.2
+(ESP32-S3R2, GC1109, SX1262, COM9). Beide bekamen die Eigenbau-Firmware, die Pins wurden über das CLI eingetragen.
+
+**Bau und Unit-Tests:** `custom_esp32` (81,7 % des App-Bereichs), `custom_esp32s3` (77,5 %) und alle elf festen Boards
+bauen. Auf dem T3 bestehen alle 50 Tests, davon 9 neue in `test_hwcfg`.
+
+**Belegung und Verdrahtungstest:**
+
+| Prüfung | T3 (SX1276) | V4.2 (SX1262) |
+|---|---|---|
+| Erster Start ohne Einstellung | `radio_not_configured`, kein Fehler, USB antwortet | USB antwortet (Health nicht abgefragt) |
+| Gesperrte und doppelte Pins | abgelehnt (Flash, UART, GPIO 12, 16/17 beim PICO, reine Eingänge) | abgelehnt (Flash/PSRAM, USB) |
+| CS an freiem Pin | `no_response` | `no_response` |
+| RST an freiem Pin | `reset_no_effect` | `reset_no_effect` |
+| DIO1 offen | `irq_no_signal` | `irq_no_signal` |
+| DIO1 mit DIO0 vertauscht | `irq_no_signal` | – |
+| BUSY offen | – | `busy_no_signal` |
+| Quarz statt TCXO eingestellt | – | `chip_setup_failed` |
+| Falscher Chip eingestellt | `wrong_chip`, nennt SX1276 | `wrong_chip`, nennt SX1262 |
+| Richtige Belegung | bestanden, nach 60 s übernommen | bestanden, nach 60 s übernommen |
+| Danach eine falsche Belegung | vorherige bleibt aktiv | vorherige bleibt aktiv |
+| Mehrfacher Reset während der Prüfung | nicht getestet | beim vierten Start `interrupted`, vorherige bleibt aktiv |
+| Ablauf über HTTP | nicht getestet | bestanden |
+
+**Empfang** (10 bis 15 statt 60 Minuten je Lauf, nacheinander gemessen, deshalb nur als grober Vergleich geeignet):
+
+| Firmware | T3: CRC gültig | je min | V4.2: CRC gültig | je min |
+|---|---|---|---|---|
+| beta.4, Board (rund 47 min davor) | 172 | 3,6 | 125 | 2,7 |
+| Eigenbau (15 min) | 63 | 4,2 | 47 | 3,1 |
+| neuer Stand, Board (9 min) | 40 | 4,4 | 27 | 3,0 |
+
+In den Läufen mit neuem Stand gab es keine FIFO-Überläufe, Queue-Verluste, Reinitialisierungen oder Funkfehler, und
+beide Geräte empfingen eigene Zähler. Ein Nachteil gegenüber der Board-Firmware ist nicht erkennbar. Beim V4 schaltete `rxen` = 2
+den Verstärker ein, so wie es die Board-Firmware tut.
+
+Die Board-Firmware lehnt `hardware set` mit `not_supported` ab. Beide Geräte laufen wieder mit beta.4 und ihren vorherigen
+Einstellungen.
+
+**Nicht getestet:** Absturz während der Prüfung auf Hardware (nur Unit-Test), WROOM, WROVER, S3 mit Octal-PSRAM,
+S3 über UART0, frei verdrahtete Module, Erkennung eines CC1101, `tcxo_en`, `txen`, Lasttest und Dauerlauf.

@@ -28,6 +28,35 @@ gelesen und war beide Male identisch. Wiederherstellen:
 ~/.platformio/penv/Scripts/python.exe ~/.platformio/packages/tool-esptoolpy/esptool.py --port COM7 --chip esp32 write_flash 0 backups/meshtastic_t3v16_full_4MB_2026-12-01.bin
 ```
 
+## Eigenbau (Phase 1, noch nicht veröffentlicht)
+
+Die Envs `custom_esp32` und `custom_esp32s3` haben kein festes Boardprofil. Funkchip und Pins werden zur Laufzeit
+eingetragen (D48, `docs/PLAN_EIGENBAU.md`). Ohne Eintrag wird kein Funkpin geschaltet.
+
+```powershell
+python tools/wmbusscope.py hardware set --port COM7 --chip SX1276 --sck 5 --miso 19 --mosi 27 --cs 18 --rst 23 --irq 33
+```
+
+| Angabe | SX1276 | SX1262 |
+|---|---|---|
+| `sck`, `miso`, `mosi`, `cs` | Pflicht | Pflicht |
+| `rst` | empfohlen | Pflicht |
+| `irq` | DIO1, empfohlen | DIO1, Pflicht |
+| `busy` | – | Pflicht |
+| TCXO | `tcxo_en`: GPIO für die Versorgung | `tcxo_v`: Spannung an DIO3, 0 = Quarz |
+| Antennenschalter | `rxen` (dauerhaft HIGH), `txen` (dauerhaft LOW) | zusätzlich `dio2_rf_switch` |
+
+Das Gerät startet neu und prüft die Belegung. `hardware show` nennt das Ergebnis und bei einem Fehler die Leitung, die
+nicht funktioniert. Die Antennenanpassung (868 statt 433 MHz) lässt sich nicht prüfen.
+
+| Env | Geprüft auf | Status |
+|---|---|---|
+| `custom_esp32` | T3 V1.6 (ESP32-PICO-D4, SX1276), Pins von Hand eingetragen | **verified reception** (eigener Zähler, 06.12.2026) |
+| `custom_esp32s3` | Heltec V4.2 (ESP32-S3R2, SX1262), Pins von Hand eingetragen, `rxen` 2 | **verified reception** (eigener Zähler, 06.12.2026) |
+
+Nicht geprüft: WROOM- und WROVER-Module, S3 mit Octal-PSRAM, S3 über USB-Seriell-Wandler (UART0), frei verdrahtete
+Funkmodule.
+
 ## Boardprofile
 
 Quellen:

@@ -15,6 +15,9 @@ namespace core {
 // Includes the pins of the board profile (radio, SD, battery ADC, RF front end,
 // Vext).
 const char* gpioProblem(int pin, bool need_output);
+// Same for the chip and module alone, without the pins used by the board or the
+// radio settings (check of a new radio wiring).
+const char* gpioChipProblem(int pin, bool need_output);
 // Hint for a usable pin (strapping pin, no internal pull, board LED) or nullptr.
 const char* gpioWarning(int pin);
 // Pin has internal pull-up/pull-down resistors.

@@ -66,12 +66,28 @@ struct ArmFailure {
   uint8_t mode = 0;    // driver specific mode register
 };
 
+// Wiring test of self-built hardware: makes the chip toggle its lines.
+enum class WiringResult : uint8_t {
+  Ok,             // every connected line works (a missing optional line is fine)
+  ResetNoEffect,
+  BusyNoSignal,
+  IrqNoSignal,
+  ChipSetup,      // receiver setup failed
+};
+
+// Level check that a floating pin cannot pass: the internal pull resistor (if
+// the pin has one) works against the expected level.
+bool lineIs(int8_t pin, bool high);
+
 class Driver {
  public:
   virtual const DriverInfo& info() const = 0;
 
   // Reset and identify the chip (setup(), before the radio task starts).
   virtual ProbeResult probe() = 0;
+  // After a successful probe(), before the radio task starts. Leaves the chip
+  // in standby; receive only like everything else.
+  virtual WiringResult testWiring(const ProfileParams& p) = 0;
   // Whether this driver can receive the profile (modes, bitrate, frame length).
   virtual bool supports(const ProfileParams& p) const = 0;
   // Single sideband RX and AFC bandwidth the chip uses for the profile, 0 = none.
@@ -95,7 +111,8 @@ class Driver {
   ~Driver() = default;  // drivers are static objects, never deleted through the interface
 };
 
-// The driver for the compiled board profile.
+// The driver for the board profile. Self-built hardware: first call only after
+// board::customBegin().
 Driver& boardDriver();
 
 }  // namespace radio

@@ -89,6 +89,27 @@ ProbeResult Sx1276::probe() {
   return r;
 }
 
+WiringResult Sx1276::testWiring(const ProfileParams& prof) {
+  if (p_.radio_rst >= 0) {
+    writeReg(reg::SyncValue1, 0x5A);  // reset value 0x01
+    hardReset();
+    if (readReg(reg::SyncValue1) == 0x5A) return WiringResult::ResetNoEffect;
+  }
+  if (!configure(prof)) return WiringResult::ChipSetup;
+  if (p_.radio_dio1 < 0) return WiringResult::Ok;  // FIFO polling
+  // DIO1 = FifoLevel as in reception: fill the FIFO over SPI in standby (it is
+  // never transmitted) and clear it again.
+  for (int round = 0; round < 2; ++round) {
+    writeReg(reg::IrqFlags2, flag2::FifoOverrun);  // clears the FIFO
+    if (!lineIs(p_.radio_dio1, false)) return WiringResult::IrqNoSignal;
+    for (int i = 0; i < kDefaultFifoThresh + 5; ++i) writeReg(reg::Fifo, 0x00);
+    if (!(irqFlags2() & flag2::FifoLevel)) return WiringResult::ChipSetup;
+    if (!lineIs(p_.radio_dio1, true)) return WiringResult::IrqNoSignal;
+  }
+  writeReg(reg::IrqFlags2, flag2::FifoOverrun);
+  return lineIs(p_.radio_dio1, false) ? WiringResult::Ok : WiringResult::IrqNoSignal;
+}
+
 bool Sx1276::supports(const ProfileParams& p) const {
   // HF port 862-1020 MHz, FSK bit rate up to 300 kbit/s (datasheet 2.5.1, 4.2.1)
   return p.frequency_hz >= 862000000UL && p.frequency_hz <= 1020000000UL && p.bitrate_bps >= 1200 &&

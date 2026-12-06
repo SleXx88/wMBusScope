@@ -93,6 +93,8 @@ HTTP_ROUTES = {
     "mqtt": ("GET", "/mqtt"), "mqtt_set": ("PUT", "/mqtt"), "mqtt_test": ("POST", "/mqtt/test"),
     "display": ("GET", "/display"), "display_set": ("PUT", "/display"),
     "display_action": ("POST", "/display/action"), "display_scan": ("POST", "/display/scan"),
+    "hardware": ("GET", "/hardware"), "hardware_set": ("PUT", "/hardware"),
+    "hardware_test": ("POST", "/hardware/test"), "hardware_reset": ("POST", "/hardware/reset"),
     "storage_set": ("PUT", "/storage"), "storage_action": ("POST", "/storage/action"),
     "storage_format": ("POST", "/storage/format"), "storage_files": ("GET", "/storage/files"),
     "history": ("GET", "/history"), "mail": ("GET", "/mail"), "mail_set": ("PUT", "/mail"),
@@ -631,6 +633,34 @@ def _json_arg(value: str | None, example: str):
     return body
 
 
+HW_PINS = ("sck", "miso", "mosi", "cs", "rst", "irq", "busy", "tcxo_en", "rxen", "txen")
+
+
+def cmd_hardware(args) -> int:
+    """Self-built hardware: radio chip and pins. set/test/reset restart the device."""
+    if args.action == "show":
+        return device_call(args, "hardware")
+    if args.action == "test":
+        return device_call(args, "hardware_test")
+    if args.action == "reset":
+        if not args.yes:
+            print("reset forgets the radio chip and all its pins; repeat with --yes", file=sys.stderr)
+            return EXIT_USAGE
+        return device_call(args, "hardware_reset")
+    body = {k: getattr(args, k) for k in HW_PINS if getattr(args, k) is not None}
+    if args.chip:
+        body["chip"] = args.chip
+    if args.tcxo_v is not None:
+        body["tcxo_v"] = args.tcxo_v
+    if args.dio2_rf_switch:
+        body["dio2_rf_switch"] = args.dio2_rf_switch == "on"
+    if not body:
+        print("set expects at least one value, e.g. --chip SX1276 --sck 18 --miso 19 --mosi 23 --cs 5 --rst 14 --irq 26",
+              file=sys.stderr)
+        return EXIT_USAGE
+    return device_call(args, "hardware_set", body)
+
+
 def cmd_sd(args) -> int:
     """SD card: status, settings, mount/eject, format, file list, download."""
     a = args.action
@@ -907,6 +937,18 @@ def main(argv=None) -> int:
     dp.add_argument("action", choices=["status", "set", "next", "prev", "wake", "off", "test", "scan"])
     dp.add_argument("value", nargs="?", help="JSON object for set / scan")
 
+    hw = add("hardware", "self-built hardware: show, set (radio chip and GPIOs), test, reset")
+    hw.add_argument("action", choices=["show", "set", "test", "reset"])
+    hw.add_argument("--chip", choices=["SX1276", "SX1262"], type=str.upper)
+    for pin, text in (("sck", "SPI clock"), ("miso", "SPI MISO"), ("mosi", "SPI MOSI"), ("cs", "chip select (NSS)"),
+                      ("rst", "radio reset"), ("irq", "DIO1"), ("busy", "SX1262: BUSY"),
+                      ("tcxo_en", "SX1276: TCXO supply"), ("rxen", "antenna switch RXEN"),
+                      ("txen", "antenna switch TXEN")):
+        hw.add_argument("--" + pin.replace("_", "-"), dest=pin, type=int, metavar="GPIO", help=text + ", -1 = not connected")
+    hw.add_argument("--tcxo-v", dest="tcxo_v", type=float, help="SX1262: TCXO voltage on DIO3, 0 = crystal")
+    hw.add_argument("--dio2-rf-switch", dest="dio2_rf_switch", choices=["on", "off"], help="SX1262: DIO2 drives the antenna switch")
+    hw.add_argument("--yes", action="store_true", help="confirm reset")
+
     sd = add("sd", "SD card: status, set '<json>', mount, eject, format, files [dir], download <path> --output FILE")
     sd.add_argument("action", choices=["status", "set", "mount", "eject", "flush", "format", "files", "download"])
     sd.add_argument("value", nargs="?", help="JSON for set, directory for files, path for download")
@@ -1006,6 +1048,8 @@ def main(argv=None) -> int:
             return cmd_auth(args)
         if c == "display":
             return cmd_display(args)
+        if c == "hardware":
+            return cmd_hardware(args)
         if c == "mqtt":
             return cmd_mqtt(args)
         if c == "sd":

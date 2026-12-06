@@ -57,7 +57,7 @@ void initHeltecV4() {
 }  // namespace
 
 void powerOnPeripherals() {
-  const Profile& p = kProfile;
+  const Profile& p = profile();
   if (p.vext < 0) return;
   pinMode(p.vext, OUTPUT);
   digitalWrite(p.vext, p.vext_on_low ? LOW : HIGH);
@@ -65,8 +65,21 @@ void powerOnPeripherals() {
 }
 
 void initFrontend() {
-  switch (kProfile.frontend) {
-    case Frontend::None: break;
+  switch (profile().frontend) {
+    case Frontend::None:
+      // Radio modules with their own antenna switch: receive path on, transmit
+      // path off, for good (receive-only device).
+      if (profile().radio_txen >= 0) {
+        pinMode(profile().radio_txen, OUTPUT);
+        digitalWrite(profile().radio_txen, LOW);
+      }
+      if (profile().radio_rxen >= 0) {
+        pinMode(profile().radio_rxen, OUTPUT);
+        digitalWrite(profile().radio_rxen, HIGH);
+        g_state.type = "rxen";
+        g_state.source = "settings";
+      }
+      break;
     case Frontend::HeltecV4: initHeltecV4(); break;
   }
 }

@@ -78,7 +78,7 @@ bool saveConfig(const Config& c) {
   return ok;
 }
 
-int8_t effectivePin(const Config& c) { return c.gpio == kBoardPin ? board::kProfile.led : c.gpio; }
+int8_t effectivePin(const Config& c) { return c.gpio == kBoardPin ? board::profile().led : c.gpio; }
 bool effectiveActiveLow(const Config& c) { return c.gpio == kBoardPin ? false : c.active_low; }
 
 bool nightNow(const Config& c) {
@@ -316,7 +316,7 @@ void fillStatus(JsonObject o) {
   o["own_flashes"] = s.flashes;
   o["gpio_active"] = s.pin;
   JsonObject hw = o["hardware"].to<JsonObject>();
-  hw["board_led_gpio"] = board::kProfile.led;
+  hw["board_led_gpio"] = board::profile().led;
   const int32_t rem = static_cast<int32_t>(g_locate_until - nowMs());
   o["locate_remaining_s"] = rem > 0 ? (rem + 999) / 1000 : 0;
   JsonObject k = o["config"].to<JsonObject>();

@@ -57,8 +57,8 @@ void fillSystem(JsonObject o) {
   snprintf(ard, sizeof(ard), "%d.%d.%d", ESP_ARDUINO_VERSION_MAJOR, ESP_ARDUINO_VERSION_MINOR,
            ESP_ARDUINO_VERSION_PATCH);
   o["arduino"] = ard;
-  o["board_profile"] = board::kProfile.id;
-  o["board_name"] = board::kProfile.name;
+  o["board_profile"] = board::profile().id;
+  o["board_name"] = board::profile().name;
   o["boot_id"] = g_boot_id;
   o["uptime_ms"] = static_cast<uint64_t>(esp_timer_get_time() / 1000);
   o["reset_reason"] = resetReasonString();
@@ -129,11 +129,11 @@ void fillInventory(JsonObject o, const HwInventory& inv) {
 }
 
 void fillHardware(JsonObject o, const HwDiag& d) {
-  const auto& p = board::kProfile;
+  const auto& p = board::profile();
   JsonObject r = o["radio"].to<JsonObject>();
   r["expected_family"] = p.radio_family;
   if (!d.radio_probed) {
-    r["status"] = "not_checked";
+    r["status"] = board::radioConfigured() ? "not_checked" : "not_configured";
   } else {
     r["spi_ok"] = d.radio.spi_ok;
     const bool sx127x = !strcmp(p.radio_family, "SX1276");

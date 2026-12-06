@@ -545,6 +545,35 @@ paths:
           application/json:
             schema: {type: object, properties: {sda: {type: integer}, scl: {type: integer}}}
       responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /hardware:
+    get: {summary: "Radio chip and pins of self-built hardware: custom (false on boards with fixed pins), configured, active, candidate, test (state none|pending|testing|failed, reason, found, message)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Store a new wiring and restart to test it. It is kept if the chip answers, the wiring test passes and the device then runs for 60 s; otherwise the previous wiring stays active. Missing fields keep their value. not_supported on boards with fixed pins."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                chip: {type: string, enum: [SX1276, SX1262]}
+                sck: {type: integer, minimum: 0}
+                miso: {type: integer, minimum: 0}
+                mosi: {type: integer, minimum: 0}
+                cs: {type: integer, minimum: 0}
+                rst: {type: integer, minimum: -1, description: "optional on the SX1276 (-1)"}
+                irq: {type: integer, minimum: -1, description: "DIO1; optional on the SX1276 (-1 = polling)"}
+                busy: {type: integer, minimum: -1, description: "SX1262 only, required there"}
+                tcxo_v: {type: number, enum: [0, 1.7, 1.8, 2.2, 2.4, 2.7, 3.0, 3.3], description: "SX1262: TCXO supply on DIO3, 0 = crystal"}
+                dio2_rf_switch: {type: boolean, description: "SX1262: DIO2 drives the antenna switch"}
+                tcxo_en: {type: integer, minimum: -1, description: "SX1276: GPIO that supplies an external TCXO"}
+                rxen: {type: integer, minimum: -1, description: "antenna switch, held HIGH"}
+                txen: {type: integer, minimum: -1, description: "antenna switch, held LOW (receive only)"}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /hardware/test:
+    post: {summary: "Restart and test the current (or the last failed) wiring again", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /hardware/reset:
+    post: {summary: "Forget radio chip and pins, then restart. Other settings stay.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /led:
     get: {summary: "Status LED (D28): state (on|off|night|disabled|no_hardware), current pattern (idle, locate, safe_mode, radio_error, setup, wlan_lost, stopped, night, off), level, configuration", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     put:

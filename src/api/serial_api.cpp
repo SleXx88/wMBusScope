@@ -35,6 +35,16 @@ constexpr bool kSerialPaced = true;
 constexpr size_t kSerialChunk = 256;
 constexpr bool kSerialPaced = false;
 #endif
+// Self-built ESP32-S3 boards have native USB, a USB-UART bridge on UART0, or
+// both: listen on both ports and answer where the last request came from. Until
+// the first request the (log) output goes to both.
+#if defined(MS_BOARD_CUSTOM) && ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
+#define MS_DUAL_SERIAL 1
+enum class Port : uint8_t { Both, Usb, Uart };
+static volatile Port g_port = Port::Both;
+#else
+#define MS_DUAL_SERIAL 0
+#endif
 static int g_tx_ring_free = 0;  // free TX ring space when empty (after begin)
 
 static void waitTxRingEmpty() {
@@ -65,8 +75,14 @@ class ChunkedSerial : public Print {
   }
   void flushChunk() {
     if (n_) {
-      waitTxRingEmpty();
-      Serial.write(buf_, n_);
+#if MS_DUAL_SERIAL
+      if (g_port != Port::Usb) Serial0.write(buf_, n_);
+      if (g_port != Port::Uart)
+#endif
+      {
+        waitTxRingEmpty();
+        Serial.write(buf_, n_);
+      }
     }
     n_ = 0;
   }
@@ -88,6 +104,11 @@ void serialBegin() {
   Serial.setTxTimeoutMs(20);
 #endif
   Serial.begin(115200);
+#if MS_DUAL_SERIAL
+  Serial0.setRxBufferSize(1024);
+  Serial0.setTxBufferSize(2048);
+  Serial0.begin(115200);
+#endif
   g_tx_ring_free = Serial.availableForWrite();
   g_tx_mutex = xSemaphoreCreateMutex();
 }
@@ -209,16 +230,19 @@ static void streamTelegrams() {
   }
 }
 
-static void serialTask(void*) {
-  static char buf[kMaxLine + 1];
+struct LineReader {
+  char buf[kMaxLine + 1];
   size_t n = 0;
   bool overflow = false;
-  for (;;) {
-    while (Serial.available() > 0) {
-      const int c = Serial.read();
+
+  template <typename OnLine>
+  void poll(Stream& in, OnLine on_line) {
+    while (in.available() > 0) {
+      const int c = in.read();
       if (c < 0) break;
       if (c == '\r') continue;
       if (c == '\n') {
+        if (overflow || n > 0) on_line();
         if (overflow) {
           sendError(nullptr, "line_too_long", "max 512 bytes");
         } else if (n > 0) {
@@ -232,6 +256,23 @@ static void serialTask(void*) {
       if (n < kMaxLine) buf[n++] = static_cast<char>(c);
       else overflow = true;
     }
+  }
+};
+
+static void serialTask(void*) {
+  static LineReader usb;
+#if MS_DUAL_SERIAL
+  static LineReader uart;
+#endif
+  for (;;) {
+#if MS_DUAL_SERIAL
+    usb.poll(Serial, [] { g_port = Port::Usb; });
+    // A floating RX pin can produce noise: only a line that looks like a
+    // request moves the output to the UART.
+    uart.poll(Serial0, [] { if (uart.n > 0 && uart.buf[0] == '{') g_port = Port::Uart; });
+#else
+    usb.poll(Serial, [] {});
+#endif
     streamTelegrams();
     vTaskDelay(pdMS_TO_TICKS(10));
   }

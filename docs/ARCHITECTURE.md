@@ -83,6 +83,7 @@ Radio: `stopped`, `scanning`, `reconfiguring`, `error`.
 | `ms_radio` | Profil-ID, Autostart | radio_save |
 | `ms_mval` | letzte Stände eigener Zähler (D13) | Wertänderung, max. alle 15 min |
 | `ms_disp` | Display-Einstellungen (Seiten, Einschaltdauer, Nachtmodus, Taste, Hardware) | Speichern auf der Display-Seite |
+| `ms_hw` | nur Eigenbau-Firmware: Funkchip und Pins, Kandidat und Testergebnis (D48) | `hardware set/test/reset`, danach beim Teststart und beim Ergebnis |
 | `ms_keys` | AES-Schlüssel eigener Zähler (16 Byte je Zähler-ID, write-only, D22) | Setzen/Löschen über API/CLI, Entfernen des Zählers |
 | `ms_sd` | SD-Aufzeichnung: an/aus, Rohdaten, Aufbewahrung | Speichern auf der SD-Seite |
 | `ms_mail` | E-Mail: Konfiguration `cfg` (Passwort write-only), Berichtsstand `st` (Bezugswerte, letzte Berichte) | Speichern; `st` einmal je gesendetem Bericht |

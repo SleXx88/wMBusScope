@@ -23,6 +23,7 @@
 #include "network/net_manager.h"
 #include "app_context.h"
 #include "board_profile.h"
+#include "board/custom_hw.h"
 #include "board/frontend.h"
 #include "radio/driver.h"
 #include "scanner/discovery.h"
@@ -54,8 +55,6 @@ const char* toString(State s) {
 
 }  // namespace app
 
-static radio::Driver& g_radio = radio::boardDriver();
-
 // Crash-loop guard: survives software resets, not power loss.
 RTC_NOINIT_ATTR static uint32_t g_crash_magic;
 RTC_NOINIT_ATTR static uint32_t g_crash_count;
@@ -85,20 +84,34 @@ void setup() {
 
   core::captureInventory(c.inv);
   core::planResources(c.inv);  // before any module sizes its buffers
+  board::customBegin();         // self-built hardware: radio chip and pins from the settings
   board::powerOnPeripherals();  // Vext: OLED supply
   board::initFrontend();        // RF front end in its receive path before the radio starts
-  c.hw.radio = g_radio.probe();
-  c.hw.radio_probed = true;
+  radio::Driver& drv = radio::boardDriver();
+  const bool configured = board::radioConfigured();
+  if (configured) {
+    c.hw.radio = drv.probe();
+    c.hw.radio_probed = true;
+    if (board::customCheckTrial(drv, c.hw.radio)) {
+      // New wiring does not work: start again with the previous one.
+      delay(100);  // let the log line leave the port
+      ESP.restart();
+    }
+  }
   display::probe(c.hw);  // settings from NVS (board or custom OLED)
 
   const bool radio_ok = c.hw.radio.family_ok && c.hw.radio.write_readback_ok;
-  c.state = radio_ok ? app::State::Idle : app::State::Error;
+  c.state = radio_ok || !configured ? app::State::Idle : app::State::Error;
 
   api::serialLog("info", "wMBusScope %s boot_id=%s profile=%s reset=%s", MS_FW_VERSION, core::bootId(),
-                 board::kProfile.id, core::resetReasonString());
-  api::serialLog(radio_ok ? "info" : "error", "radio %s RegVersion=0x%02X ident=\"%s\" spi_ok=%d readback_ok=%d frontend=%s",
-                 board::kProfile.radio_family, c.hw.radio.version, c.hw.radio.ident, c.hw.radio.spi_ok,
-                 c.hw.radio.write_readback_ok, board::frontend().type);
+                 board::profile().id, core::resetReasonString());
+  if (configured)
+    api::serialLog(radio_ok ? "info" : "error",
+                   "radio %s RegVersion=0x%02X ident=\"%s\" spi_ok=%d readback_ok=%d frontend=%s",
+                   board::profile().radio_family, c.hw.radio.version, c.hw.radio.ident, c.hw.radio.spi_ok,
+                   c.hw.radio.write_readback_ok, board::frontend().type);
+  else
+    api::serialLog("warn", "radio not configured: enter the radio chip and its pins (hardware_set)");
   api::serialLog("info", "oled %s", c.hw.oled_present ? "found" : "not found");
 
   scanner::metersBegin();
@@ -116,7 +129,7 @@ void setup() {
   api::commandsBegin();  // API page buffers (memory plan)
   QueueHandle_t rxq = scanner::createRxQueue();
   bool tasks_ok = scanner::startProcessorTask(rxq);
-  if (radio_ok) tasks_ok = tasks_ok && scanner::startRadioTask(&g_radio, rxq);
+  if (radio_ok) tasks_ok = tasks_ok && scanner::startRadioTask(&drv, rxq);
   api::startSerialTask();
 
   if (!tasks_ok) {
@@ -168,6 +181,7 @@ void loop() {
   // Low-priority services share this otherwise idle task (priority 1, 8 KB
   // stack): SD logging and e-mail. The radio (20) and processor (10) tasks
   // preempt them at any time; they never call back into the radio path.
+  board::customLoop(millis());
   led::loopOnce();
   storage::loopOnce();
   mail::loopOnce();

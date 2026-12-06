@@ -249,6 +249,10 @@ const Route kRoutes[] = {
     {HTTP_PUT, "/display", "display_set"},
     {HTTP_POST, "/display/action", "display_action"},
     {HTTP_POST, "/display/scan", "display_scan"},
+    {HTTP_GET, "/hardware", "hardware"},
+    {HTTP_PUT, "/hardware", "hardware_set"},
+    {HTTP_POST, "/hardware/test", "hardware_test"},
+    {HTTP_POST, "/hardware/reset", "hardware_reset"},
     {HTTP_GET, "/led", "led"},
     {HTTP_PUT, "/led", "led_set"},
     {HTTP_POST, "/led/action", "led_action"},
@@ -357,7 +361,8 @@ class ApiHandler : public AsyncWebHandler {
     // Critical actions always need the token; in "open" access mode everything
     // else is available without it (docs/DECISIONS.md D11).
     static const char* const kProtected[] = {"network_set", "network_confirm", "network_rollback", "network_reset",
-                                             "restart",     "access_set",      "meter_key_set",    "meter_key_clear"};
+                                             "restart",     "access_set",      "meter_key_set",    "meter_key_clear",
+                                             "hardware_set", "hardware_test",  "hardware_reset"};
     bool is_protected = false;
     for (const char* p : kProtected) is_protected = is_protected || !strcmp(route->cmd, p);
     const bool is_public = !strcmp(route->cmd, "health") || !strcmp(route->cmd, "access");
