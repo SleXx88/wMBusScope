@@ -9,7 +9,7 @@ wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip eine
 
 Alles läuft lokal auf dem kleinen Board. Es gibt keine Cloud, kein Konto und keine App. Das Board sendet nichts auf 868 MHz, es empfängt nur.
 
-Aktuelle Version: **1.0.0-beta.2**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
+Aktuelle Version: **1.0.0-beta.3**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
 
 ![Dashboard der Weboberfläche](docs/screenshots/dashboard.png)
 
