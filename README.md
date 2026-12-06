@@ -5,6 +5,11 @@
 
 # wMBusScope
 
+[![Release](https://img.shields.io/github/v/release/SleXx88/wMBusScope?include_prereleases&sort=semver&logo=github&label=Release&color=orange)](https://github.com/SleXx88/wMBusScope/releases)
+[![Downloads](https://img.shields.io/github/downloads/SleXx88/wMBusScope/total?logo=github&label=Downloads)](https://github.com/SleXx88/wMBusScope/releases)
+[![Lizenz](https://img.shields.io/github/license/SleXx88/wMBusScope?label=Lizenz)](LICENSE)
+![Plattform](https://img.shields.io/badge/Plattform-ESP32%20868%20MHz-blue)
+
 wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip einen Empfänger für Wireless M-Bus. Das ist der Funkstandard, über den viele Wasserzähler, Wärmemengenzähler, Heizkostenverteiler und Rauchwarnmelder ihre Daten senden. Das Gerät hört passiv mit, erkennt deine eigenen Zähler, dekodiert die Zählerstände und zeigt sie auf dem Display, in einer Weboberfläche und auf Wunsch in Home Assistant an.
 
 Alles läuft lokal auf dem kleinen Board. Es gibt keine Cloud, kein Konto und keine App. Das Board sendet nichts auf 868 MHz, es empfängt nur.
