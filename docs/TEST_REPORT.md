@@ -1430,3 +1430,17 @@ Betroffen sind alle Boards mit SD-Slot, solange keine Karte steckt.
 | 6 min ohne Karte nach der Korrektur, Status alle 30 s | gleiche Boot-ID, 13 fehlgeschlagene Mount-Versuche, freier Heap 84–87 KB ohne Abwärtstrend |
 | Mit eingelegter SD-Karte auf diesem Board | nicht getestet (keine Karte eingelegt) |
 
+## SD-Fehler auf dem T3 V1.6 bestätigt (2026-12-06)
+
+Gegenprobe des Mount-Fixes auf einem zweiten Board mit SD-Slot: LILYGO T3 V1.6 an COM7 (CP2104),
+Firmware aus `main` nach dem Merge von PR #1, über USB als Update geflasht (Einstellungen und Zähler erhalten).
+Mit eingelegter Karte band das Board sauber ein (SDHC 32 GB, FAT16, `mount_failures` 0). Danach die Karte
+im laufenden Betrieb gezogen und drei Minuten beobachtet.
+
+| Prüfung | Ergebnis |
+|---|---|
+| 3 min ohne Karte, Status alle 20 s | gleiche Boot-ID über alle 10 Messungen, Uptime läuft durch (119 → 318 s), kein Neustart |
+| Mount-Wiederholungen ohne Karte | `mount_failures` 0 → 8, Zustand `no_card`, `last_error` „telegram file write failed“ |
+| Heap während der drei Minuten | 74–85 KB, kein Abwärtstrend |
+| Empfang während des Tests | lief weiter (`SCANNING`), abgesicherter Modus aus |
+

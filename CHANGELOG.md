@@ -2,7 +2,7 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
-## Unveröffentlicht
+## 1.0.0-beta.3 (2026-12-06)
 
 * Behoben: Ein Kommando über USB, das während des Starts ankam, brachte die Firmware zum Absturz. Im abgesicherten Modus stürzte schon `status` über USB jedes Mal ab, damit war der Recovery-Weg blockiert. Die Firmware antwortet jetzt in beiden Fällen.
 * Behoben: Boards mit SD-Slot starteten ohne eingelegte Karte alle 1–2 Minuten neu (Heap-Beschädigung beim erneuten Einbinden, Fehler in Arduino-ESP32 2.0.17 umgangen).
