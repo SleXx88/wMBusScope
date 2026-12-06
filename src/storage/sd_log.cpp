@@ -28,6 +28,7 @@
 #include "api/serial_api.h"
 #include "board_profile.h"
 #include "core/system_info.h"
+#include "core/lazy_mutex.h"
 #include "network/net_manager.h"
 #include "scanner/meters.h"
 #include "scanner/processor.h"
@@ -104,7 +105,7 @@ SemaphoreHandle_t g_mux = nullptr;
 struct Lock {
   bool ok;
   explicit Lock(uint32_t wait_ms = portMAX_DELAY)
-      : ok(xSemaphoreTake(g_mux, wait_ms == portMAX_DELAY ? portMAX_DELAY : pdMS_TO_TICKS(wait_ms)) == pdTRUE) {}
+      : ok(xSemaphoreTake(core::lazyMutex(g_mux), wait_ms == portMAX_DELAY ? portMAX_DELAY : pdMS_TO_TICKS(wait_ms)) == pdTRUE) {}
   ~Lock() {
     if (ok) xSemaphoreGive(g_mux);
   }
@@ -498,6 +499,24 @@ void aggAdd(Agg& a, uint32_t date, int hour, bool has_value, double v, uint8_t d
 }
 
 // ---- mount ----------------------------------------------------------------------------
+// Replaces sdcard_mount() of Arduino-ESP32 2.0.17. When f_mount() fails there
+// (no card, no file system), esp_vfs_fat_unregister_path() frees the FATFS
+// object while FatFs' volume table still points to it; the next f_mount()
+// deletes a "mutex" from freed memory -> CORRUPT HEAP abort every few mount
+// retries without a card (found 2026-12-06, TTGO LoRa32 V2.0). Same steps
+// here, but the volume is taken out of FatFs while the object is still valid.
+bool mountCard(uint8_t pdrv, const char* path, uint8_t max_files) {
+  const char drv[3] = {static_cast<char>('0' + pdrv), ':', 0};
+  FATFS* fs = nullptr;
+  if (esp_vfs_fat_register(path, drv, max_files, &fs) != ESP_OK) return false;
+  if (f_mount(fs, drv, 1) != FR_OK) {
+    f_mount(nullptr, drv, 0);  // deletes the sync object, clears the volume slot
+    esp_vfs_fat_unregister_path(path);
+    return false;
+  }
+  return true;
+}
+
 void unmountFs() {
   closeOpen();
   if (isFlash()) {
@@ -621,7 +640,7 @@ bool tryMount() {
   // One open file at a time: every FatFs file object has its own 4 KB sector
   // buffer (FF_MAX_SS = 4096 in this SDK). A busy slot (download running) is
   // reported as ENFILE and retried, not treated as a card error.
-  if (!sdcard_mount(g_pdrv, g_mount, 1, false)) {
+  if (!mountCard(g_pdrv, g_mount, 1)) {
     g_st.mount_failures++;
     const uint8_t t = sdcard_type(g_pdrv);
     g_st.card_type = t;
@@ -1187,7 +1206,7 @@ double roundTo(double v, uint8_t dec) {
 
 // ---------------------------------------------------------------------------
 void begin() {
-  if (g_mux == nullptr) g_mux = xSemaphoreCreateMutex();
+  core::lazyMutex(g_mux);  // may already exist: a command can arrive first
   if (board::kProfile.sd_cs >= 0) {
     g_medium = Medium::Sd;
     g_mount = "/sd";

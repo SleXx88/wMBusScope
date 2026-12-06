@@ -89,7 +89,7 @@ Sollten laufen, sind aber mangels Hardware nicht getestet. Die Pinbelegungen sta
 | LILYGO T3-S3 V1.x | SX1262 | `t3_s3_sx1262` | ESP32-S3 mit PSRAM und SD Slot |
 | LILYGO T3-S3 V1.x | SX1276 | `t3_s3_sx1276` | ESP32-S3 mit PSRAM und SD Slot |
 | TTGO LoRa32 V1.0 | SX1276 | `ttgo_lora32_v1_0_sx1276` | kein SD Slot |
-| TTGO LoRa32 V2.0 | SX1276 | `ttgo_lora32_v2_0_sx1276` | mit SD Slot |
+| TTGO LoRa32 V2.0 | SX1276 | `ttgo_lora32_v2_0_sx1276` | mit SD Slot; startet auf echter Hardware (Funkchip, Display, WLAN, USB), Empfang und SD Karte noch nicht geprüft |
 | Heltec WiFi LoRa 32 V3 / V3.1 / V3.2 | SX1262 | `heltec_v3_sx1262` | wie der V4, aber ohne Empfangsverstärker, Aufzeichnung im Flash |
 | Heltec WiFi LoRa 32 V2 / V2.1 | SX1276 | `heltec_v2_sx1276` | Aufzeichnung im Flash |
 | Heltec WiFi LoRa 32 V1 | SX1276 | `heltec_v1_sx1276` | 4 MB Flash, kein Verlauf |
@@ -183,6 +183,8 @@ Repository holen:
 git clone https://github.com/SleXx88/wMBusScope.git
 cd wMBusScope
 ```
+
+Unter Linux heißt der Port `/dev/ttyUSB0`, `/dev/ttyUSB1` usw. statt `COMx`. Bricht der Build beim Erzeugen von `bootloader.bin` mit `No module named 'intelhex'` ab, fehlt dem Python von PlatformIO dieses Modul: `~/.platformio/penv/bin/python -m pip install intelhex`.
 
 Den richtigen COM Port findest du mit:
 ```

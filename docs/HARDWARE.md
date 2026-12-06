@@ -46,7 +46,7 @@ aus zwei Quellen abgeglichen, geprüft ist nur, dass die Firmware baut.
 | `t3_v1_6_sx1276` | T3 V1.6/V1.6.1 | 5/19/27/18/23 | 26/33/32 | 21/22/– | 14/2/15/13 (eigener Bus) | 25 | 35 (1:2) | **verified reception** C1/T1 (eigene QDS-Zähler mit gültiger CRC, SD-Aufzeichnung); zuletzt 0.9.10 geprüft (TEST_REPORT 04.12.2026) |
 | `t3_v1_3_sx1276` | T3 V1.3 | 5/19/27/18/14 | 26/33/32 | 21/22/– | – | – | 35 | build passed |
 | `ttgo_lora32_v1_0_sx1276` | LoRa32 V1.0 | 5/19/27/18/14 | 26/–/– | 4/15/16 | – | 2 | – | build passed |
-| `ttgo_lora32_v2_0_sx1276` | LoRa32 V2.0 | 5/19/27/18/12 | 26/–/– | 21/22/16 | 14/2/15/13 | – (LED 22 = SCL) | – | build passed |
+| `ttgo_lora32_v2_0_sx1276` | LoRa32 V2.0 | 5/19/27/18/12 | 26/–/– | 21/22/16 | 14/2/15/13 | – (LED 22 = SCL) | – | hardware tested (Start, SX1276 per SPI, OLED, WLAN-AP, USB-API; 2026-12-06, CP2104) |
 | `heltec_v4_sx1262` | Heltec WiFi LoRa 32 V4 (ESP32-S3R2) | 9/11/10/8/12, BUSY 13 | –/14/– | 17/18/21 (Vext 36, LOW = an) | – (kein Slot; Aufzeichnung im internen Flash, D25) | – | – | **verified reception** C1 (eigener Zähler, Bestückung KCT8103L); empfängt ~77 % der Frames des T3 (mit der kleineren mitgelieferten Antenne), siehe TEST_REPORT 0.9.5; mit montierter WLAN-Antenne ~82 % (TEST_REPORT 0.9.7). GC1109-Bestückung (V4.2) **hardware tested** (eigene Zähler mit gültiger CRC, 03.12.2026), auf dem geprüften Board ~36 dB weniger RSSI als V4.3, Frontend ohne Einfluss – vermutlich Hardware, siehe TEST_REPORT 04.12.2026 |
 | `t3_v1_6_tcxo_sx1276` | T3 V1.6.1 TCXO | 5/19/27/18/23, TCXO-EN 33 | 26/–/32 | 21/22/– | 14/2/15/13 (eigener Bus) | 25 | 35 (1:2) | build passed |
 | `heltec_v1_sx1276` | Heltec WiFi LoRa 32 V1 (4 MB) | 5/19/27/18/14 | 26/–/32 | 4/15/16 | – | 25 | – | build passed |

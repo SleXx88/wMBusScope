@@ -87,6 +87,14 @@ ROM-Ausgaben oder Panics, gilt als Nicht-Protokoll und wird von
 Beim Öffnen werden DTR und RTS nicht gesetzt, damit kein ungewollter Reset
 ausgelöst wird.
 
+Nachtrag 2026-12-06 (Linux, TTGO LoRa32 V2.0 mit CP2104): Linux und macOS setzen
+DTR und RTS beim Öffnen gemeinsam, das ist für die Auto-Reset-Schaltung neutral.
+Erst das anschließende Zurücknehmen (DTR vor RTS) zieht EN auf Low und startet
+das Board neu. Unter Windows nimmt das CLI DTR/RTS deshalb wie bisher vor dem
+Öffnen zurück, unter Linux/macOS lässt es sie so, wie der Treiber sie gesetzt
+hat. Vor dem ersten Kommando schickt das CLI `ping`, bis die Firmware antwortet
+(höchstens 10 s), damit ein Kommando nie in einem Bootvorgang verloren geht.
+
 ## D8 – RX-Bereitschaft des SX1276 (Hardwarebefund 2026-12-01)
 Bei RxTrigger=PreambleDetect (RegRxConfig 0x1E) verhält sich der Chip so:
 

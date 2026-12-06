@@ -185,21 +185,28 @@ class SerialClient:
 
         self.timeout = timeout
         try:
-            # dsrdtr/rtscts off and DTR/RTS deasserted before open so that
-            # opening the port does not reset the ESP32 (unless asked to).
+            # Opening the port must not reset the ESP32 (unless asked to).
+            # Auto-reset circuit: EN goes low only while RTS is asserted and
+            # DTR is not. Windows applies the states given here at open, so
+            # both deasserted works. Linux/macOS assert DTR and RTS together
+            # on open (neutral); deasserting them afterwards drops DTR first
+            # and resets the board (checked 2026-12-06, TTGO LoRa32 V2.0,
+            # CP2104), so there they are left as the driver set them.
             s = serial.Serial()
             s.port = port
             s.baudrate = baud
             s.timeout = 0.1
             s.exclusive = True
-            s.dtr = False
-            s.rts = False
+            if os.name == "nt":
+                s.dtr = False
+                s.rts = False
             s.open()
         except Exception as exc:
             raise TransportError(f"cannot open {port}: {exc}") from exc
         self.ser = s
         if reset:
-            self.ser.rts = True
+            self.ser.dtr = False  # IO0 high: normal boot, not download mode
+            self.ser.rts = True   # EN low
             time.sleep(0.1)
             self.ser.rts = False
             # Wait for boot; output stays in the OS buffer and is not lost.
@@ -233,16 +240,46 @@ class SerialClient:
                         pass
                 yield {"t": "nonprotocol", "line": text[:200]}
 
-    def request(self, cmd: str, args: dict | None = None) -> dict:
+    # Opening the port resets boards with a USB-UART bridge on Linux (the
+    # driver asserts DTR/RTS on open, before pyserial can clear them); the
+    # board then needs a moment to boot. Before the first request, ping until
+    # the firmware answers instead of guessing whether a reset happened.
+    BOOT_WAIT_S = 10.0
+    PING_EVERY_S = 0.5
+
+    def _send(self, cmd: str, args: dict | None = None) -> str:
         rid = uuid.uuid4().hex[:12]
         req = {"id": rid, "cmd": cmd}
         if args:
             req["args"] = args
         self.ser.write((json.dumps(req, separators=(",", ":")) + "\n").encode())
         self.ser.flush()
-        for obj in self.read_lines(self.timeout):
-            if obj.get("t") == "resp" and obj.get("id") == rid:
+        return rid
+
+    def _await(self, rids: set, duration: float) -> dict | None:
+        for obj in self.read_lines(duration):
+            if obj.get("t") == "resp" and obj.get("id") in rids:
                 return obj
+        return None
+
+    def _sync(self) -> None:
+        deadline = time.monotonic() + max(self.timeout, self.BOOT_WAIT_S)
+        rids = set()
+        while time.monotonic() < deadline:
+            rids.add(self._send("ping"))
+            if self._await(rids, self.PING_EVERY_S) is not None:
+                self._synced = True
+                return
+        raise TransportError(f"no answer from the firmware within {max(self.timeout, self.BOOT_WAIT_S):.0f}s "
+                             "(wrong port, other firmware, or board not booting)")
+
+    def request(self, cmd: str, args: dict | None = None) -> dict:
+        if not getattr(self, "_synced", False):
+            self._sync()
+        rid = self._send(cmd, args)
+        resp = self._await({rid}, self.timeout)
+        if resp is not None:
+            return resp
         raise TransportError(f"timeout after {self.timeout}s waiting for response to '{cmd}'")
 
 

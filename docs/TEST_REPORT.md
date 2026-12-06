@@ -1384,3 +1384,49 @@ Abhilfe in `tools/build_web.py`:
 | mklittlefs mit Füllblöcken | genau 2 weitere 4-KB-Dateien passen, Schätzung stimmt |
 | Upload LittleFS auf COM7, COM8, COM9 | ohne Fehlermeldung |
 | `/openapi.json`, `index.html`, `app.js` auf allen drei Boards | HTTP 200, JSON gültig |
+
+## TTGO LoRa32 V2.0 unter Linux, Absturz bei Kommando im Bootvorgang (2026-12-06)
+
+Erster Start des Profils `ttgo_lora32_v2_0_sx1276` auf echter Hardware (Debian, `/dev/ttyUSB1`, CP2104).
+Bootprotokoll: SX1276 RegVersion 0x12, SPI und Readback in Ordnung, OLED gefunden, C1/T1 auf 868,95 MHz
+gestartet, LittleFS eingebunden, Geräte-WLAN aktiv. Empfang eigener Zähler und SD-Karte nicht geprüft.
+
+| Befund | Status |
+|---|---|
+| **Bug:** `wmbusscope.py status` über USB ohne Antwort: Das CLI startete das Board beim Öffnen neu (Linux), das Kommando kam im Bootfenster an, bevor `net::begin()` den Mutex angelegt hatte → `assert failed: xQueueSemaphoreTake` in `net::transactionState()` → Panic | behoben: Mutexe von net, mqtt, mail und storage werden beim ersten Zugriff threadsicher angelegt (`core/lazy_mutex.h`) |
+| **Bug:** dasselbe im Safe Mode, dort wird `net::begin()` nie aufgerufen; `status` über USB stürzte jedes Mal ab | behoben (wie oben); Schreibbefehle für Speicher und E-Mail im Safe Mode jetzt `unavailable` wie bei MQTT und Display |
+| **Bug:** `led::fillStatus()` sperrte einen noch nicht angelegten Mutex | behoben (Standardwerte, solange das LED-Modul nicht gestartet ist) |
+| **Bug:** Jeder CLI-Aufruf über USB startete das Board unter Linux neu und unterbrach den Empfang | behoben im CLI (siehe D7 Nachtrag) |
+
+| Prüfung | Ergebnis |
+|---|---|
+| 80 × `status` ab Öffnen des Ports (mit Reset), alte Firmware | Panic nach dem ersten Kommando |
+| dasselbe, neue Firmware | 0 Panics, erste Antwort bei 104 ms Uptime |
+| 3 CLI-Aufrufe `status` nacheinander | gleiche Boot-ID, kein Reset, je 0,4 s (vorher 1,2 s und Reset) |
+| `--reset status` | neue Boot-ID, Antwort nach dem Neustart |
+| Testfirmware mit erzwungenem Safe Mode: `status`, `mqtt`, `mail`, `led`, `storage`, `diagnostics` | Antwort ohne Absturz, Empfang läuft (`scanning`) |
+| dieselbe: `network`, `storage_format`, `storage_action`, `mail_set`, `mail_test` | `unavailable` |
+| Build `heltec_v4_sx1262` (ESP32-S3, Atomics in `lazy_mutex.h`) | build passed, nicht geflasht |
+| CLI unter Windows und mit nativem USB (ESP32-S3) nach der Änderung | nicht getestet |
+
+### Nachtrag: Neustart alle 1–2 Minuten ohne SD-Karte (2026-12-06)
+
+Mit Heim-WLAN und ohne eingelegte SD-Karte startete das Board alle 1–2 Minuten neu:
+`CORRUPT HEAP: Bad head … assert failed: multi_heap_free`, Backtrace `storage::tryMount()` → `unmountFs()` →
+`sdcard_unmount()` → `f_mount(NULL)` → `ff_del_syncobj()` → `vQueueDelete()`.
+
+Ursache in `sdcard_mount()` von Arduino-ESP32 2.0.17: Scheitert `f_mount()` (keine Karte, kein Dateisystem), gibt
+`esp_vfs_fat_unregister_path()` das FATFS-Objekt frei, FatFs behält den Zeiger darauf aber in seiner
+Laufwerkstabelle. Der nächste Mount-Versuch (alle 30 s) löscht dann einen „Mutex“ aus freigegebenem Speicher.
+Betroffen sind alle Boards mit SD-Slot, solange keine Karte steckt.
+
+| Befund | Status |
+|---|---|
+| **Bug:** Heap-Beschädigung bei Mount-Wiederholung ohne SD-Karte | behoben: eigene `mountCard()` mit denselben Schritten, nach einem Fehlschlag zuerst `f_mount(NULL)`, dann Freigabe |
+
+| Prüfung | Ergebnis |
+|---|---|
+| Aufzeichnung vor der Korrektur | Absturz nach 36 s Mitschnitt, `reset=panic` |
+| 6 min ohne Karte nach der Korrektur, Status alle 30 s | gleiche Boot-ID, 13 fehlgeschlagene Mount-Versuche, freier Heap 84–87 KB ohne Abwärtstrend |
+| Mit eingelegter SD-Karte auf diesem Board | nicht getestet (keine Karte eingelegt) |
+

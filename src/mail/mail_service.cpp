@@ -12,6 +12,7 @@
 
 #include "api/serial_api.h"
 #include "core/system_info.h"
+#include "core/lazy_mutex.h"
 #include "mqtt/mqtt_service.h"
 #include "network/net_manager.h"
 #include "scanner/meters.h"
@@ -73,7 +74,7 @@ struct Config {
 
 SemaphoreHandle_t g_mux = nullptr;
 struct Lock {
-  Lock() { xSemaphoreTake(g_mux, portMAX_DELAY); }
+  Lock() { xSemaphoreTake(core::lazyMutex(g_mux), portMAX_DELAY); }
   ~Lock() { xSemaphoreGive(g_mux); }
 };
 Config g_cfg;  // g_mux
@@ -1128,7 +1129,7 @@ uint32_t newJob() {
 
 // ---------------------------------------------------------------------------
 void begin() {
-  if (g_mux == nullptr) g_mux = xSemaphoreCreateMutex();
+  core::lazyMutex(g_mux);  // may already exist: a command can arrive first
   {
     Lock l;
     loadConfig(g_cfg);
