@@ -1603,4 +1603,8 @@ Empfangsrate und kein Dauerlauf.
 
 **Nicht getestet:** Anschlussauswahl in Chrome oder Edge, Einrichtungsseite auf dem Handy und ihr automatisches Öffnen,
 Heim-WLAN auf einem anderen Kanal als 6, Ablehnung eines zweiten Handys im Einrichtungs-WLAN, Displayseiten zum offenen WLAN,
-SD-Karte mit der Eigenbau-Firmware, der GitHub-Workflow der Installationsseite, CC1101 auf echter Hardware.
+SD-Karte mit der Eigenbau-Firmware, CC1101 auf echter Hardware.
+
+**GitHub-Workflow der Installationsseite** (bei der Veröffentlichung am 07.12.2026): Der erste Lauf baute die Seite,
+scheiterte aber beim Ausrollen, weil GitHub das eben hochgeladene Paket noch nicht kannte. Der zweite Lauf war
+erfolgreich. Seitdem sind Bauen und Ausrollen zwei getrennte Jobs.

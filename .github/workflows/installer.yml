@@ -13,16 +13,14 @@ permissions:
   contents: read
 concurrency:
   group: pages
+# Two jobs: right after the upload GitHub may not list the artifact yet, and deploy-pages then fails
+# (release of 1.0.0-beta.5). The second job starts later and can be run again on its own.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      pages: read
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -40,5 +38,15 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
