@@ -1612,3 +1612,38 @@ erfolgreich. Seitdem sind Bauen und Ausrollen zwei getrennte Jobs.
 **Nachtrag, Test durch den Nutzer** (07.12.2026, nach der Veröffentlichung): Installation im Browser erfolgreich, das Gerät
 hat sich danach mit dem WLAN verbunden. Browser und Board sind nicht festgehalten. Die übrigen Punkte unter „Nicht
 getestet“ bleiben offen, ebenso Firefox und Chrome auf Android.
+
+## CC1101: erste Rückmeldung mit echtem Modul (2026-12-07, Untersuchung läuft)
+
+Quelle: [Issue 2](https://github.com/SleXx88/wMBusScope/issues/2). ESP32 im D1-mini-Format, CC1101-Modul mit 868-MHz-Aufdruck,
+GDO2 an GPIO16, 1.0.0-beta.5. Die Messungen stammen vom Autor des Issues, nicht von eigener Hardware. **Gültige Telegramme
+gibt es bisher nicht**, der Vermerk „noch nicht auf echter Hardware getestet“ bleibt deshalb stehen.
+
+| Messung | IRQs | Sync erkannt | ungültiger Anfang | vollständig | CRC gültig |
+|---|---|---|---|---|---|
+| 1 (Profil und Dauer unbekannt) | 58 | 15 | 15 | 0 | 0 |
+| 2 (`C1T1_WIDE`, rund 15 min) | 177 | 77 | 68 | 9 (C1, Frame A) | 0 |
+
+* **Verdrahtung:** Der Einrichtungstest ist bestanden, Interrupts kommen an. Keine FIFO-Überläufe, Timeouts oder Queue-Verluste.
+* **Verworfene Anfänge (Messung 2):** 63-mal mindestens zwei ungültige T1-Symbole, 3-mal genau eines, 2-mal falsches
+  C-Präfix. Bei reinem Zufall wären unter den 66 T1-Anfängen rund 3 mit genau einem ungültigen Symbol zu erwarten, das
+  passt zu Rauschen.
+* **Die 9 C1-Telegramme** sind sehr wahrscheinlich echt: Durch Zufall wären bei 77 Versuchen etwa 0,02 solcher Anfänge zu
+  erwarten. RSSI: 2 zwischen -100 und -90 dBm, 6 zwischen -90 und -80, 1 zwischen -80 und -70. Warum alle beschädigt sind,
+  ist offen.
+* **T1:** kein Telegramm. Die Wasserzähler des Autors kamen mit ESPHome als T1 an.
+* **Vergleich mit seinem ESPHome-Treiber** (SzczepanLeon 4.1.4, Frequenz nicht angepasst): Frequenz und Modemregister sind
+  gleich wie in `C1T1_WIDE`, der Ablauf beim Auslesen ist im Wesentlichen gleich. Eine Frequenzkorrektur ist deshalb
+  vorerst nicht geplant. Ein Fehler im eigenen Treiber ist nicht ausgeschlossen.
+
+**Angefragt, Antwort offen:** 30 Minuten mit `C1T1_WIDE` in 1 bis 2 m Abstand zum Wasserzähler, dazu die Ausgabe von
+`/api/v1/statistics` und die Anzahl unter „Geräte in Reichweite“. Kommt auch dort nichts Gültiges an, Gegenprobe mit
+ESPHome am selben Platz.
+
+**Wie es weitergeht:**
+
+* Gültige Telegramme neben dem Zähler: Der Treiber empfängt, dann geht es um Antenne, Standort und Filterbreite.
+* Starkes Signal, aber weiter beschädigt, oder ESPHome empfängt am selben Platz: Fehler im Treiber suchen, dafür eine
+  Testversion mit mehr Messwerten bauen (Lage des ersten defekten Blocks, FREQEST, LQI).
+* Bis dahin bleibt der Treiber unverändert. [Issue 3](https://github.com/SleXx88/wMBusScope/issues/3) (Upload in einen
+  S3-Speicher) kommt danach und ist noch nicht beantwortet.
