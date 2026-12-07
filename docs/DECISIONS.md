@@ -1297,6 +1297,10 @@ bekommen. Der Plan hat dafür einen eigenen Doku-Abschluss.
 **Offen bis zum Test auf Hardware:** Empfang, Reichweite, Verhalten unter Last, Dauerlauf. Bis dahin gilt der CC1101 als
 nicht auf Hardware getestet. README, Hilfe und Info bleiben wie bei D48 bis zur Veröffentlichung unverändert.
 
+**Nachtrag (2026-12-07, Nutzerentscheidung):** Der CC1101 kommt ohne vorherigen Hardwaretest in 1.0.0-beta.5, mit dem
+Vermerk „noch nicht auf echter Hardware getestet“ in der Doku. Ein eigenes Testpaket gibt es nicht mehr,
+`tools/make_testbuild.py` ist entfernt. `docs/TEST_CC1101.md` beschreibt den Test mit der veröffentlichten Version.
+
 ## D50 – Eigenbau-Hardware, Phase 3 (Teil 1): Einrichtung in der Weboberfläche (2026-12-07, Nutzerwunsch)
 
 **Auftrag:** Funkchip und Pins sollen sich ohne Kommandozeile einrichten lassen.

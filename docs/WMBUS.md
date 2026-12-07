@@ -52,7 +52,8 @@ dieselben Werte. Abweichungen:
 | MDMCFG4 | 0x5C (325 kHz) | C1T1: 0x7C (232 kHz), C1T1_WIDE: 0x5C | KU2 hat mit 232 kHz besser empfangen |
 
 Der Empfänger ist nach TI auf 103 statt 100 kBaud und 38 kHz Hub eingestellt. So verträgt er die Abweichungen der
-Sender im T-Mode am besten. Eigene Empfangsmessungen gibt es noch nicht.
+Sender im T-Mode am besten. Auf echter Hardware ist der CC1101 noch nicht getestet, eigene Empfangsmessungen gibt es
+deshalb nicht.
 
 ## Moduserkennung nach dem Sync-Wort 0x543D
 | Erste Bytes | Modus | Rohlänge (ab dem ersten Byte nach Sync) |

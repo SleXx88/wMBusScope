@@ -191,7 +191,7 @@ S1 bleibt wie bei den anderen Chips außen vor.
 | Phase | Inhalt | Abnahme |
 |---|---|---|
 | 1 | Laufzeitprofil, `custom_esp32` und `custom_esp32s3` mit **SX1276 und SX1262**, Pinprüfung, Rückfall, CLI | Eigenbau-Firmware auf T3 und Heltec-V4-Testgerät mit von Hand eingetragenen Pins; Empfang wie mit der Board-Firmware. Feste Boards unverändert |
-| 2 | CC1101-Treiber (programmiert, Abnahme offen: ein Nutzer testet nach `docs/TEST_CC1101.md`) | eigener Zähler empfangen, Vergleich mit dem T3 am selben Ort, Lasttest, Dauertest über mehrere Tage |
+| 2 | CC1101-Treiber (programmiert, kommt ungetestet mit beta.5; Abnahme offen, Anleitung in `docs/TEST_CC1101.md`) | eigener Zähler empfangen, Vergleich mit dem T3 am selben Ort, Lasttest, Dauertest über mehrere Tage |
 | 3 | Seite „Funkmodul“ mit Vorlagen und Verdrahtungstest (D50), Improv und offenes Einrichtungs-WLAN (D51), Installationsseite (D52), SD-Pins (D53), Doku-Abschluss (siehe unten); offen: Gesamttest, Release | Beide Wege mit gelöschtem Board ohne Display und ohne Kommandozeile durchgespielt; Sperren und Abschaltung des offenen WLANs geprüft; Update erhält die Einstellungen |
 | 4 | ESP32-C3 | nur wenn 0 Overruns unter normaler Weblast gemessen sind |
 
@@ -233,8 +233,8 @@ Vorgehen: Eine Ersteinrichtung nur nach der fertigen Anleitung durchspielen und 
 * ESP32-S3 mit Octal-PSRAM (z. B. DevKitC-1 N16R8), um die gemeinsame S3-Datei zu prüfen
 * später ESP32-C3 Super Mini
 
-Ein eigenes CC1101-Modul gibt es vorerst nicht, ein Nutzer übernimmt den Test (06.12.2026). Bis zu seiner Rückmeldung
-gilt der CC1101 als „nicht auf Hardware getestet“.
+Ein eigenes CC1101-Modul gibt es vorerst nicht. Der CC1101 wird deshalb mit dem Vermerk „nicht auf Hardware getestet“
+veröffentlicht (Entscheidung vom 07.12.2026). Der Vermerk bleibt, bis jemand echten Empfang bestätigt.
 
 ## Veröffentlichung
 
