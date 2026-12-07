@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>wMBusScope installieren</title>
+<meta name="description" content="wMBusScope im Browser auf ein ESP32-Board installieren oder aktualisieren">
+<link rel="icon" href="favicon.ico">
+<!-- Template of the installer page, filled in by tools/make_installer.py. -->
+<script type="module" src="{{TOOLS}}/install-button.js"></script>
+<style>
+:root { --bg: #f5f5f8; --panel: #fff; --text: #17171c; --muted: #62626f; --line: #d9d9e3; --accent: #7c3aed; --link: #6d28d9; --warn: #a16207; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0b0b0f; --panel: #15151b; --text: #ececf1; --muted: #a0a0ad; --line: #33333e; --link: #a78bfa; --warn: #fbbf24; } }
+/* The dialog of ESP Web Tools has its own light colours. */
+ewt-install-dialog, ewt-no-port-picked-dialog { color-scheme: light; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+header img { height: 52px; display: block; margin-bottom: 14px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; }
+h2 { font-size: 19px; margin: 0 0 8px; }
+p, ul, ol { margin: 8px 0; }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+a { color: var(--link); }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-top: 16px; }
+.small { font-size: 14px; color: var(--muted); }
+.note { border-left: 3px solid var(--warn); padding-left: 10px; }
+label { display: block; font-weight: 600; margin: 4px 0; }
+select { width: 100%; font: inherit; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); }
+button.primary { font: inherit; font-weight: 600; width: 100%; margin-top: 14px; padding: 12px 16px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; cursor: pointer; }
+button.primary:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { white-space: nowrap; font-weight: 600; }
+summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; }
+footer { margin-top: 22px; }
+@media (max-width: 480px) { td:first-child { white-space: normal; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="logo-dunkel.svg"><img src="logo-hell.svg" alt="wMBusScope"></picture>
+  <h1>Im Browser installieren</h1>
+  <p>Board per USB anschließen, Hardware auswählen, installieren. Python oder andere Programme brauchst du dafür nicht.</p>
+  <p class="small">Version {{VERSION}} · <a href="https://github.com/SleXx88/wMBusScope">Projektseite</a> · <a href="https://github.com/SleXx88/wMBusScope/blob/main/CHANGELOG.md">Änderungen</a></p>
+</header>
+
+<section>
+  <h2>1. Hardware auswählen</h2>
+  <label for="board">Was hast du angeschlossen?</label>
+  <select id="board">
+    <option value="">Bitte auswählen</option>
+{{OPTIONS}}
+  </select>
+  <p class="small" id="status" aria-live="polite"></p>
+  <div id="custom" hidden>
+    <p>Für ESP32 und ESP32-S3 ab 4 MB Flash, mit SX1276, SX1262 oder CC1101 für 868 MHz. Welcher ESP es ist und wie viel Flash er hat, musst du nicht wissen. Funkmodul und Pins stellst du später in der Weboberfläche ein.</p>
+    <p class="small">Andere Typen wie ESP32-C3, ESP32-S2 oder ESP8266 gehen nicht.</p>
+  </div>
+  <p class="small note" id="fixed" hidden>Nimm nur dann ein Board aus der Liste, wenn es genau passt. Die Pins sind darin fest eingestellt.</p>
+</section>
+
+<section>
+  <h2>2. Installieren oder aktualisieren</h2>
+  <p>Board per USB anschließen und auf den Knopf klicken. Der Browser fragt nach dem Anschluss. Der richtige Eintrag heißt meist „CP210x“, „CH340“, „CH9102“ oder „USB JTAG/serial“. Erscheint er erst beim Einstecken, ist es der richtige.</p>
+  <esp-web-install-button id="install">
+    <button class="primary" slot="activate" id="go" disabled>Verbinden</button>
+    <p class="note" slot="unsupported">Dieser Browser kann nicht auf USB-Geräte zugreifen. Öffne die Seite am PC in einer aktuellen Version von Chrome oder Edge.</p>
+    <p class="note" slot="not-allowed">Die Installation geht nur über https oder auf dem eigenen Rechner (localhost).</p>
+  </esp-web-install-button>
+  <p>Das Fenster, das sich dann öffnet, ist leider nur auf Englisch. Das bedeuten die Einträge:</p>
+  <table>
+    <tr><td>Install wMBusScope</td><td>Installieren. Vorher kommt die Frage <b>Erase device</b>: Lief auf dem Board bisher etwas anderes, setze das Häkchen. Lief schon wMBusScope bis 1.0.0-beta.4, lass es weg, dann bleiben WLAN, Zähler und Einstellungen erhalten.</td></tr>
+    <tr><td>Update wMBusScope</td><td>Auf diese Version aktualisieren. Alle Einstellungen bleiben erhalten.</td></tr>
+    <tr><td>Connect to Wi-Fi</td><td>Heim-WLAN einrichten. Nach der Installation kommt diese Frage meist von selbst.</td></tr>
+    <tr><td>Visit Device</td><td>Weboberfläche des Geräts öffnen.</td></tr>
+    <tr><td>Logs &amp; Console</td><td>Meldungen des Geräts, nur für die Fehlersuche.</td></tr>
+    <tr><td>Erase User Data</td><td>Alles löschen und diese Version neu installieren. WLAN, Zähler und Einstellungen sind danach weg.</td></tr>
+  </table>
+  <p>Das Schreiben dauert ein paar Minuten. Lass den Tab so lange im Vordergrund und zieh das Kabel nicht ab.</p>
+</section>
+
+<section>
+  <h2>3. Mit dem WLAN verbinden</h2>
+  <p>Am einfachsten gleich hier über USB: <b>Connect to Wi-Fi</b>, WLAN auswählen, Passwort eingeben, <b>Connect</b>. Danach führt <b>Visit Device</b> zur Weboberfläche. Das Gerät kann nur 2,4 GHz.</p>
+  <p>Es geht auch mit dem Handy: Das Gerät öffnet ein eigenes WLAN mit dem Namen <code>wMBusScope-XXXX</code>.</p>
+  <ul>
+    <li><b>Selbstgebautes Gerät:</b> Dieses WLAN ist bei der ersten Einrichtung offen und die Einrichtungsseite erscheint meist von selbst, sonst <code>http://192.168.4.1</code> öffnen. Nach 15 Minuten schließt es sich. Wenn du es noch einmal brauchst, trenne das Gerät kurz vom Strom.</li>
+    <li><b>Fertiges Board:</b> Passwort und QR-Code stehen auf dem Display.</li>
+  </ul>
+  <p>Bei einem selbstgebauten Gerät geht es danach in der Weboberfläche unter <b>Funkmodul</b> weiter. Dort trägst du Funkchip und Pins ein, das Gerät prüft die Verdrahtung.</p>
+</section>
+
+<section>
+  <h2>Wenn etwas nicht klappt</h2>
+  <details><summary>Kein Anschluss in der Liste</summary>
+    <p>Oft ist es ein USB-Kabel, das nur lädt. Nimm ein anderes Kabel und stecke es direkt am Rechner ein. Fehlt der Treiber, hilft je nach USB-Chip auf dem Board der <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers">Treiber für CP210x</a> oder der <a href="https://www.wch.cn/downloads/CH341SER_ZIP.html">Treiber für CH340</a>.</p></details>
+  <details><summary>„Failed to initialize“</summary>
+    <p>BOOT-Taste am Board gedrückt halten, kurz RESET (EN) drücken, dann BOOT loslassen und noch einmal installieren. Danach einmal RESET drücken.</p></details>
+  <details><summary>Anschluss lässt sich nicht öffnen</summary>
+    <p>Ein anderes Programm benutzt ihn gerade, zum Beispiel ein serieller Monitor oder ein zweiter Tab mit dieser Seite. Schließen und noch einmal versuchen.</p></details>
+  <details><summary>„Your … board is not supported“</summary>
+    <p>Der angeschlossene ESP passt nicht zur ausgewählten Hardware. Es wurde nichts verändert.</p></details>
+  <details><summary>Ohne diese Seite installieren</summary>
+    <p>Alle Dateien liegen auch bei den <a href="https://github.com/SleXx88/wMBusScope/releases">Releases</a>, die Befehle dazu stehen dort in <code>FLASHEN.txt</code>.</p></details>
+</section>
+
+<footer class="small">
+  <p>Die Firmware wird von dieser Seite geladen und im Browser auf das Board geschrieben. Dein WLAN-Passwort geht über das USB-Kabel direkt ans Gerät und nicht ins Internet.</p>
+  <p>wMBusScope steht unter der <a href="https://github.com/SleXx88/wMBusScope/blob/main/LICENSE">GPL-3.0-or-later</a>. Das Installationsfenster stammt aus <a href="https://github.com/esphome/esp-web-tools">ESP Web Tools</a> {{TOOLS_VERSION}} (<a href="{{TOOLS}}/LICENSE">Apache-2.0</a>).</p>
+</footer>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+function choose() {
+  const o = $('board').selectedOptions[0], on = !!o.value, custom = o.value === 'eigenbau';
+  $('status').textContent = on ? 'Stand: ' + o.dataset.status : '';
+  $('custom').hidden = !custom;
+  $('fixed').hidden = !on || custom;
+  $('go').disabled = !on;
+  if (on) $('install').setAttribute('manifest', 'manifest-' + o.value + '.json');
+}
+$('board').addEventListener('change', choose);
+choose();
+</script>
+</body>
+</html>

@@ -2,9 +2,17 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
-## Unveröffentlicht
+## 1.0.0-beta.5 (noch nicht veröffentlicht)
 
-* Vorbereitung für Eigenbau-Hardware: Funkchip (SX1276 oder SX1262) und Pins lassen sich in einer eigenen Firmware für ESP32 und ESP32-S3 zur Laufzeit einstellen, vorerst über USB, API und `tools/wmbusscope.py hardware`. Eine neue Belegung wird beim Neustart geprüft und nur übernommen, wenn sie funktioniert. Fertige Dateien und eine Einrichtung in der Weboberfläche folgen später.
+Schwerpunkt sind selbst gebaute Geräte und eine einfachere Installation.
+
+* Neu: Firmware für selbst gebaute Geräte mit ESP32 oder ESP32-S3 ab 4 MB Flash. Funkchip (SX1276, SX1262 oder CC1101) und Pins werden in der Weboberfläche unter „Funkmodul“ eingestellt, mit Vorschlägen für die Verdrahtung. Das Gerät prüft eine neue Belegung beim Neustart, nennt bei einem Fehler die Leitung und übernimmt sie nur, wenn sie funktioniert. Über die API und `tools/wmbusscope.py hardware` geht es auch.
+* Der CC1101 ist noch nicht auf echter Hardware getestet. Wer ein Modul für 868 MHz hat, findet in `docs/TEST_CC1101.md` eine Anleitung.
+* Neu: [Installationsseite](https://slexx88.github.io/wMBusScope/). Firmware und Weboberfläche lassen sich im Browser über USB aufspielen und aktualisieren, für alle Boards. Einstellungen und Zähler bleiben bei einem Update erhalten.
+* Neu: WLAN über USB einrichten (Improv Serial), auf allen Boards und auch nachträglich auf der Installationsseite.
+* Selbst gebaute Geräte ohne Display: Für die erste Einrichtung öffnet das Gerät ein offenes WLAN mit einer eigenen Einrichtungsseite, höchstens 15 Minuten und nur für ein verbundenes Gerät. Danach hat das Geräte-WLAN immer ein Passwort. Die BOOT-Taste, 10 bis 30 Sekunden gehalten, setzt das Netzwerk zurück.
+* Selbst gebaute Geräte: SD-Karte mit frei wählbaren Pins für Aufzeichnung und Verbrauchsverlauf.
+* Behoben: Nach einem gescheiterten WLAN-Versuch hatte der nächste weniger Anläufe, die Verbindung aufzubauen.
 
 ## 1.0.0-beta.4 (2026-12-06)
 

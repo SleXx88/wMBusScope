@@ -28,31 +28,60 @@ gelesen und war beide Male identisch. Wiederherstellen:
 ~/.platformio/penv/Scripts/python.exe ~/.platformio/packages/tool-esptoolpy/esptool.py --port COM7 --chip esp32 write_flash 0 backups/meshtastic_t3v16_full_4MB_2026-12-01.bin
 ```
 
-## Eigenbau (Phase 1, noch nicht veröffentlicht)
+## Eigenbau
 
 Die Envs `custom_esp32` und `custom_esp32s3` haben kein festes Boardprofil. Funkchip und Pins werden zur Laufzeit
-eingetragen (D48, `docs/PLAN_EIGENBAU.md`). Ohne Eintrag wird kein Funkpin geschaltet.
+eingetragen (D48 bis D53, `docs/PLAN_EIGENBAU.md`), in der Weboberfläche unter „Funkmodul“ oder mit dem CLI. Ohne
+Eintrag wird kein Funkpin geschaltet. Beide laufen auf jedem ESP32 oder ESP32-S3 ab 4 MB Flash.
+
+**Verdrahtung, wie sie die Weboberfläche vorschlägt.** Andere Pins sind möglich. Funkmodule vertragen nur 3,3 V.
+
+| Anschluss | ESP32 DevKit | ESP32-S3 DevKit |
+|---|---|---|
+| SCK, MISO, MOSI, CS | 18, 19, 23, 5 | 12, 13, 11, 10 |
+| CC1101: GDO0 oder GDO2 | 4 | 9 |
+| SX1276: RESET, DIO1 | 25, 26 | 14, 9 |
+| SX1262: RESET, DIO1, BUSY | 25, 26, 27 | 14, 9, 21 |
+| SD-Karte (optional): SCK, MISO, MOSI, CS | 14, 33, 13, 32 | 5, 6, 4, 7 |
+
+Geprüft ist davon keine Belegung mit frei verdrahteten Modulen, nur die des T3 V1.6, die ebenfalls zur Auswahl steht.
+
+**Gesperrte Pins:**
+
+| ESP | Gesperrt |
+|---|---|
+| ESP32 | 6 bis 11 (Flash), 1 und 3 (USB-Seriell), 12 (Flash-Spannung beim Start), 16 und 17 beim ESP32-PICO und mit PSRAM; 34 bis 39 nur als Eingang |
+| ESP32-S3 | 26 bis 32 (Flash, PSRAM), 19 und 20 (USB), 43 und 44 (UART0), 33 bis 37 bei Octal-PSRAM |
+
+**Funkmodul über das CLI:**
 
 ```powershell
 python tools/wmbusscope.py hardware set --port COM7 --chip SX1276 --sck 5 --miso 19 --mosi 27 --cs 18 --rst 23 --irq 33
 ```
 
-| Angabe | SX1276 | SX1262 |
-|---|---|---|
-| `sck`, `miso`, `mosi`, `cs` | Pflicht | Pflicht |
-| `rst` | empfohlen | Pflicht |
-| `irq` | DIO1, empfohlen | DIO1, Pflicht |
-| `busy` | – | Pflicht |
-| TCXO | `tcxo_en`: GPIO für die Versorgung | `tcxo_v`: Spannung an DIO3, 0 = Quarz |
-| Antennenschalter | `rxen` (dauerhaft HIGH), `txen` (dauerhaft LOW) | zusätzlich `dio2_rf_switch` |
+| Angabe | SX1276 | SX1262 | CC1101 |
+|---|---|---|---|
+| `sck`, `miso`, `mosi`, `cs` | Pflicht | Pflicht | Pflicht |
+| `rst` | empfohlen | Pflicht | gibt es nicht |
+| `irq` | DIO1, empfohlen | DIO1, Pflicht | GDO0 oder GDO2, Pflicht |
+| `busy` | – | Pflicht | – |
+| TCXO | `tcxo_en`: GPIO für die Versorgung | `tcxo_v`: Spannung an DIO3, 0 = Quarz | – (Quarz mit 26 MHz nötig) |
+| Antennenschalter | `rxen` (dauerhaft HIGH), `txen` (dauerhaft LOW) | zusätzlich `dio2_rf_switch` | wie SX1276, meist nicht vorhanden |
 
 Das Gerät startet neu und prüft die Belegung. `hardware show` nennt das Ergebnis und bei einem Fehler die Leitung, die
 nicht funktioniert. Die Antennenanpassung (868 statt 433 MHz) lässt sich nicht prüfen.
+
+**SD-Karte über das CLI** (eigener SPI-Bus, alle vier Pins oder keiner, danach Neustart). `hardware sd-off` entfernt sie.
+
+```powershell
+python tools/wmbusscope.py hardware sd-set --port COM7 --sck 14 --miso 2 --mosi 15 --cs 13
+```
 
 | Env | Geprüft auf | Status |
 |---|---|---|
 | `custom_esp32` | T3 V1.6 (ESP32-PICO-D4, SX1276), Pins von Hand eingetragen | **verified reception** (eigener Zähler, 06.12.2026) |
 | `custom_esp32s3` | Heltec V4.2 (ESP32-S3R2, SX1262), Pins von Hand eingetragen, `rxen` 2 | **verified reception** (eigener Zähler, 06.12.2026) |
+| beide mit CC1101 | kein Modul vorhanden, Anleitung für Tester: `docs/TEST_CC1101.md` | build passed, Treiberlogik gegen simulierten Chip geprüft |
 
 Nicht geprüft: WROOM- und WROVER-Module, S3 mit Octal-PSRAM, S3 über USB-Seriell-Wandler (UART0), frei verdrahtete
 Funkmodule.

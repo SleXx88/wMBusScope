@@ -1275,3 +1275,93 @@ erkennbar sein.
 bekommen. Der Plan hat dafür einen eigenen Doku-Abschluss.
 
 **Status:** auf T3 V1.6 und Heltec V4.2 geprüft, siehe `docs/TEST_REPORT.md`.
+
+## D49 – Eigenbau-Hardware, Phase 2: CC1101-Treiber ohne eigenes Modul (2026-12-06, Nutzerentscheidung)
+
+**Auftrag:** CC1101 unterstützen, obwohl kein Modul vorhanden ist. Ein Nutzer testet auf seiner Hardware.
+
+**Entscheidung:**
+* Eigener Treiber. Registerwerte aus TI AN067, abgeglichen mit zwei Projekten, die den CC1101 für wM-Bus nutzen
+  (`docs/WMBUS.md`). Kein Code übernommen.
+* Die Logik liegt in `lib/cc1101` hinter einer kleinen Busschnittstelle. So lässt sie sich gegen einen simulierten Chip
+  testen, der auch die Fehler aus den Errata nachbildet.
+* Der CC1101 ist nur in der Eigenbau-Firmware enthalten, die elf festen Boards bleiben ohne ihn.
+* Beide GDO-Leitungen führen dasselbe Signal. Eine genügt, und sie können nicht vertauscht werden. Ohne Interrupt geht
+  es nicht: Der FIFO läuft nach 5 ms über, das Abfrageraster beträgt 5 ms.
+* Erkannt wird der Chip an PARTNUM 0 und den Werten dreier Register nach dem Reset, nicht an der Versionsnummer. Sie
+  unterscheidet sich je nach Ausführung.
+* Solange der Chip nicht erkannt ist, sendet der Treiber nur SPI-Befehle, die ein SX1262 oder SX1276 nicht als
+  Sendebefehl verstehen kann. Ein normaler Registerzugriff des CC1101 wäre beim SX1262 teilweise einer (0x83 = SetTx).
+* Der Empfang wird nach 10 s Ruhe neu gestartet, weil andere Projekte von hängenden Empfängern berichten.
+
+**Offen bis zum Test auf Hardware:** Empfang, Reichweite, Verhalten unter Last, Dauerlauf. Bis dahin gilt der CC1101 als
+nicht auf Hardware getestet. README, Hilfe und Info bleiben wie bei D48 bis zur Veröffentlichung unverändert.
+
+## D50 – Eigenbau-Hardware, Phase 3 (Teil 1): Einrichtung in der Weboberfläche (2026-12-07, Nutzerwunsch)
+
+**Auftrag:** Funkchip und Pins sollen sich ohne Kommandozeile einrichten lassen.
+
+**Entscheidung:**
+* Seite „Funkmodul“ (`web/hardware.js`) mit Chipauswahl, Vorschlag für die Belegung, Verdrahtungstabelle, Test mit
+  Fortschritt und Fehlerursache. Sie zeigt nur den gespeicherten Zustand an und funktioniert deshalb auch nach dem
+  Neuladen oder wenn der Test woanders gestartet wurde.
+* `tools/build_web.py` hängt die Seite und ihren Hilfeabschnitt nur für die Eigenbau-Firmware an `app.js` an
+  (`data_custom/`). Auf den festen 4-MB-Boards ist dafür kein Platz, und dort wird sie nicht gebraucht.
+* Eigene Aufteilung `partitions/wmbusscope_custom_4MB.csv`: 256 statt 128 KB für die Weboberfläche, dafür 1,81 statt
+  1,88 MB je App-Bereich. Einstellungen liegen an derselben Stelle wie bisher.
+* Die Vorschläge nutzen die Standard-SPI-Pins der DevKits. Die Pins des T3 V1.6 sind als geprüfte Belegung dabei. Beim
+  CC1101 am ESP32 entspricht der Vorschlag einem Aufbau, der in einem anderen Projekt läuft (Kustonium #22).
+* `POST /hardware/discard` verwirft einen gescheiterten Versuch, ohne die aktive Belegung anzufassen.
+* Zu GPIO 5 und 15 des klassischen ESP32 gibt es beim Funkmodul keinen Hinweis mehr. Sie bestimmen beim Start nur das
+  SDIO-Timing und die Startmeldungen.
+
+Die übrigen Teile von Phase 3 stehen in D51 bis D53.
+
+## D51 – WLAN-Einrichtung ohne Display: Improv über USB und offenes Einrichtungs-WLAN (2026-12-07, Nutzerwunsch)
+
+**Auftrag:** Wer kein Display hat, soll trotzdem ohne Kommandozeile ins eigene WLAN kommen.
+
+**Entscheidung:**
+* **Improv Serial** in allen Firmwares, auch auf den festen Boards. Es ist der empfohlene Weg, weil das Passwort nur
+  über das USB-Kabel geht. Wer am USB-Kabel sitzt, braucht keine zusätzliche Bestätigung: Eine erfolgreiche Verbindung
+  wird sofort übernommen, sonst bleibt die alte Einstellung.
+* **Offenes WLAN nur in der Eigenbau-Firmware** und nur, solange nie eine Netzwerkeinstellung bestätigt wurde. Das ist
+  eine bewusste Ausnahme von der Vorgabe „AP mit individuellem starkem Passwort“ in `CLAUDE.md`. Ein festes oder aus
+  der MAC berechnetes Passwort wäre kein Schutz, weil es jeder kennt oder berechnen kann.
+* Grenzen: höchstens ein verbundenes Gerät, 15 Minuten, nur Einrichtungsseite und vier API-Befehle (`network`,
+  `network_set`, `network_scan`, `job`). Abschluss nur mit Heim-WLAN oder eigenem AP-Passwort. Die Sperre gilt für
+  Clients dieses WLANs auch nach dem Abschluss, bis es sich schließt.
+* Das Passwort des späteren Geräte-WLANs erzeugt der Browser. So sendet das Gerät nie eines.
+* Nach der ersten Einrichtung gibt es keine „vorherige“ Einstellung, auf die ein Rollback ins offene WLAN führen könnte.
+* **BOOT-Taste** 10 bis 30 Sekunden: nur Netzwerkreset. Die Obergrenze verhindert einen Reset durch eine klemmende
+  Taste oder eine dauerhaft auf LOW gezogene Leitung.
+
+**Restrisiko:** Im offenen WLAN ist das eingegebene WLAN-Passwort in diesem Moment mitlesbar. Einrichtungsseite, Hilfe
+und README sagen das und nennen USB als Alternative.
+
+## D52 – Installationsseite mit ESP Web Tools (2026-12-07, Nutzerwunsch)
+
+**Auftrag:** Flashen nach Anleitung, ohne Python und ohne die Flashgröße zu kennen.
+
+**Entscheidung:**
+* Statische Seite auf GitHub Pages mit ESP Web Tools 10.5.2 (Apache-2.0). Version und SHA-512 sind festgelegt, die
+  Dateien liegen auf der eigenen Seite. Es wird nichts von einem CDN geladen. Das Fenster von ESP Web Tools gibt es nur
+  auf Englisch, die Seite erklärt seine Einträge auf Deutsch.
+* Ein Eintrag für selbst gebaute Geräte, ESP32 oder ESP32-S3 erkennt die Seite selbst. Feste Boards stehen einzeln in der
+  Liste, weil sich das Board nicht erkennen lässt.
+* Bootloader, Partitionstabelle, Startauswahl, Firmware und Weboberfläche werden einzeln geschrieben. NVS bleibt
+  unberührt, deshalb behält ein Update die Einstellungen. Vor einer Neuinstallation fragt das Fenster, ob gelöscht
+  werden soll.
+* Der Name im Manifest muss genau dem Firmwarenamen aus Improv entsprechen („wMBusScope“), sonst hält ESP Web Tools ein
+  Update für eine Neuinstallation.
+* `tools/make_installer.py` baut die Seite nur aus den Dateien eines Releases und prüft deren Prüfsummen. Damit kann ein
+  GitHub-Workflow sie beim Veröffentlichen eines Releases selbst erzeugen, ohne dass Binärdateien im Repository liegen.
+
+## D53 – SD-Karte für selbst gebaute Geräte (2026-12-07)
+
+**Entscheidung:**
+* Vier frei wählbare Pins auf einem eigenen SPI-Bus, alle oder keiner. Ein gemeinsamer Bus mit dem Funkmodul ist
+  nicht vorgesehen, weil lange SD-Zugriffe den Empfang stören könnten (Vorrang des Funks).
+* Gespeichert in `ms_hw` getrennt von der Funkbelegung, wirksam nach einem Neustart. Einen Testlauf mit Rückfall wie beim
+  Funkmodul gibt es nicht: Antwortet keine Karte, läuft alles andere weiter, und die Seite nennt den Zustand.
+* Funkmodul, SD-Karte, Display, Taste und LED können nie denselben Pin bekommen. Jede Seite prüft gegen die anderen.

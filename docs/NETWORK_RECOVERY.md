@@ -1,6 +1,17 @@
 # Netzwerk, Sicherheit und Wiederherstellung
 
-## Erstinbetriebnahme
+## Einrichten über USB (alle Geräte)
+Die [Installationsseite](https://slexx88.github.io/wMBusScope/) kann nach dem Flashen und auch später das WLAN
+setzen: Board per USB anschließen, „Verbinden“, dann „Connect to Wi-Fi“ oder
+„Change Wi-Fi“. Dahinter steckt das offene Protokoll Improv Serial.
+
+* Das Passwort geht nur über das USB-Kabel.
+* Klappt die Verbindung, gilt die neue Einstellung sofort, ohne Bestätigung.
+  Sonst bleibt die bisherige.
+* Es wird immer DHCP eingestellt. Eine feste Adresse lässt sich danach in der
+  Weboberfläche vergeben.
+
+## Erstinbetriebnahme fertiger Boards über das Geräte-WLAN
 1. Nach dem ersten Start ohne WLAN-Konfiguration öffnet das Gerät den
    Setup-AP **`wMBusScope-XXXX`**. XXXX sind die letzten beiden Bytes der MAC.
 2. Das AP-Passwort wird beim ersten Start zufällig erzeugt: 14 Zeichen ohne
@@ -22,6 +33,30 @@
    damit mehrere Geräte im selben Netz nicht kollidieren. Bis 0.9.5 lautete er
    `meterscope`, bis 0.9.15 `meterscope-xxxx` (AP `MeterScope-XXXX`); gespeicherte
    Konfigurationen behalten ihren Namen.
+
+## Erstinbetriebnahme selbst gebauter Geräte über das Geräte-WLAN (D51)
+Ohne Display kann niemand ein zufälliges Passwort ablesen. Die Eigenbau-Firmware
+öffnet deshalb bis zum Abschluss der ersten Einrichtung ein **offenes** WLAN
+`wMBusScope-XXXX`. Nach dem Verbinden erscheint die Einrichtungsseite am Handy
+meist von selbst, sonst `http://192.168.4.1/` öffnen.
+
+| Regel | Verhalten |
+|---|---|
+| Zahl der Geräte | höchstens eines verbunden |
+| Dauer | 15 Minuten, nach Aus- und Einschalten wieder da |
+| erreichbar | nur Einrichtungsseite, WLAN-Suche und WLAN-Einstellung, alles andere wird abgelehnt |
+| Abschluss | mit Heim-WLAN oder mit eigenem Passwort für das Geräte-WLAN (mindestens 8 Zeichen) |
+| danach | Das Geräte-WLAN hat immer ein Passwort. Die Seite schlägt eines vor und zeigt es zum Notieren an |
+
+**Restrisiko:** Wer in diesem Moment in Funkreichweite mithört, kann das
+eingegebene WLAN-Passwort mitlesen. Über USB ist das ausgeschlossen.
+
+### BOOT-Taste
+Die BOOT-Taste im laufenden Betrieb 10 bis 30 Sekunden halten und loslassen setzt
+nur das Netzwerk zurück, danach ist das offene Einrichtungs-WLAN wieder da.
+Zähler, Funkmodul und Schlüssel bleiben. Kürzeres oder längeres Halten bewirkt
+nichts. Ist GPIO 0 anders belegt, ist die Funktion aus. Wer das Gerät in die Hand
+bekommt, kann es also übernehmen. Das ginge über USB genauso.
 
 ## Transaktionsmodell
 ```

@@ -23,6 +23,7 @@
 #include "network/net_manager.h"
 #include "app_context.h"
 #include "board_profile.h"
+#include "board/boot_button.h"
 #include "board/custom_hw.h"
 #include "board/frontend.h"
 #include "radio/driver.h"
@@ -182,6 +183,7 @@ void loop() {
   // stack): SD logging and e-mail. The radio (20) and processor (10) tasks
   // preempt them at any time; they never call back into the radio path.
   board::customLoop(millis());
+  board::bootButtonLoop(millis());
   led::loopOnce();
   storage::loopOnce();
   mail::loopOnce();

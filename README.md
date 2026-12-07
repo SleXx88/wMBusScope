@@ -13,11 +13,13 @@
 [![Lizenz](https://img.shields.io/github/license/SleXx88/wMBusScope?label=Lizenz)](LICENSE)
 ![Plattform](https://img.shields.io/badge/Plattform-ESP32%20868%20MHz-blue)
 
-wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip einen Empfänger für Wireless M-Bus. Das ist der Funkstandard, über den viele Wasserzähler, Wärmemengenzähler, Heizkostenverteiler und Rauchwarnmelder ihre Daten senden. Das Gerät hört passiv mit, erkennt deine eigenen Zähler, dekodiert die Zählerstände und zeigt sie auf dem Display, in einer Weboberfläche und auf Wunsch in Home Assistant an.
+wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip oder einem selbst verdrahteten ESP32 mit Funkmodul einen Empfänger für Wireless M-Bus. Das ist der Funkstandard, über den viele Wasserzähler, Wärmemengenzähler, Heizkostenverteiler und Rauchwarnmelder ihre Daten senden. Das Gerät hört passiv mit, erkennt deine eigenen Zähler, dekodiert die Zählerstände und zeigt sie auf dem Display, in einer Weboberfläche und auf Wunsch in Home Assistant an.
 
 Alles läuft lokal auf dem kleinen Board. Es gibt keine Cloud, kein Konto und keine App. Das Board sendet nichts auf 868 MHz, es empfängt nur.
 
-Aktuelle Version: **1.0.0-beta.4**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
+Aktuelle Version: **1.0.0-beta.5**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
+
+**[Direkt im Browser installieren](https://slexx88.github.io/wMBusScope/)**, ohne Python und ohne eigenen Build.
 
 ![Dashboard der Weboberfläche](docs/screenshots/dashboard.png)
 
@@ -78,7 +80,9 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 
 ## Unterstützte Hardware
 
-Alle Boards haben das gleiche 0,96 Zoll OLED (SSD1306, 128 × 64 Pixel) und einen Funkchip für 868 MHz. Für jedes Board gibt es eine eigene Firmware, der Name in der Spalte Umgebung steht auch in den Dateinamen der Releases.
+Es gibt zwei Wege: ein fertiges Board aus den Tabellen oder ein [selbst gebautes Gerät](#selbst-gebaute-geräte) aus ESP32 und Funkmodul.
+
+Alle fertigen Boards haben das gleiche 0,96 Zoll OLED (SSD1306, 128 × 64 Pixel) und einen Funkchip für 868 MHz. Für jedes Board gibt es eine eigene Firmware, der Name in der Spalte Umgebung steht auch in den Dateinamen der Releases.
 
 Getestet und im Alltag in Betrieb:
 
@@ -112,7 +116,25 @@ Ein paar Unterschiede aus der Praxis:
 * **Heltec V4** hat mehr Speicher (PSRAM, 16 MB Flash) und einen besseren Empfänger, aber keinen SD Slot. Aufgezeichnet wird dort im internen Flash, der Platz reicht für einige Wochen. Mit der kleinen mitgelieferten Antenne empfängt er spürbar weniger als mit einer ordentlichen 868 MHz Antenne.
 * **Heltec V2 und V3** zeichnen ebenfalls im internen Flash auf, mit 8 MB ist dort etwa halb so viel Platz wie beim V4.
 
-Pinbelegungen und Details zu den Boards stehen in [docs/HARDWARE.md](docs/HARDWARE.md).
+### Selbst gebaute Geräte
+
+Du kannst auch einen normalen ESP32 oder ESP32-S3 ab 4 MB Flash mit einem Funkmodul verdrahten. Funkchip und Pins stellst du nach dem Flashen in der Weboberfläche unter „Funkmodul“ ein, selbst bauen musst du nichts. Das Gerät prüft die Verdrahtung und sagt dir, welche Leitung nicht stimmt. Display, Taste, LED und SD Karte sind möglich, aber nicht nötig.
+
+| Funkchip | Stand |
+|---|---|
+| SX1276 | Empfang eigener Zähler nachgewiesen (mit dem Funkchip eines T3 V1.6) |
+| SX1262 | Empfang eigener Zähler nachgewiesen (mit dem Funkchip eines Heltec V4) |
+| CC1101 | programmiert und gegen einen simulierten Chip geprüft, **noch nicht auf echter Hardware getestet** |
+
+Worauf es ankommt:
+
+* Das Funkmodul muss für **868 MHz** gebaut sein. Viele günstige CC1101 Module sind für 433 MHz. Die bestehen den Test des Geräts ebenfalls, empfangen aber fast nichts.
+* Funkmodule vertragen nur 3,3 V. 5 V zerstören sie.
+* ESP32-C3, ESP32-S2 und ESP8266 gehen nicht.
+
+Vorschläge für die Verdrahtung stehen in der Weboberfläche und in [docs/HARDWARE.md](docs/HARDWARE.md#eigenbau). Wer einen CC1101 hat und beim Testen helfen möchte, findet eine Anleitung in [docs/TEST_CC1101.md](docs/TEST_CC1101.md).
+
+Pinbelegungen und Details zu allen Boards stehen in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Unterstützte Zähler
 
@@ -162,16 +184,22 @@ Zählernummern, Adressen und Netzwerknamen sind in den Bildern unkenntlich gemac
 
 ### Was du brauchst
 
-* Eines der Boards aus der Tabelle oben, mit 868 MHz Antenne
-* Ein USB Kabel und einen Rechner mit [PlatformIO](https://platformio.org/) (als VS Code Erweiterung oder als Kommandozeile)
-* Python 3 mit `pyserial` und `pyyaml` für die Werkzeuge:
-  ```
-  python -m pip install pyserial pyyaml
-  ```
+* Eines der Boards aus der Tabelle oben oder einen ESP32 mit Funkmodul, dazu eine 868 MHz Antenne
+* Ein USB Kabel, das auch Daten überträgt
+* Einen Rechner mit aktuellem Chrome oder Edge
 
-### Fertige Firmware flashen
+### Im Browser installieren
 
-Wer nichts selbst bauen will, nimmt die fertigen Dateien aus den [Releases](https://github.com/SleXx88/wMBusScope/releases). Für jedes Board gibt es drei Dateien:
+1. Board per USB anschließen und die [Installationsseite](https://slexx88.github.io/wMBusScope/) öffnen.
+2. Hardware auswählen und auf „Verbinden“ klicken.
+3. „Install wMBusScope“ wählen. Das Schreiben dauert ein paar Minuten.
+4. Danach fragt die Seite nach deinem WLAN. Ist das Gerät verbunden, führt „Visit Device“ zur Weboberfläche.
+
+Updates gehen genauso, deine Einstellungen und Zähler bleiben dabei erhalten. Die Seite erklärt auch, was zu tun ist, wenn der Rechner das Board nicht findet.
+
+### Von Hand flashen
+
+Wer die Seite nicht nutzen kann oder will, nimmt die Dateien aus den [Releases](https://github.com/SleXx88/wMBusScope/releases). Für jedes Board gibt es drei, für selbst gebaute Geräte heißen sie `eigenbau-esp32` und `eigenbau-esp32s3`:
 
 | Datei | Adresse | Wofür |
 |---|---|---|
@@ -179,12 +207,17 @@ Wer nichts selbst bauen will, nimmt die fertigen Dateien aus den [Releases](http
 | `…-firmware.bin` | `0x10000` | Update, Einstellungen und Zähler bleiben erhalten |
 | `…-web.bin` | siehe `FLASHEN.txt` | Weboberfläche, gehört zu jeder Installation und jedem Update dazu |
 
-Geflasht wird mit esptool (`python -m pip install esptool`) oder direkt im Browser mit dem [ESP Web Flasher von Espressif](https://espressif.github.io/esptool-js/) in Chrome oder Edge. Die genauen Befehle je Board stehen in der Datei `FLASHEN.txt` im Release, für den Heltec V4 sieht die Erstinstallation zum Beispiel so aus:
+Geflasht wird mit esptool (`python -m pip install esptool`). Die genauen Befehle je Board stehen in der Datei `FLASHEN.txt` im Release, für den Heltec V4 sieht die Erstinstallation zum Beispiel so aus:
 ```
-python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-1.0.0-beta.4-heltec-v4-komplett.bin 0xef0000 wmbusscope-1.0.0-beta.4-heltec-v4-web.bin
+python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-1.0.0-beta.5-heltec-v4-komplett.bin 0xef0000 wmbusscope-1.0.0-beta.5-heltec-v4-web.bin
 ```
 
 ### Selbst bauen
+
+Dafür brauchst du [PlatformIO](https://platformio.org/) (als VS Code Erweiterung oder als Kommandozeile) und Python 3 mit `pyserial` und `pyyaml`:
+```
+python -m pip install pyserial pyyaml
+```
 
 Repository holen:
 ```
@@ -210,9 +243,13 @@ python tools/build_web.py
 pio run -e heltec_v4_sx1262 -t uploadfs --upload-port COM8
 ```
 
-Die Namen aller Umgebungen stehen in der Tabelle unter [Unterstützte Hardware](#unterstützte-hardware).
+Die Namen aller Umgebungen stehen in der Tabelle unter [Unterstützte Hardware](#unterstützte-hardware). Für selbst gebaute Geräte sind es `custom_esp32` und `custom_esp32s3`.
 
 ### Erste Einrichtung
+
+Am einfachsten gibst du das WLAN gleich nach der Installation auf der Installationsseite ein. Es geht auch ohne Rechner über das WLAN des Geräts.
+
+**Fertiges Board mit Display:**
 
 1. Nach dem Start öffnet das Board ein eigenes WLAN namens `wMBusScope-XXXX`. Das Passwort wird beim ersten Start zufällig erzeugt.
 2. Das Display zeigt abwechselnd das Logo, den WLAN Namen mit Passwort und einen QR Code. Den QR Code mit der Handykamera scannen, dann verbindet sich das Handy von selbst.
@@ -220,10 +257,17 @@ Die Namen aller Umgebungen stehen in der Tabelle unter [Unterstützte Hardware](
 4. Unter „Netzwerk“ dein Heim-WLAN auswählen, Passwort eingeben und „Testen und anwenden“ klicken.
 5. Das Gerät verbindet sich und zeigt seine neue Adresse an. Unter dieser Adresse innerhalb von fünf Minuten auf „Übernehmen“ klicken. Ohne Bestätigung geht es automatisch zurück zur vorherigen Einstellung.
 
-Danach ist das Gerät im Heimnetz unter seiner IP Adresse oder unter `http://wmbusscope-xxxx.local/` erreichbar. Ohne Display bekommst du das WLAN Passwort über USB:
-```
-python tools/wmbusscope.py auth show --port COM8
-```
+**Selbst gebautes Gerät:**
+
+1. Beim ersten Start öffnet das Gerät ein offenes WLAN namens `wMBusScope-XXXX`. Mit dem Handy verbinden, die Einrichtungsseite erscheint meist von selbst. Sonst `http://192.168.4.1/` öffnen.
+2. Heim-WLAN auswählen und Passwort eingeben. Das vorgeschlagene Passwort für das Geräte-WLAN notieren oder ändern, du brauchst es nur, wenn das Heim-WLAN einmal ausfällt.
+3. In der Weboberfläche unter „Funkmodul“ den Funkchip wählen, wie angezeigt verdrahten und auf „Speichern und testen“ klicken.
+
+Das offene WLAN schließt sich nach 15 Minuten und kommt wieder, wenn du das Gerät kurz vom Strom trennst. Wer in diesem Moment in Funkreichweite mithört, könnte das WLAN Passwort mitlesen. Über USB passiert das nicht.
+
+Danach ist das Gerät im Heimnetz unter seiner IP Adresse oder unter `http://wmbusscope-xxxx.local/` erreichbar.
+
+**WLAN gewechselt?** Auf der Installationsseite lässt sich über USB ein neues WLAN eintragen, ohne neu zu flashen. Bei selbst gebauten Geräten kannst du auch die BOOT Taste 10 bis 30 Sekunden halten. Das setzt nur das Netzwerk zurück.
 
 ### Eigenen Zähler eintragen
 

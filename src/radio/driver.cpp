@@ -4,6 +4,9 @@
 #include <string.h>
 
 #include "board_profile.h"
+#ifdef MS_BOARD_CUSTOM
+#include "cc1101.h"
+#endif
 #if defined(MS_RADIO_SX1262) || defined(MS_BOARD_CUSTOM)
 #include "sx1262.h"
 #endif
@@ -30,6 +33,10 @@ Driver& boardDriver() {
   if (!strcmp(board::profile().radio_family, "SX1262")) {
     static Sx1262 sx1262(board::profile());
     return sx1262;
+  }
+  if (!strcmp(board::profile().radio_family, "CC1101")) {
+    static Cc1101 drv_cc1101(board::profile());
+    return drv_cc1101;
   }
   static Sx1276 sx1276(board::profile());
   return sx1276;

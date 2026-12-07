@@ -1,7 +1,7 @@
 #pragma once
 // Common receive-only radio driver interface (PLAN_HARDWARE phase 4).
 //
-// One implementation per transceiver family (SX1276 today, SX1262 next). The
+// One implementation per transceiver family (SX1276, SX1262, CC1101). The
 // radio task is the only caller after boot diagnostics; every method except
 // info() runs in the radio task (or in setup() before the task starts).
 // No transmit functions exist by design (wMBusScope is RX-only).
@@ -24,7 +24,7 @@ struct ProbeResult {
 
 // Static facts a driver reports about itself (shown in /capabilities).
 struct DriverInfo {
-  const char* family;        // "SX1276", "SX1262"
+  const char* family;        // "SX1276", "SX1262", "CC1101"
   uint16_t max_frame_bytes;  // longest on-air frame after the sync word the driver can deliver
   bool rssi;                 // RSSI per frame available
   int8_t irq_pin;            // GPIO that signals "data available", -1 = polling only

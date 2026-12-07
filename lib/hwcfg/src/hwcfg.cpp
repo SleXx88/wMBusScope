@@ -12,13 +12,14 @@ const char* toString(Chip c) {
     case Chip::None: return "none";
     case Chip::Sx1276: return "SX1276";
     case Chip::Sx1262: return "SX1262";
+    case Chip::Cc1101: return "CC1101";
   }
   return "none";
 }
 
 bool parseChip(const char* s, Chip& out) {
   if (s == nullptr) return false;
-  for (Chip c : {Chip::Sx1276, Chip::Sx1262}) {
+  for (Chip c : {Chip::Sx1276, Chip::Sx1262, Chip::Cc1101}) {
     if (strcasecmp(s, toString(c)) == 0) {
       out = c;
       return true;
@@ -51,6 +52,7 @@ void clearUnused(RadioConfig& c) {
     c.dio2_rf_switch = d.dio2_rf_switch;
   }
   if (c.chip != Chip::Sx1276) c.tcxo_en = d.tcxo_en;
+  if (c.chip == Chip::Cc1101) c.rst = d.rst;
 }
 
 void forEachPin(const RadioConfig& c, PinFn fn, void* ctx) {
@@ -60,7 +62,9 @@ void forEachPin(const RadioConfig& c, PinFn fn, void* ctx) {
     int8_t pin;
     bool output;
   } pins[] = {{"sck", c.sck, true},   {"miso", c.miso, false}, {"mosi", c.mosi, true},
-              {"cs", c.cs, true},     {"rst", c.rst, true},    {"irq", c.irq, false},
+              {"cs", c.cs, true},
+              {"rst", c.chip == Chip::Cc1101 ? static_cast<int8_t>(-1) : c.rst, true},
+              {"irq", c.irq, false},
               {"busy", c.chip == Chip::Sx1262 ? c.busy : static_cast<int8_t>(-1), false},
               {"tcxo_en", c.chip == Chip::Sx1276 ? c.tcxo_en : static_cast<int8_t>(-1), true},
               {"rxen", c.rxen, true}, {"txen", c.txen, true}};
@@ -79,7 +83,8 @@ bool usesPin(const RadioConfig& c, int pin) {
 }
 
 Problem validate(const RadioConfig& c, PinCheck check, void* ctx) {
-  if (c.chip != Chip::Sx1276 && c.chip != Chip::Sx1262) return {"chip", -1, "Funkchip wählen: SX1276 oder SX1262"};
+  if (c.chip != Chip::Sx1276 && c.chip != Chip::Sx1262 && c.chip != Chip::Cc1101)
+    return {"chip", -1, "Funkchip wählen: SX1276, SX1262 oder CC1101"};
   const struct {
     const char* name;
     int8_t pin;
@@ -89,7 +94,7 @@ Problem validate(const RadioConfig& c, PinCheck check, void* ctx) {
               {"mosi", c.mosi, true},
               {"cs", c.cs, true},
               {"rst", c.rst, c.chip == Chip::Sx1262},
-              {"irq", c.irq, c.chip == Chip::Sx1262},
+              {"irq", c.irq, c.chip != Chip::Sx1276},
               {"busy", c.busy, c.chip == Chip::Sx1262}};
   for (const auto& n : need)
     if (n.needed && n.pin < 0) return {n.name, -1, "GPIO fehlt"};
@@ -120,6 +125,29 @@ Problem validate(const RadioConfig& c, PinCheck check, void* ctx) {
       },
       &x);
   return x.p;
+}
+
+bool usesPin(const SdConfig& c, int pin) {
+  return pin >= 0 && (pin == c.sck || pin == c.miso || pin == c.mosi || pin == c.cs);
+}
+
+Problem validate(const SdConfig& c, PinCheck check, void* ctx) {
+  if (!c.connected()) return {};
+  const struct {
+    const char* name;
+    int8_t pin;
+    bool output;
+  } pins[] = {{"sck", c.sck, true}, {"miso", c.miso, false}, {"mosi", c.mosi, true}, {"cs", c.cs, true}};
+  uint64_t used = 0;
+  for (const auto& p : pins) {
+    if (p.pin < 0) return {p.name, -1, "GPIO fehlt"};
+    if (p.pin > 63) return {p.name, p.pin, "GPIO existiert nicht"};
+    if (used & (1ULL << p.pin)) return {p.name, p.pin, "GPIO ist doppelt vergeben"};
+    used |= 1ULL << p.pin;
+    if (check)
+      if (const char* e = check(p.pin, p.output, ctx)) return {p.name, p.pin, e};
+  }
+  return {};
 }
 
 const char* toString(Phase p) {
@@ -197,6 +225,13 @@ void commit(Store& s) {
   s.active = s.candidate;
   s.candidate = RadioConfig{};
   s.trial = Trial{};
+}
+
+bool discard(Store& s) {
+  if (s.trial.phase != Phase::Failed) return false;
+  s.candidate = RadioConfig{};
+  s.trial = Trial{};
+  return true;
 }
 
 }  // namespace hwcfg

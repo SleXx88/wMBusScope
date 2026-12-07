@@ -1,7 +1,9 @@
 # Plan: Eigenbau-Hardware mit frei wählbaren Pins und CC1101
 
-Stand: 06.12.2026. Status: **Phase 1 umgesetzt** (D48, Ergebnisse in `docs/TEST_REPORT.md`), noch nicht
-veröffentlicht. Phasen 2 bis 4 offen. Führt Phase 5 aus `docs/PLAN_HARDWARE.md`
+Stand: 07.12.2026. Status: **Phase 1 umgesetzt** (D48), **Phase 2 programmiert, aber noch nicht
+auf Hardware getestet** (D49), **Phase 3 programmiert** (D50 bis D53). Es fehlen der Gesamttest durch den Nutzer und die
+Veröffentlichung als 1.0.0-beta.5. Ergebnisse in `docs/TEST_REPORT.md`.
+Führt Phase 5 aus `docs/PLAN_HARDWARE.md`
 („Generisches Profil“) aus und ergänzt den CC1101.
 
 ## Ziel
@@ -85,8 +87,7 @@ WLAN-Passwort in genau diesem Moment mitlesen. Die Einrichtungsseite sagt das un
 Standardpasswort wäre nicht besser, weil es jeder kennt, und ein aus der MAC berechnetes ebenfalls nicht, weil das
 Gerät die MAC selbst aussendet.
 
-Die Spezifikation verlangt bisher einen immer geschützten Einrichtungs-AP. Weg 2 ist eine bewusste Ausnahme und
-wird bei der Umsetzung in `docs/DECISIONS.md` festgehalten.
+Die Spezifikation verlangt einen immer geschützten Einrichtungs-AP. Weg 2 ist eine bewusste Ausnahme (D51).
 
 ### Ablauf des Assistenten
 
@@ -108,7 +109,7 @@ Das WLAN kommt zuerst. Wer noch nichts verdrahtet hat, kann die Schritte 2 bis 4
 | Feld | CC1101 | SX1276 | SX1262 |
 |---|---|---|---|
 | SCK, MISO, MOSI, CS | Pflicht | Pflicht | Pflicht |
-| Interrupt | GDO0 oder GDO2, einer reicht | DIO1 (empfohlen) | DIO1, Pflicht |
+| Interrupt | GDO0 oder GDO2, einer reicht, Pflicht | DIO1 (empfohlen) | DIO1, Pflicht |
 | RESET | gibt es nicht (Reset per SPI-Befehl) | empfohlen | Pflicht |
 | BUSY | – | – | Pflicht |
 | TCXO | – | Schaltpin, optional | Spannung an DIO3 oder „Quarz“ |
@@ -136,8 +137,9 @@ SCK 18, MISO 19, MOSI 23, CS 5, GDO0 4, GDO2 27.
    vorherige, und die Ursache wird genannt.
 4. **Chip wird geprüft, nicht geglaubt:** SX1276 über RegVersion, SX1262 über die Kennung, CC1101 über PARTNUM/VERSION
    und Zurücklesen der Register. Antwortet ein anderer Chip als eingestellt, nennt die Oberfläche ihn.
-5. **Interrupt wird mitgeprüft:** Der Selbsttest lässt den Chip den Interrupt-Pin umschalten. So fällt ein vertauschtes
-   GDO0/GDO2 sofort auf und nicht erst nach einer Stunde ohne Empfang.
+5. **Interrupt wird mitgeprüft:** Der Selbsttest lässt den Chip den Interrupt-Pin umschalten. So fällt eine falsche
+   Leitung sofort auf und nicht erst nach einer Stunde ohne Empfang. Beim CC1101 führen GDO0 und GDO2 dasselbe Signal,
+   Vertauschen ist dort unmöglich.
 6. **USB geht immer:** `hardware show`, `hardware set`, `hardware test`, `hardware reset` auch im CLI. Beim S3 hört das
    Gerät auf beiden USB-Buchsen (nativ und Wandler).
 
@@ -180,7 +182,7 @@ S1 bleibt wie bei den anderen Chips außen vor.
 | `src/network/net_manager.cpp` | Einrichtungs-AP immer mit Passwort | Eigenbau: offen bis zum Abschluss, mit den Grenzen oben |
 | `src/api/serial_api.cpp` | JSON-Zeilen | zusätzlich Improv Serial auf derselben Schnittstelle |
 | `src/api/http_api.cpp` | – | Sperre aller übrigen Befehle im offenen Einrichtungs-WLAN |
-| API, CLI, OpenAPI | – | `GET/PUT /hardware`, `POST /hardware/test` |
+| API, CLI, OpenAPI | – | `GET/PUT /hardware`, `POST /hardware/test`, `PUT /hardware/sd` |
 | `web/app.js` | – | Seite „Hardware“ nur bei der Eigenbau-Firmware, dazu Hilfe und Info |
 | `tools/make_release.py` | 11 Boards | Eigenbau-Dateien und Manifest für die Installationsseite |
 
@@ -189,17 +191,17 @@ S1 bleibt wie bei den anderen Chips außen vor.
 | Phase | Inhalt | Abnahme |
 |---|---|---|
 | 1 | Laufzeitprofil, `custom_esp32` und `custom_esp32s3` mit **SX1276 und SX1262**, Pinprüfung, Rückfall, CLI | Eigenbau-Firmware auf T3 und Heltec-V4-Testgerät mit von Hand eingetragenen Pins; Empfang wie mit der Board-Firmware. Feste Boards unverändert |
-| 2 | CC1101-Treiber | eigener Zähler empfangen, Vergleich mit dem T3 am selben Ort, Lasttest, Dauertest über mehrere Tage |
-| 3 | Installationsseite, Improv, offenes Einrichtungs-WLAN, Assistent mit Vorlagen und Verdrahtungstest, SD-Pins, Doku-Abschluss (siehe unten), Release | Beide Wege mit gelöschtem Board ohne Display und ohne Kommandozeile durchgespielt; Sperren und Abschaltung des offenen WLANs geprüft; Update erhält die Einstellungen |
+| 2 | CC1101-Treiber (programmiert, Abnahme offen: ein Nutzer testet nach `docs/TEST_CC1101.md`) | eigener Zähler empfangen, Vergleich mit dem T3 am selben Ort, Lasttest, Dauertest über mehrere Tage |
+| 3 | Seite „Funkmodul“ mit Vorlagen und Verdrahtungstest (D50), Improv und offenes Einrichtungs-WLAN (D51), Installationsseite (D52), SD-Pins (D53), Doku-Abschluss (siehe unten); offen: Gesamttest, Release | Beide Wege mit gelöschtem Board ohne Display und ohne Kommandozeile durchgespielt; Sperren und Abschaltung des offenen WLANs geprüft; Update erhält die Einstellungen |
 | 4 | ESP32-C3 | nur wenn 0 Overruns unter normaler Weblast gemessen sind |
 
 Phase 1 kommt zuerst, weil sie sich ohne neue Hardware prüfen lässt. Fehler im Umbau und Fehler im neuen Treiber
 bleiben so getrennt. Der Heltec V4 hat einen Verstärker vor der Antenne, den die Eigenbau-Firmware nicht kennt. Er
 taugt deshalb für den Test von Pins und Ablauf, nicht für einen Vergleich der Reichweite.
 
-Vor Phase 3 zu lösen: Die Weboberfläche belegt 29 von 30 nutzbaren Blöcken des 128-KB-Bereichs im 4-MB-Layout. Für die
-Hardwareseite und den Assistenten braucht die Eigenbau-Firmware eine eigene Aufteilung mit größerem Webbereich. Das muss
-vor der ersten Veröffentlichung feststehen, weil ein späterer Wechsel ein komplettes Neuflashen verlangt.
+Die Eigenbau-Firmware hat eine eigene Flash-Aufteilung mit 256 KB für die Weboberfläche (D50), weil der 128-KB-Bereich
+der festen 4-MB-Boards fast voll ist. Nach der ersten Veröffentlichung darf sie sich nicht mehr ändern, sonst müssen
+alle komplett neu flashen.
 
 Zum ESP32-C3: Funk und WLAN teilen sich einen Kern. Andere Projekte betreiben ihn mit CC1101, tragen aber keine so
 umfangreiche Weboberfläche. Bei uns sind außerdem zwei Tasks (Funk und Auswertung) fest auf den zweiten Kern gelegt,
@@ -231,11 +233,16 @@ Vorgehen: Eine Ersteinrichtung nur nach der fertigen Anleitung durchspielen und 
 * ESP32-S3 mit Octal-PSRAM (z. B. DevKitC-1 N16R8), um die gemeinsame S3-Datei zu prüfen
 * später ESP32-C3 Super Mini
 
-Ohne CC1101 auf dem Tisch lässt sich der Treiber schreiben und bauen, aber nicht freigeben. Er würde dann höchstens
-als „nicht auf Hardware getestet“ erscheinen.
+Ein eigenes CC1101-Modul gibt es vorerst nicht, ein Nutzer übernimmt den Test (06.12.2026). Bis zu seiner Rückmeldung
+gilt der CC1101 als „nicht auf Hardware getestet“.
 
-## Offene Entscheidungen
+## Veröffentlichung
 
-1. Ist ein CC1101-Modul für 868 MHz vorhanden, oder wird eins bestellt?
-2. Erste öffentliche Eigenbau-Version erst nach Phase 3 (Vorschlag, weil vorher die einfache Einrichtung fehlt) oder
-   schon früher für Bastler mit Kommandozeile?
+Entschieden am 07.12.2026: erst nach Phase 3 und dem Gesamttest des Nutzers. Schritte:
+
+1. Datum in `CHANGELOG.md` eintragen, Branch nach `main` bringen.
+2. In den Einstellungen des Repositorys unter Pages als Quelle „GitHub Actions“ wählen. In der Umgebung `github-pages`
+   muss das Ausrollen für Tags (`v*`) erlaubt sein, sonst lehnt GitHub den Lauf zum Release ab.
+3. Release `v1.0.0-beta.5` mit den Dateien aus `dist/1.0.0-beta.5` anlegen. Alle Dateien müssen vor dem Veröffentlichen
+   hochgeladen sein, der Workflow `installer.yml` baut daraus die Seite.
+4. Installationsseite öffnen und ein Update auf einem Testgerät durchführen.

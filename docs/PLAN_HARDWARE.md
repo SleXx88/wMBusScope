@@ -216,8 +216,8 @@ Keine Verhaltensänderung, nur erkennen und melden. Vollständig auf dem T3 test
 
 - Boardprofile erweitern: PSRAM, Flashgröße, SD-Slot, Frontend-Steuerpins, USB-Art (UART-Brücke oder natives
   USB-CDC).
-- **Generisches Profil** für Eigenbauten (z. B. ESP32-DevKit + SX1276-Modul): Pins aus einer validierten
-  Konfigurationsdatei. Der Funk startet nur, wenn der Chip an diesen Pins tatsächlich antwortet; sonst
+- **Generisches Profil** für Eigenbauten (umgesetzt mit Pins zur Laufzeit, siehe `docs/PLAN_EIGENBAU.md`): Pins aus einer
+  validierten Konfigurationsdatei. Der Funk startet nur, wenn der Chip an diesen Pins tatsächlich antwortet; sonst
   Fehlermeldung statt blind geschalteter GPIOs.
 - Realistischer Umfang:
   - ESP32 und ESP32-S3: Zielplattformen.

@@ -21,6 +21,12 @@ static RadioConfig sx1262() {
   c.sck = 9; c.miso = 11; c.mosi = 10; c.cs = 8; c.rst = 12; c.irq = 14; c.busy = 13; c.tcxo_code = 2;
   return c;
 }
+static RadioConfig cc1101() {
+  RadioConfig c;
+  c.chip = Chip::Cc1101;
+  c.sck = 18; c.miso = 19; c.mosi = 23; c.cs = 5; c.irq = 4;
+  return c;
+}
 // 34..39 input only, 6..11 flash (classic ESP32 rules, shortened)
 static const char* check(int pin, bool out, void*) {
   if (pin >= 6 && pin <= 11) return "flash";
@@ -32,6 +38,8 @@ void test_chip_names() {
   Chip c = Chip::None;
   TEST_ASSERT_TRUE(parseChip("sx1262", c));
   TEST_ASSERT_EQUAL(static_cast<int>(Chip::Sx1262), static_cast<int>(c));
+  TEST_ASSERT_TRUE(parseChip("cc1101", c));
+  TEST_ASSERT_EQUAL_STRING("CC1101", toString(c));
   TEST_ASSERT_FALSE(parseChip("none", c));
   TEST_ASSERT_FALSE(parseChip("SX1278", c));
   TEST_ASSERT_FALSE(parseChip(nullptr, c));
@@ -103,6 +111,25 @@ void test_unused_fields() {
   TEST_ASSERT_FALSE(usesPin(RadioConfig{}, 5));
 }
 
+void test_sd_card() {
+  SdConfig s;
+  TEST_ASSERT_FALSE(s.connected());
+  TEST_ASSERT_TRUE(validate(s, check, nullptr).ok());  // no card reader
+  TEST_ASSERT_FALSE(usesPin(s, -1));
+  s.sck = 14;
+  TEST_ASSERT_EQUAL_STRING("miso", validate(s, check, nullptr).field);  // all four or none
+  s.miso = 34; s.mosi = 15; s.cs = 13;
+  TEST_ASSERT_TRUE(validate(s, check, nullptr).ok());
+  TEST_ASSERT_TRUE(usesPin(s, 13));
+  TEST_ASSERT_FALSE(usesPin(s, 12));
+  s.cs = 35;
+  TEST_ASSERT_EQUAL_STRING("input only", validate(s, check, nullptr).text);
+  s.cs = 14;
+  Problem p = validate(s, check, nullptr);
+  TEST_ASSERT_EQUAL_STRING("cs", p.field);
+  TEST_ASSERT_EQUAL(14, p.pin);
+}
+
 void test_trial_commit() {
   Store s;
   bool ch = false;
@@ -136,6 +163,23 @@ void test_trial_crash_keeps_previous() {
   TEST_ASSERT_FALSE(ch);
 }
 
+void test_trial_discard() {
+  Store s;
+  bool ch;
+  s.active = sx1276();
+  TEST_ASSERT_FALSE(discard(s));
+  propose(s, sx1262());
+  TEST_ASSERT_FALSE(discard(s));  // not started yet
+  TEST_ASSERT_TRUE(bootStep(s, false, ch));
+  TEST_ASSERT_FALSE(discard(s));  // in use
+  fail(s, Reason::NoResponse);
+  TEST_ASSERT_TRUE(discard(s));
+  TEST_ASSERT_EQUAL(static_cast<int>(Phase::None), static_cast<int>(s.trial.phase));
+  TEST_ASSERT_EQUAL(static_cast<int>(Chip::None), static_cast<int>(s.candidate.chip));
+  TEST_ASSERT_EQUAL(static_cast<int>(Chip::Sx1276), static_cast<int>(s.active.chip));
+  TEST_ASSERT_FALSE(bootStep(s, true, ch));
+}
+
 void test_trial_interrupted() {
   Store s;
   bool ch;
@@ -149,6 +193,21 @@ void test_trial_interrupted() {
   TEST_ASSERT_EQUAL(static_cast<int>(Reason::None), static_cast<int>(s.trial.reason));
 }
 
+void test_cc1101() {
+  TEST_ASSERT_TRUE(validate(cc1101(), check, nullptr).ok());
+  RadioConfig c = cc1101();
+  c.irq = -1;
+  TEST_ASSERT_EQUAL_STRING("irq", validate(c, check, nullptr).field);
+  c = cc1101();  // left over from another chip
+  c.rst = c.cs;
+  c.busy = 13;
+  TEST_ASSERT_TRUE(validate(c, check, nullptr).ok());
+  TEST_ASSERT_FALSE(usesPin(c, 13));
+  clearUnused(c);
+  TEST_ASSERT_EQUAL(-1, c.rst);
+  TEST_ASSERT_EQUAL(-1, c.busy);
+}
+
 static void runAll() {
   UNITY_BEGIN();
   RUN_TEST(test_chip_names);
@@ -157,8 +216,11 @@ static void runAll() {
   RUN_TEST(test_validate_missing);
   RUN_TEST(test_validate_pins);
   RUN_TEST(test_unused_fields);
+  RUN_TEST(test_cc1101);
+  RUN_TEST(test_sd_card);
   RUN_TEST(test_trial_commit);
   RUN_TEST(test_trial_crash_keeps_previous);
+  RUN_TEST(test_trial_discard);
   RUN_TEST(test_trial_interrupted);
   UNITY_END();
 }

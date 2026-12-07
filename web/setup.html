@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>wMBusScope einrichten</title>
+<!-- The only page in the open setup WLAN of self-built hardware (D51). One file without
+     references: the captive portal window of a phone loads nothing else. -->
+<style>
+:root { --bg: #f5f5f8; --panel: #fff; --text: #17171c; --muted: #62626f; --line: #d9d9e3; --accent: #7c3aed; --link: #6d28d9; --err: #dc2626; --warn: #a16207; --ok: #15803d; --soft: rgba(124, 58, 237, .1); }
+@media (prefers-color-scheme: dark) { :root { --bg: #0b0b0f; --panel: #15151b; --text: #ececf1; --muted: #a0a0ad; --line: #33333e; --link: #a78bfa; --err: #f87171; --warn: #fbbf24; --ok: #34d399; --soft: rgba(139, 92, 246, .18); } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+p { margin: 8px 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 14px; }
+.small { font-size: 14px; color: var(--muted); }
+.note { border-left: 3px solid var(--warn); padding-left: 10px; }
+.err { color: var(--err); }
+.ok { color: var(--ok); }
+label { display: block; margin: 14px 0 4px; font-weight: 600; }
+input { width: 100%; font: inherit; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--text); }
+button { font: inherit; padding: 11px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); cursor: pointer; }
+button.primary { width: 100%; margin-top: 18px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button:disabled { opacity: .55; }
+button.link { border: 0; background: none; color: var(--link); padding: 10px 0; margin-right: 18px; text-align: left; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; min-width: 0; }
+#list button { display: flex; justify-content: space-between; gap: 10px; width: 100%; margin-top: 6px; text-align: left; overflow-wrap: anywhere; }
+#list button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); font-weight: 600; }
+#list span { flex: none; font-weight: 400; }
+.mono { font-family: ui-monospace, Consolas, monospace; }
+.big { font-size: 20px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+</style>
+</head>
+<body>
+<main>
+<h1>wMBusScope einrichten</h1>
+<p class="small" id="left"></p>
+<form class="panel" id="form" novalidate>
+  <div id="home">
+    <h2>Heim-WLAN auswählen</h2>
+    <div id="list" aria-live="polite"><p class="small">WLANs werden gesucht …</p></div>
+    <button type="button" class="link" id="rescan" hidden>Erneut suchen</button>
+    <div id="ssidbox" hidden><label for="ssid">Name des WLANs</label><input id="ssid" maxlength="32" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"></div>
+    <button type="button" class="link" id="manual">Anderen Namen eingeben</button>
+    <div id="passbox"><label for="pass">WLAN-Passwort</label>
+      <div class="row"><input id="pass" type="password" maxlength="63" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"><button type="button" id="show">Zeigen</button></div></div>
+  </div>
+  <h2 id="aphead" hidden>Ohne Heim-WLAN betreiben</h2>
+  <p class="small" id="aphint0" hidden>Das Gerät bleibt ein eigenes WLAN, mit diesem Passwort geschützt. Ohne Internet fehlt die Uhrzeit, MQTT und E-Mail gehen nicht.</p>
+  <label for="ap">Passwort für das Geräte-WLAN</label>
+  <input id="ap" class="mono" maxlength="63" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false">
+  <p class="small" id="aphint">Bitte notieren oder ändern. Erreicht das Gerät dein Heim-WLAN später nicht mehr, öffnet es ein eigenes WLAN mit diesem Passwort.</p>
+  <p class="err" id="err" role="alert"></p>
+  <button class="primary" id="go">Verbinden</button>
+  <button type="button" class="link" id="mode">Ohne Heim-WLAN betreiben</button>
+  <p class="small note">Dieses Einrichtungs-WLAN ist offen. Wer gerade in Funkreichweite mithört, könnte die eingegebenen Passwörter mitlesen. Wenn du das ausschließen willst, richte das WLAN über USB auf der Installationsseite ein (slexx88.github.io/wMBusScope).</p>
+</form>
+<div class="panel" id="result" hidden aria-live="polite"></div>
+</main>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let apOnly = false, open = false, host = '', apSsid = '', busy = false;
+
+async function api(method, path, body) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const r = await fetch('/api/v1' + path, { method, signal: ctl.signal, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw Object.assign(new Error(d.error ? d.error.message : 'HTTP ' + r.status), { status: r.status });
+    return d;
+  } finally { clearTimeout(t); }
+}
+
+// No characters that are easily confused, generated here: the device never sends a password.
+function newPassword() {
+  const a = 'abcdefghijkmnpqrstuvwxyz23456789';
+  return [...crypto.getRandomValues(new Uint8Array(12))].map((x) => a[x % 32]).join('');
+}
+
+function choose(btn, ssid, isOpen) {
+  document.querySelectorAll('#list button').forEach((b) => b.setAttribute('aria-pressed', b === btn));
+  $('#ssid').value = ssid;
+  open = isOpen;
+  $('#passbox').hidden = isOpen;
+  if (!isOpen && btn) $('#pass').focus();
+}
+
+async function scan() {
+  const list = $('#list');
+  $('#rescan').hidden = true;
+  list.innerHTML = '<p class="small">WLANs werden gesucht …</p>';
+  let nets = null;
+  try {
+    const j = await api('POST', '/network/scan');
+    for (let i = 0; i < 25 && !nets; i++) {
+      await sleep(1000);
+      try {
+        const s = await api('GET', '/jobs/' + j.job_id);
+        if (s.state === 'done') nets = s.result;
+        else if (s.state === 'failed') break;
+      } catch (e) { if (e.status === 404) break; }  // radio busy with the scan: ask again
+    }
+  } catch (e) { /* shown below */ }
+  $('#rescan').hidden = false;
+  if (!nets) { list.innerHTML = '<p class="small">Die Suche hat nicht geklappt. Bitte noch einmal versuchen oder den Namen eingeben.</p>'; return; }
+  const seen = new Set();
+  nets = nets.filter((n) => !n.hidden && n.ssid !== apSsid && !seen.has(n.ssid) && seen.add(n.ssid));
+  list.innerHTML = nets.length ? '' : '<p class="small">Kein WLAN gefunden. Das Gerät kann nur 2,4 GHz.</p>';
+  nets.forEach((n) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = esc(n.ssid) + `<span class="small">${n.encryption === 'open' ? 'offen, ' : ''}${n.rssi_dbm >= -60 ? 'stark' : n.rssi_dbm >= -75 ? 'mittel' : 'schwach'}</span>`;
+    b.onclick = () => { $('#ssidbox').hidden = true; choose(b, n.ssid, n.encryption === 'open'); };
+    list.appendChild(b);
+  });
+}
+
+function bytes(s) { return new TextEncoder().encode(s).length; }
+const okPass = (p) => /^[\x20-\x7e]{8,63}$/.test(p);
+
+async function submit(e) {
+  e.preventDefault();
+  if (busy) return;
+  const err = $('#err'), ssid = $('#ssid').value, pass = $('#pass').value, ap = $('#ap').value;
+  const bad = (id, t) => { err.textContent = t; $(id).focus(); };
+  err.textContent = '';
+  if (!apOnly) {
+    if (!ssid || bytes(ssid) > 32) return bad($('#ssidbox').hidden ? '#manual' : '#ssid', 'Bitte ein WLAN auswählen.');
+    // Typed name: an empty password means an open WLAN.
+    if (!open && !(pass === '' && !$('#ssidbox').hidden) && !okPass(pass)) return bad('#pass', 'Das WLAN-Passwort hat 8 bis 63 Zeichen ohne Umlaute.');
+  }
+  if (!okPass(ap)) return bad('#ap', 'Das Passwort für das Geräte-WLAN braucht 8 bis 63 Zeichen ohne Umlaute.');
+  const body = { ap: { password: ap } };
+  if (!apOnly) body.sta = open || !pass ? { enabled: true, ssid, password_clear: true } : { enabled: true, ssid, password: pass };
+  busy = true;
+  $('#go').disabled = true;
+  $('#form').hidden = true;
+  show(`<h2>${apOnly ? 'Einstellungen werden übernommen …' : 'Verbindung mit „' + esc(ssid) + '“ wird hergestellt …'}</h2><p class="small">Das dauert bis zu 30 Sekunden. Bitte diese Seite offen lassen.</p>`);
+  try { await api('PUT', '/network', body); } catch (ex) { if (ex.status) return again('Das Gerät hat die Eingabe abgelehnt: ' + esc(ex.message)); }
+  if (apOnly) return done(null, ap);
+  let lost = 0;
+  for (let i = 0; i < 60; i++) {
+    await sleep(1500);
+    let n;
+    try { n = await api('GET', '/network'); lost = 0; } catch (ex) { if (++lost > 4) return gone(ssid, ap); continue; }
+    const t = n.transaction;
+    if (t.state !== 'none') continue;
+    if (t.last_result === 'confirmed') return done(n.actual.sta.ip, ap);
+    const why = { 201: 'Das WLAN wurde nicht gefunden. Das Gerät kann nur 2,4 GHz.', 202: 'Das Passwort stimmt vermutlich nicht.', 15: 'Das Passwort stimmt vermutlich nicht.', 204: 'Das Passwort stimmt vermutlich nicht.' }[t.sta_reason];
+    return again('Die Verbindung hat nicht geklappt. ' + (why || 'Bitte Name und Passwort prüfen.'));
+  }
+  gone(ssid, ap);
+}
+
+function show(html) { const r = $('#result'); r.innerHTML = html; r.hidden = false; window.scrollTo(0, 0); }
+function again(text) {
+  busy = false;
+  $('#go').disabled = false;
+  $('#result').hidden = true;
+  $('#form').hidden = false;
+  $('#err').innerHTML = text;
+  $('#err').scrollIntoView({ block: 'center' });
+}
+const apNote = (ap) => `<p>Passwort für das Geräte-WLAN „${esc(apSsid)}“, bitte notieren:</p><p class="mono big">${esc(ap)}</p>`;
+function done(ip, ap) {
+  $('#left').hidden = true;
+  if (!ip) {
+    show(`<h2 class="ok">Fertig</h2>${apNote(ap)}<p>Das Geräte-WLAN startet jetzt neu. Verbinde dich mit diesem Passwort noch einmal und öffne dann:</p><p class="mono big">http://192.168.4.1/</p><p class="small">Dort geht es mit dem Funkmodul weiter. Kennt dein Handy das WLAN noch ohne Passwort, dort zuerst „Netzwerk ignorieren“ wählen.</p>`);
+    return;
+  }
+  show(`<h2 class="ok">Verbunden</h2><p>Dein Gerät ist jetzt im Heim-WLAN. Verbinde auch dieses Handy oder diesen PC wieder mit dem Heim-WLAN und öffne dann im Browser:</p><p class="mono big">http://${esc(ip)}/</p><p class="small">Oft geht auch http://${esc(host)}.local/. Dort richtest du als Nächstes das Funkmodul ein. Das Einrichtungs-WLAN schaltet sich gleich ab.</p>${apNote(ap)}`);
+}
+function gone(ssid, ap) {
+  show(`<h2>Verbindung zum Gerät verloren</h2><p>Das ist meist ein gutes Zeichen: Das Gerät ist auf den Funkkanal von „${esc(ssid)}“ gewechselt. Verbinde dich mit dem Heim-WLAN und öffne:</p><p class="mono big">http://${esc(host)}.local/</p><p class="small">Klappt das nicht, steht die IP-Adresse im Router unter dem Namen ${esc(host)}. Ist das WLAN „${esc(apSsid)}“ nach einer Minute noch ohne Passwort da, stimmte etwas nicht: dann bitte neu verbinden und noch einmal versuchen.</p>${apNote(ap)}`);
+}
+
+$('#form').onsubmit = submit;
+$('#rescan').onclick = scan;
+$('#manual').onclick = () => { $('#ssidbox').hidden = false; choose(null, '', false); $('#ssid').focus(); };
+$('#show').onclick = () => { const p = $('#pass'), s = p.type === 'password'; p.type = s ? 'text' : 'password'; $('#show').textContent = s ? 'Verbergen' : 'Zeigen'; };
+$('#mode').onclick = () => {
+  apOnly = !apOnly;
+  $('#home').hidden = apOnly;
+  $('#aphint').hidden = apOnly;
+  $('#aphead').hidden = $('#aphint0').hidden = !apOnly;
+  $('#go').textContent = apOnly ? 'Übernehmen' : 'Verbinden';
+  $('#mode').textContent = apOnly ? 'Doch mit dem Heim-WLAN verbinden' : 'Ohne Heim-WLAN betreiben';
+  $('#err').textContent = '';
+};
+$('#ap').value = newPassword();
+(async () => {
+  for (let i = 0; i < 5; i++) {
+    try {
+      const n = await api('GET', '/network'), s = n.setup || {};
+      host = n.saved.hostname;
+      apSsid = n.saved.ap.ssid;
+      if (s.required === false) {  // reopened after the setup, before the WLAN closes
+        $('#form').hidden = true;
+        if (n.actual.sta.ip) show(`<h2 class="ok">Schon eingerichtet</h2><p>Verbinde dich mit dem Heim-WLAN und öffne:</p><p class="mono big">http://${esc(n.actual.sta.ip)}/</p>`);
+        else show('<h2 class="ok">Schon eingerichtet</h2><p>Bitte mit dem vergebenen Passwort neu verbinden.</p>');
+        return;
+      }
+      if (s.seconds_remaining) $('#left').textContent = `Dieses WLAN schaltet sich in ${Math.max(1, Math.round(s.seconds_remaining / 60))} Minuten ab. Nach Aus- und Einschalten ist es wieder da.`;
+      break;
+    } catch (e) { await sleep(1500); }
+  }
+  scan();
+})();
+</script>
+</body>
+</html>

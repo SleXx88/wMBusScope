@@ -13,6 +13,7 @@
 #include "api/serial_api.h"
 #include "core/auth.h"
 #include "core/lazy_mutex.h"
+#include "network/captive_dns.h"
 #include "netutil.h"
 
 namespace net {
@@ -24,6 +25,19 @@ constexpr uint32_t kConnectTimeoutMs = 30000;
 constexpr uint32_t kFallbackApAfterMs = 60000;
 constexpr uint32_t kFallbackApIdleStopMs = 120000;
 constexpr size_t kMaxScan = 20;
+// ---- open setup WLAN of self-built hardware (D51)
+#ifdef MS_BOARD_CUSTOM
+constexpr bool kOpenSetup = true;
+#else
+constexpr bool kOpenSetup = false;
+#endif
+constexpr uint32_t kSetupWlanMs = 15UL * 60UL * 1000UL;  // then off until the next power-on
+// After the setup the AP stays for a moment so that the phone can show the new
+// address (the AP moves to the channel of the home WLAN, phones drop out).
+constexpr uint32_t kSetupCloseStaMs = 60000;
+constexpr uint32_t kSetupCloseIdleMs = 15000;  // nobody connected any more
+constexpr uint32_t kSetupCloseApMs = 8000;     // no home WLAN: AP restarts with the password
+constexpr uint32_t kAutoConfirmTimeoutMs = 25000;  // installer pages wait 30 s
 const IPAddress kApIpDefault(192, 168, 4, 1);
 const IPAddress kApIpAlt(192, 168, 71, 1);
 const IPAddress kApMask(255, 255, 255, 0);
@@ -81,6 +95,9 @@ NetConfig g_cand{};       // candidate under test
 NetConfig g_running{};    // what the radio is currently configured with
 Txn g_txn = Txn::None;
 uint32_t g_txn_deadline = 0;
+bool g_txn_applied = false;       // the task has switched to the candidate
+bool g_auto_confirm = false;
+ChangeState g_change = ChangeState::Failed;
 char g_last_result[64] = "none";
 uint8_t g_fail_reason = 0;  // wifi_err_reason_t of the last failed candidate test
 volatile Req g_req = Req::None;
@@ -96,10 +113,16 @@ bool g_ap_on = false;
 bool g_ap_is_fallback = false;
 IPAddress g_ap_ip = kApIpDefault;
 uint32_t g_ap_idle_since = 0;
+volatile bool g_setup_open = false;     // first setup not finished (kOpenSetup only)
+volatile bool g_ap_open = false;        // the AP has no password: restricts the web server
+bool g_setup_expired = false;
+uint32_t g_setup_since = 0;
+uint32_t g_setup_done_at = 0;           // != 0: finished, the open AP is about to close
 bool g_ntp_started = false;
 bool g_mdns_started = false;
 volatile bool g_disconnect_event = false;
 void (*g_on_ready)() = nullptr;
+volatile bool g_ready = false;
 
 uint32_t g_scan_job = 0;
 bool g_scan_running = false;
@@ -205,21 +228,34 @@ bool sameApParams(const NetConfig& a, const NetConfig& b) {
 
 void startAp(const NetConfig& c, bool fallback) {
   const IPAddress ip = apIpFor(c);
+  const bool open = kOpenSetup && g_setup_open;
+  g_ap_ip = ip;
+  g_ap_open = open;  // before the AP is up: the web server is restricted from the start
   WiFi.mode(staConfigured(c) ? WIFI_AP_STA : WIFI_AP);
   WiFi.softAPConfig(ip, ip, kApMask);
-  const bool ok = WiFi.softAP(c.ap_ssid, apPass(c), c.ap_channel, 0, 4);
+  const bool ok = WiFi.softAP(c.ap_ssid, open ? nullptr : apPass(c), c.ap_channel, 0, open ? 1 : 4);
+  if (kOpenSetup) {
+    // Only one client is allowed: free the place soon when a phone has left.
+    esp_wifi_set_inactive_time(WIFI_IF_AP, open ? 60 : 300);
+    if (open && ok) {
+      g_setup_since = nowMs();
+      if (!captiveDnsStart(static_cast<uint32_t>(ip)))
+        log("warn", "setup WLAN: no DNS, the page does not open by itself");
+    }
+  }
   g_ap_on = ok;
   g_ap_is_fallback = fallback;
-  g_ap_ip = ip;
   g_ap_idle_since = nowMs();
   log(ok ? "info" : "error", "AP %s %s ip=%s%s", c.ap_ssid, ok ? "started" : "start failed", ip.toString().c_str(),
-      fallback ? " (fallback)" : "");
+      open ? " (open setup WLAN)" : fallback ? " (fallback)" : "");
 }
 
 void stopAp() {
   if (!g_ap_on) return;
+  captiveDnsStop();
   WiFi.softAPdisconnect(true);
   g_ap_on = false;
+  g_ap_open = false;  // after the AP is down
   g_ap_is_fallback = false;
   log("info", "AP stopped");
 }
@@ -231,7 +267,8 @@ void staBegin(const NetConfig& c) {
   if (!g_ap_on) WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // apply again once the driver runs (see begin())
   if (c.dhcp) {
-    WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+    const IPAddress none(0, 0, 0, 0);  // DHCP. Not INADDR_NONE: lwip/sockets.h redefines it (captive_dns.h)
+    WiFi.config(none, none, none);
   } else {
     WiFi.config(IPAddress(__builtin_bswap32(c.ip)), IPAddress(__builtin_bswap32(c.gw)),
                 IPAddress(__builtin_bswap32(c.mask)), IPAddress(__builtin_bswap32(c.dns1)),
@@ -254,11 +291,15 @@ void applyRunning(const NetConfig& c, bool keep_ap) {
   MDNS.end();
   g_running = c;
   g_backoff_ms = 5000;
+  g_quick_retries = 0;  // also for the second candidate after a failed one
   const bool sta = staConfigured(c);
-  const bool want_ap = c.ap_mode == ApMode::Always || !sta || (keep_ap && had_ap && c.ap_mode != ApMode::Off);
+  // The open setup WLAN stays as it is until the setup is finished (setupLoop).
+  const bool keep_open = g_ap_on && g_ap_open;
+  const bool want_ap = keep_open || ((c.ap_mode == ApMode::Always || !sta || (keep_ap && had_ap && c.ap_mode != ApMode::Off)) &&
+                                     !(g_setup_open && g_setup_expired));
   if (want_ap) {
     const bool fallback = c.ap_mode != ApMode::Always && sta;
-    if (g_ap_on && sameApParams(old, c) && apIpFor(c) == g_ap_ip) {
+    if (keep_open || (g_ap_on && sameApParams(old, c) && apIpFor(c) == g_ap_ip)) {
       // Same SSID/password/channel/address: keep the AP running, so that the
       // phone that sends the change stays connected while the candidate is
       // tested (2026-12-03: the restart dropped the phone, the user could not
@@ -281,6 +322,7 @@ void rollbackNow(const char* reason) {
   {
     Lock l;
     g_txn = Txn::None;
+    g_change = ChangeState::Failed;
     strlcpy(g_last_result, reason, sizeof(g_last_result));
   }
   setPending(false);
@@ -398,6 +440,54 @@ void pingStart() {
 // ---------------------------------------------------------------- task
 void tryStartScan(uint32_t now);
 
+// The candidate becomes the stored configuration.
+void commitCandidate() {
+  Lock l;
+  const bool first = g_setup_open;
+  // After the first setup there is nothing to go back to: the factory settings
+  // would mean an AP with a password nobody has seen.
+  if (!first) {
+    g_prev = g_active;
+    g_have_prev = true;
+    save("prev", g_prev);
+  }
+  g_active = g_cand;
+  save("active", g_active);
+  setPending(false);
+  g_txn = Txn::None;
+  g_change = ChangeState::Connected;
+  strlcpy(g_last_result, "confirmed", sizeof(g_last_result));
+  if (first) {
+    g_setup_open = false;
+    if (g_ap_open) g_setup_done_at = nowMs() | 1;
+  }
+  api::serialLog("info", "net: candidate confirmed and stored%s", first ? " (first setup finished)" : "");
+}
+
+// Life of the open setup WLAN: closes it after the setup or after 15 minutes.
+void setupLoop(uint32_t now) {
+  if (!kOpenSetup) return;
+  captiveDnsPoll();
+  if (!g_ap_open) {
+    g_setup_done_at = 0;
+    return;
+  }
+  if (g_setup_done_at) {
+    const bool sta = staConfigured(g_running);
+    const int32_t t = static_cast<int32_t>(now - g_setup_done_at);
+    const bool idle = WiFi.softAPgetStationNum() == 0 && t > static_cast<int32_t>(kSetupCloseIdleMs);
+    if (t < static_cast<int32_t>(sta ? kSetupCloseStaMs : kSetupCloseApMs) && !(sta && idle)) return;
+    g_setup_done_at = 0;
+    stopAp();
+    if (!sta || g_running.ap_mode == ApMode::Always) startAp(g_running, false);  // now with the password
+  } else if (g_txn == Txn::None && !g_scan_running && static_cast<int32_t>(now - g_setup_since) > static_cast<int32_t>(kSetupWlanMs)) {
+    g_setup_expired = true;
+    stopAp();
+    WiFi.mode(WIFI_OFF);
+    log("warn", "setup WLAN closed after 15 minutes, power off and on to open it again");
+  }
+}
+
 void handleRequest(Req r) {
   switch (r) {
     case Req::Apply: {
@@ -407,25 +497,13 @@ void handleRequest(Req r) {
       applyRunning(c, true);
       Lock l;
       g_txn = Txn::Testing;
-      g_txn_deadline = nowMs() + kConnectTimeoutMs;
+      g_txn_applied = true;
+      g_txn_deadline = nowMs() + (g_auto_confirm ? kAutoConfirmTimeoutMs : kConnectTimeoutMs);
       break;
     }
-    case Req::Confirm: {
-      NetConfig c;
-      { Lock l; c = g_cand; }
-      Lock l;
-      if (g_txn != Txn::AwaitConfirm) break;
-      g_prev = g_active;
-      g_have_prev = true;
-      g_active = c;
-      save("prev", g_prev);
-      save("active", g_active);
-      setPending(false);
-      g_txn = Txn::None;
-      strlcpy(g_last_result, "confirmed", sizeof(g_last_result));
-      api::serialLog("info", "net: candidate confirmed and stored");
+    case Req::Confirm:
+      if (g_txn == Txn::AwaitConfirm) commitCandidate();
       break;
-    }
     case Req::Rollback:
       rollbackNow("manual_rollback");
       break;
@@ -437,8 +515,14 @@ void handleRequest(Req r) {
       }
       NetConfig d;
       defaults(d);
-      { Lock l; g_active = d; g_have_prev = false; g_txn = Txn::None; strlcpy(g_last_result, "network_reset", sizeof(g_last_result)); }
+      { Lock l; g_active = d; g_have_prev = false; g_txn = Txn::None; g_change = ChangeState::Failed; strlcpy(g_last_result, "network_reset", sizeof(g_last_result)); }
       log("warn", "network configuration reset to factory defaults");
+      if (kOpenSetup) {  // self-built hardware: first setup again, with the open AP
+        if (g_ap_on) stopAp();
+        g_setup_done_at = 0;
+        g_setup_expired = false;
+        g_setup_open = true;
+      }
       applyRunning(d, false);
       break;
     }
@@ -525,6 +609,7 @@ void txPowerControl(uint32_t now, bool eligible) {
 void netTask(void*) {
   applyRunning(g_active, false);
   if (g_on_ready) g_on_ready();  // TCP/IP stack exists now
+  g_ready = true;
   for (;;) {
     const Req r = g_req;
     if (r != Req::None) {
@@ -539,7 +624,9 @@ void netTask(void*) {
     // ---- STA state machine
     if (sta_cfg) {
       if (g_sta == StaState::Connecting) {
-        if (st == WL_CONNECTED && staLinkUp()) {
+        // While a change is tested the first second may still show the old link.
+        if (st == WL_CONNECTED && staLinkUp() &&
+            (g_txn != Txn::Testing || static_cast<int32_t>(now - g_sta_since) > 1000)) {
           g_sta = StaState::Connected;
           g_connected_since = now;
           g_backoff_ms = 5000;
@@ -605,10 +692,13 @@ void netTask(void*) {
     // ---- transaction
     Txn txn;
     uint32_t deadline;
-    { Lock l; txn = g_txn; deadline = g_txn_deadline; }
-    if (txn == Txn::Testing) {
+    bool applied, auto_confirm;
+    { Lock l; txn = g_txn; deadline = g_txn_deadline; applied = g_txn_applied; auto_confirm = g_auto_confirm; }
+    if (txn == Txn::Testing && applied) {
       const bool ok = !sta_cfg || g_sta == StaState::Connected;
-      if (ok) {
+      if (ok && auto_confirm) {
+        commitCandidate();
+      } else if (ok) {
         Lock l;
         g_txn = Txn::AwaitConfirm;
         g_txn_deadline = now + static_cast<uint32_t>(g_cand.confirm_timeout_s) * 1000;
@@ -620,6 +710,8 @@ void netTask(void*) {
     } else if (txn == Txn::AwaitConfirm && static_cast<int32_t>(now - deadline) >= 0) {
       rollbackNow("confirm_timeout");
     }
+
+    setupLoop(nowMs());
 
     // ---- services on first connection
     if (g_sta == StaState::Connected) {
@@ -747,8 +839,10 @@ void begin(void (*on_stack_ready)()) {
   WiFi.onEvent(onWiFiEvent);
   defaults(g_active);
   Preferences p;
+  g_setup_open = kOpenSetup;
   if (p.begin("ms_net", true)) {
-    load(p, "active", g_active);
+    // "active" is only written when a configuration has been confirmed.
+    if (load(p, "active", g_active)) g_setup_open = false;
     g_have_prev = load(p, "prev", g_prev);
     const bool pending = p.getUChar("pending", 0) == 1;
     p.end();
@@ -768,7 +862,7 @@ void begin(void (*on_stack_ready)()) {
   xTaskCreatePinnedToCore(netTask, "net", 6144, nullptr, 3, nullptr, 0);
 }
 
-Result applyCandidate(JsonObjectConst in) {
+Result applyCandidate(JsonObjectConst in, bool auto_confirm) {
   NetConfig c;
   {
     Lock l;
@@ -833,6 +927,8 @@ Result applyCandidate(JsonObjectConst in) {
   }
   if (c.ap_mode == ApMode::Off && !staConfigured(c))
     return fail("ap.mode", "AP cannot be off without a configured STA (lockout protection)");
+  if (g_setup_open && !staConfigured(c) && !c.ap_pass[0])
+    return fail("ap.password", "required without a home WLAN");
   if (in["mdns"].is<bool>()) c.mdns = in["mdns"];
   if (in["ntp_server"].is<const char*>()) {
     const char* n = in["ntp_server"];
@@ -861,6 +957,9 @@ Result applyCandidate(JsonObjectConst in) {
     Lock l;
     g_cand = c;
     g_txn = Txn::Testing;  // reserve; task sets the real deadline
+    g_txn_applied = false;
+    g_auto_confirm = auto_confirm || g_setup_open;
+    g_change = ChangeState::Running;
     g_txn_deadline = nowMs() + kConnectTimeoutMs + 2000;
     strlcpy(g_last_result, "testing", sizeof(g_last_result));
   }
@@ -895,6 +994,9 @@ Result rollback() {
   {
     Lock l;
     g_txn = Txn::Testing;
+    g_txn_applied = false;
+    g_auto_confirm = false;
+    g_change = ChangeState::Running;
     g_txn_deadline = nowMs() + kConnectTimeoutMs + 2000;
   }
   g_req = Req::Apply;
@@ -1007,10 +1109,35 @@ bool staConnected() { return g_sta == StaState::Connected; }
 bool staWanted() { return staConfigured(g_running); }
 bool apActive() { return g_ap_on; }
 
-bool setupInfo(char* ssid, size_t n_ssid, char* ip, size_t n_ip) {
+bool ready() { return g_ready; }
+void hostname(char* out, size_t n) {
+  Lock l;
+  strlcpy(out, g_active.hostname, n);
+}
+
+bool setupOpenWlan() { return g_ap_open; }
+bool setupRequired() { return g_setup_open; }
+uint32_t apAddress() { return static_cast<uint32_t>(g_ap_ip); }
+
+bool viaSetupWlan(uint32_t remote, uint32_t local) {
+  if (!g_ap_open) return false;
+  // Both addresses count: the device accepts packets for its home WLAN address
+  // on the AP side as well. A forged sender outside the AP subnet gets no
+  // answer there, so no TCP connection comes about.
+  const uint32_t ap = static_cast<uint32_t>(g_ap_ip), mask = static_cast<uint32_t>(kApMask);
+  return g_sta != StaState::Connected || local == ap || (remote & mask) == (ap & mask);
+}
+
+ChangeState changeState() {
+  Lock l;
+  return g_change;
+}
+
+bool setupInfo(char* ssid, size_t n_ssid, char* ip, size_t n_ip, bool& open) {
   // Same condition as the password on the OLED (shortStatus): device AP on,
   // no home WLAN configured, generated AP password.
-  if (!g_ap_on || staConfigured(g_active) || g_running.ap_pass[0]) return false;
+  open = g_ap_open;
+  if (!g_ap_on || staConfigured(g_active) || (g_running.ap_pass[0] && !open)) return false;
   strlcpy(ssid, g_running.ap_ssid, n_ssid);
   snprintf(ip, n_ip, "%s", g_ap_ip.toString().c_str());
   return true;
@@ -1029,7 +1156,7 @@ void shortStatus(char* l1, size_t n1, char* l2, size_t n2, bool& show_pw) {
     snprintf(l2, n2, "AP %s", g_running.ap_ssid);
     // The password is shown on the device display only while no STA is
     // configured (initial setup) – like a router label. Never via network.
-    show_pw = !staConfigured(g_active) && !g_running.ap_pass[0];
+    show_pw = !staConfigured(g_active) && (g_ap_open || !g_running.ap_pass[0]);
   } else {
     l2[0] = 0;
   }
@@ -1104,6 +1231,15 @@ void fillStatus(JsonObject o) {
     }
   }
   o["previous_available"] = g_have_prev;
+  if (kOpenSetup) {
+    JsonObject su = o["setup"].to<JsonObject>();
+    su["required"] = static_cast<bool>(g_setup_open);
+    su["open_wlan"] = static_cast<bool>(g_ap_open);
+    if (g_ap_open && g_setup_open) {
+      const int32_t rem = static_cast<int32_t>(kSetupWlanMs) - static_cast<int32_t>(nowMs() - g_setup_since);
+      su["seconds_remaining"] = rem > 0 ? rem / 1000 : 0;
+    }
+  }
 }
 
 }  // namespace net

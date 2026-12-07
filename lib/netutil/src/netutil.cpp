@@ -126,4 +126,33 @@ bool validHostname(const char* s) {
   return true;
 }
 
+size_t dnsCaptiveReply(const uint8_t* q, size_t qlen, uint32_t ip, uint8_t* out, size_t cap) {
+  constexpr size_t kHdr = 12;
+  if (q == nullptr || qlen < kHdr + 5 || qlen > kDnsMaxQuery) return 0;
+  // Standard query (QR = 0, opcode 0) with exactly one question.
+  if ((q[2] & 0xF8) != 0 || q[4] != 0 || q[5] != 1) return 0;
+  size_t pos = kHdr;
+  while (pos < qlen && q[pos] != 0) {
+    if (q[pos] > 63) return 0;  // compression pointers do not occur in a question
+    pos += 1 + q[pos];
+  }
+  if (pos - kHdr > 254 || pos + 5 > qlen) return 0;
+  const size_t question_end = pos + 5;  // zero label, type, class
+  const bool a = q[pos + 1] == 0 && q[pos + 2] == 1 && q[pos + 3] == 0 && q[pos + 4] == 1;
+  const size_t total = question_end + (a ? 16 : 0);
+  if (total > cap) return 0;
+  memcpy(out, q, question_end);
+  out[2] = static_cast<uint8_t>(0x84 | (q[2] & 0x01));  // response, authoritative, RD copied
+  out[3] = 0;                                           // no error
+  out[6] = 0;
+  out[7] = a ? 1 : 0;
+  memset(out + 8, 0, 4);  // no authority and additional records (EDNS is dropped)
+  if (a) {
+    const uint8_t rr[16] = {0xC0, kHdr, 0, 1, 0, 1, 0, 0, 0, 10, 0, 4, static_cast<uint8_t>(ip >> 24),
+                            static_cast<uint8_t>(ip >> 16), static_cast<uint8_t>(ip >> 8), static_cast<uint8_t>(ip)};
+    memcpy(out + question_end, rr, sizeof(rr));
+  }
+  return total;
+}
+
 }  // namespace netutil

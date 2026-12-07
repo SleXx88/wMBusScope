@@ -218,7 +218,7 @@ paths:
                         properties:
                           expected_family: {type: string}
                           detected: {type: boolean}
-                          reg_version: {type: string, description: "SX1276 only: RegVersion, e.g. 0x12"}
+                          reg_version: {type: string, description: "SX1276: RegVersion, e.g. 0x12; CC1101: VERSION, e.g. 0x14"}
                           ident: {type: string, description: "SX1262 only (since 0.9.5): version string from register 0x0320, e.g. 'SX1261 V2D 2D02' (the same string is reported by SX1261 and SX1262)"}
                           frontend: {type: string, enum: [none, KCT8103L, GC1109], description: "RF front end between antenna and radio (since 0.9.5); Heltec V4 is detected by the idle level of the CSD pin"}
                           frontend_rx_lna: {type: boolean, description: "front end set to the receive path with LNA; never to transmit"}
@@ -373,10 +373,10 @@ paths:
         - {name: limit, in: query, schema: {type: integer, default: 24, maximum: 24}}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /network:
-    get: {summary: "Actual network state, saved configuration (redacted) and transaction", description: "`transaction.last_result` is none|testing|connected_awaiting_confirmation|confirmed|manual_rollback|connect_failed|confirm_timeout|rolled_back_after_reset|network_reset. Since 0.9.6 `transaction.sta_reason` (wifi_err_reason_t, e.g. 201 no AP found, 202/15/204 authentication) accompanies connect_failed.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Actual network state, saved configuration (redacted) and transaction", description: "`transaction.last_result` is none|testing|connected_awaiting_confirmation|confirmed|manual_rollback|connect_failed|confirm_timeout|rolled_back_after_reset|network_reset. Since 0.9.6 `transaction.sta_reason` (wifi_err_reason_t, e.g. 201 no AP found, 202/15/204 authentication) accompanies connect_failed. Self-built hardware only: `setup` with required (first setup not finished), open_wlan (the setup WLAN without password is on) and seconds_remaining.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     put:
       summary: "Validate and test a candidate configuration (must be confirmed)"
-      description: Empty/missing passwords mean unchanged; use password_clear to remove. Auto-rollback after confirm_timeout_s or on reset.
+      description: Empty/missing passwords mean unchanged; use password_clear to remove. Auto-rollback after confirm_timeout_s or on reset. First setup of self-built hardware (`setup.required`) - needs a home WLAN or an own AP password and is confirmed automatically once connected. Clients of the open setup WLAN only reach GET and PUT /network, POST /network/scan and GET /jobs/{id}, everything else answers 403.
       requestBody:
         required: true
         content:
@@ -546,7 +546,7 @@ paths:
             schema: {type: object, properties: {sda: {type: integer}, scl: {type: integer}}}
       responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /hardware:
-    get: {summary: "Radio chip and pins of self-built hardware: custom (false on boards with fixed pins), configured, active, candidate, test (state none|pending|testing|failed, reason, found, message)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Radio chip and pins of self-built hardware: custom (false on boards with fixed pins), configured, active, candidate, test (state none|pending|testing|failed, reason, found, message), sd (pins of the SD card, -1 = none; its state is in /storage). ?gpio=1 adds the GPIOs of the chip with input/output, reason and warning", parameters: [{name: gpio, in: query, schema: {type: integer, enum: [0, 1]}}], responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     put:
       summary: "Store a new wiring and restart to test it. It is kept if the chip answers, the wiring test passes and the device then runs for 60 s; otherwise the previous wiring stays active. Missing fields keep their value. not_supported on boards with fixed pins."
       requestBody:
@@ -556,13 +556,13 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                chip: {type: string, enum: [SX1276, SX1262]}
+                chip: {type: string, enum: [SX1276, SX1262, CC1101]}
                 sck: {type: integer, minimum: 0}
                 miso: {type: integer, minimum: 0}
                 mosi: {type: integer, minimum: 0}
                 cs: {type: integer, minimum: 0}
-                rst: {type: integer, minimum: -1, description: "optional on the SX1276 (-1)"}
-                irq: {type: integer, minimum: -1, description: "DIO1; optional on the SX1276 (-1 = polling)"}
+                rst: {type: integer, minimum: -1, description: "optional on the SX1276 (-1), ignored on the CC1101"}
+                irq: {type: integer, minimum: -1, description: "DIO1; optional on the SX1276 (-1 = polling). CC1101: GDO0 or GDO2, required"}
                 busy: {type: integer, minimum: -1, description: "SX1262 only, required there"}
                 tcxo_v: {type: number, enum: [0, 1.7, 1.8, 2.2, 2.4, 2.7, 3.0, 3.3], description: "SX1262: TCXO supply on DIO3, 0 = crystal"}
                 dio2_rf_switch: {type: boolean, description: "SX1262: DIO2 drives the antenna switch"}
@@ -572,8 +572,25 @@ paths:
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /hardware/test:
     post: {summary: "Restart and test the current (or the last failed) wiring again", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /hardware/discard:
+    post: {summary: "Forget the last failed wiring; the active one stays. No restart. conflict if there is none", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /hardware/reset:
     post: {summary: "Forget radio chip and pins, then restart. Other settings stay.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /hardware/sd:
+    put:
+      summary: "Pins of an SD card reader on self-built hardware (SPI bus of its own), then restart. All four pins, or all -1 = no reader. Missing fields keep their value. not_supported on boards with fixed pins."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                sck: {type: integer, minimum: -1}
+                miso: {type: integer, minimum: -1}
+                mosi: {type: integer, minimum: -1}
+                cs: {type: integer, minimum: -1}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /led:
     get: {summary: "Status LED (D28): state (on|off|night|disabled|no_hardware), current pattern (idle, locate, safe_mode, radio_error, setup, wlan_lost, stopped, night, off), level, configuration", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     put:

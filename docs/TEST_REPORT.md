@@ -1487,3 +1487,120 @@ Einstellungen.
 
 **Nicht getestet:** Absturz während der Prüfung auf Hardware (nur Unit-Test), WROOM, WROVER, S3 mit Octal-PSRAM,
 S3 über UART0, frei verdrahtete Module, Erkennung eines CC1101, `tcxo_en`, `txen`, Lasttest und Dauerlauf.
+
+## Eigenbau-Firmware, Phase 2: CC1101-Treiber (2026-12-06)
+
+Nicht veröffentlicht (D49). **Ein CC1101 war nicht vorhanden.** Geprüft sind die Treiberlogik gegen einen simulierten Chip
+und auf T3 V1.6 (COM7) und Heltec V4.2 (COM9), dass SX1276 und SX1262 mit der neuen Firmware weiter funktionieren.
+
+**Bau:** `custom_esp32` (82,0 % des App-Bereichs), `custom_esp32s3` (77,8 %) und alle elf festen Boards bauen.
+
+**Unit-Tests auf dem T3:** `test_cc1101` 9 von 9, `test_hwcfg` 10 von 10. `test_wmbus`, `test_netutil` und `test_catalog`
+wurden nicht wiederholt. Zwei absichtlich eingebaute Fehler (FIFO während des Empfangs ganz geleert, Statusregister nur
+einmal gelesen) haben die Tests erkannt.
+
+**Verdrahtungstest:** Alle Fälle aus Phase 1 bis auf mehrfachen Reset und HTTP wiederholt, alle bestanden. Neu: Ist
+„CC1101“ eingestellt, aber ein anderer Chip angeschlossen, meldet die Firmware `wrong_chip` und nennt SX1276 (T3) oder
+SX1262 (V4.2).
+
+**Empfang mit SX1276 und SX1262** (11 bis 13 statt 60 Minuten, nicht gleichzeitig mit Phase 1 gemessen):
+
+| Eigenbau-Firmware | T3: CRC gültig | je min | V4.2: CRC gültig | je min |
+|---|---|---|---|---|
+| Phase 1 (15 min) | 63 | 4,2 | 47 | 3,1 |
+| Phase 2 (13,2 / 11,3 min) | 50 | 3,8 | 26 | 2,3 |
+
+Beide Werte sind niedriger als in Phase 1. Bei so wenigen Telegrammen kann das Zufall oder die andere Uhrzeit sein, ein
+kleiner Nachteil ist damit aber nicht ausgeschlossen. Die Treiber für SX1276 und SX1262 wurden nicht geändert. Keine FIFO-Überläufe, Queue-Verluste, Reinitialisierungen oder
+Funkfehler, auf dem T3 ein wiederholter Empfangsstart (`arm_retries`). Beide empfingen je zwei Telegramme eigener Zähler.
+
+**Testpaket** (`tools/make_testbuild.py`): Anleitung auf dem T3 mit den Dateien aus dem ZIP durchgespielt. Flashen ab 0x0 und
+erster Start in Ordnung. Mit den CC1101-Pins aus der Anleitung kam `no_response` (kein CC1101 angeschlossen), mit den Pins des
+T3 wurde der SX1276 übernommen und empfing 8 gültige Telegramme in gut einer Minute. Die Datei für den ESP32-S3 wurde
+nicht als Ganzes geflasht, nur dieselbe Firmware einzeln auf dem V4.2.
+
+Beide Geräte laufen wieder mit beta.4 und ihren vorherigen Einstellungen.
+
+**Nicht getestet:** alles am echten CC1101, also SPI-Anbindung, GDO-Leitung, Empfang, Reichweite, Verhalten unter Last und
+Dauerlauf. Dafür gibt es `docs/TEST_CC1101.md`.
+
+## Eigenbau-Firmware, Phase 3: Einrichtung in der Weboberfläche (2026-12-07)
+
+Nicht veröffentlicht (D50). Gerät: T3 V1.6 (COM7) mit `custom_esp32` und neuer Flash-Aufteilung.
+
+**Bau:** `custom_esp32` (84,9 % des kleineren App-Bereichs), `custom_esp32s3` (80,5 %), `t3_v1_6_sx1276` (79,1 %). Die
+übrigen festen Boards wurden nach dieser Änderung nicht neu gebaut. Weboberfläche: 29 von 30 Blöcken auf festen 4-MB-Boards
+(unverändert), 30 von 62 in der Eigenbau-Firmware. Unit-Tests auf dem T3: `test_hwcfg` 11 von 11.
+
+| Prüfung im Browser | Ergebnis |
+|---|---|
+| Wechsel auf die neue Aufteilung | WLAN und Zähler bleiben erhalten |
+| Dashboard ohne Funkmodul | Hinweis mit Link zur Einrichtung |
+| CC1101 nach Vorschlag, kein Modul angeschlossen | „Kein Funkchip antwortet“ mit den zu prüfenden Leitungen |
+| SX1276 mit den Pins des T3 | bestanden, nach 60 s übernommen, Empfang läuft (9 gültige Telegramme kurz danach) |
+| CC1101 eingestellt, SX1276 verbaut | nennt den SX1276, vorherige Belegung und Empfang laufen weiter |
+| Versuch verwerfen, Funkmodul entfernen | wie erwartet |
+| Pflichtfeld leer, Pin doppelt | wird vor dem Speichern gemeldet |
+| Test von einem anderen Client gestartet | Seite zeigt ihn an und sperrt das Speichern |
+| Breite 375 Pixel | kein seitliches Scrollen |
+
+**Nicht getestet:** Einrichtung über das Geräte-WLAN, SX1262 und ESP32-S3 mit der neuen Seite und Aufteilung auf Hardware,
+echtes Handy, CC1101.
+
+## 1.0.0-beta.5: WLAN-Einrichtung, Installationsseite, SD-Pins (2026-12-07)
+
+Noch nicht veröffentlicht (D51 bis D53). Geräte: T3 V1.6 (COM7, mehrfach komplett gelöscht) und Heltec V4.2 (COM9,
+Einstellungen erhalten). Das Hauptgerät wurde nicht angefasst.
+
+**Unit-Tests auf dem T3:** 68 von 68, davon neu `test_improv` (6, mit den DNS-Antworten) und `test_sd_card`.
+
+**Offenes Einrichtungs-WLAN** (Eigenbau-Firmware auf dem gelöschten T3, Client war ein PC):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Einrichtungsseite, Umleitung fremder Adressen, DNS | in Ordnung |
+| 68 übrige API-Befehle, WebSocket, App der Weboberfläche | abgelehnt |
+| Abschluss ohne Heim-WLAN und ohne Passwort | abgelehnt |
+| Falsches WLAN-Passwort | gemeldet, nichts gespeichert, neuer Versuch möglich |
+| Richtiges Passwort | verbunden, AP-Passwort gespeichert, offenes WLAN nach 67 s zu |
+| Betrieb ohne Heim-WLAN | Geräte-WLAN startet mit Passwort neu, volle Oberfläche |
+| 15 Minuten ohne Einrichtung | WLAN aus, Einrichtung über USB geht weiter |
+| BOOT-Taste (über DTR nachgebildet) | 4 s und 33 s ohne Wirkung, 12 s setzt das Netzwerk zurück |
+
+**Improv über USB:**
+
+| Prüfung | T3, Eigenbau | V4.2, feste Firmware | T3, feste Firmware |
+|---|---|---|---|
+| Zustand, Geräteinfo, WLAN-Suche | in Ordnung | in Ordnung (natives USB) | in Ordnung |
+| JSON und Improv gemischt, abgebrochenes Paket | in Ordnung | in Ordnung | nicht getestet |
+| WLAN nicht vorhanden oder Passwort falsch | bisherige Einstellung bleibt | bisherige bleibt (nicht vorhandenes WLAN) | nicht getestet |
+| Richtiges WLAN | verbunden, Adresse stimmt | nicht getestet | nicht getestet |
+| Passwort in der seriellen Ausgabe | nein | nein | nicht getestet |
+
+**SD-Pins** (T3, Eigenbau): fehlender, doppelter und gesperrter Pin sowie Pins des Funkmoduls werden abgelehnt, ebenso
+SD-Pins beim Funkmodul. Mit den Pins des T3 sucht die Firmware die Karte und meldet `no_card`. Es steckte keine Karte,
+deshalb ist das Schreiben auf eine Karte mit der Eigenbau-Firmware **nicht getestet**. Entfernen und Hinweistexte auf den Seiten
+„Aufzeichnung“ und „Verlauf“ in Ordnung.
+
+**Installationsseite** (fertige Dateien, echtes Fenster von ESP Web Tools, echter T3; nur die Anschlussauswahl des Browsers war durch
+eine Testbrücke ersetzt):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Update eines Entwicklungsstands von beta.4 | 109 s, Testzähler und Funkmodul-Einstellungen erhalten |
+| Wechsel von fester auf Eigenbau-Firmware mit „Erase User Data“ | in Ordnung, danach kommt die WLAN-Frage mit Netzliste von selbst |
+| WLAN-Frage übersprungen | Gerät wird mit beta.5 erkannt, WLAN lässt sich weiter einrichten |
+
+**Eigenbau-Firmware auf dem ESP32-S3** (V4.2, Dateien und Befehl aus `FLASHEN.txt`, neue Flash-Aufteilung): startet ohne
+Einstellungen, SX1262 nach Eingabe der Pins erkannt und nach 60 s übernommen. Nach 7,6 Minuten 488 gültige und 131 fehlerhafte
+Telegramme, keine FIFO-Überläufe, Queue-Verluste, Reinitialisierungen oder Funkfehler. Danach wieder beta.4 mit den vorherigen
+Einstellungen.
+
+**Feste Boards mit der neuen Firmware:** V4.2 per Update (Einstellungen erhalten, WLAN verbunden, Health `ok`, nach 6,6
+Minuten 413 gültige Telegramme, davon 9 eigene, 118 fehlerhafte, keine FIFO-Überläufe). T3 gelöscht und nach `FLASHEN.txt` neu
+installiert: startet, Display erkannt, Empfang läuft, Geräte-WLAN weiter mit WPA2. Das sind Kurztests, kein Vergleich der
+Empfangsrate und kein Dauerlauf.
+
+**Nicht getestet:** Anschlussauswahl in Chrome oder Edge, Einrichtungsseite auf dem Handy und ihr automatisches Öffnen,
+Heim-WLAN auf einem anderen Kanal als 6, Ablehnung eines zweiten Handys im Einrichtungs-WLAN, Displayseiten zum offenen WLAN,
+SD-Karte mit der Eigenbau-Firmware, der GitHub-Workflow der Installationsseite, CC1101 auf echter Hardware.

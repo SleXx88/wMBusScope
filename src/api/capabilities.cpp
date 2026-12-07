@@ -73,7 +73,11 @@ void tlsReason(char* buf, size_t cap) {
 void sdFeature(JsonObject f, const char* key, bool needs_logging) {
   const char* st = storage::stateString();
   if (!strcmp(st, "not_in_profile"))
+#ifdef MS_BOARD_CUSTOM
+    return feat(f, key, "no_hardware", "Keine SD-Karte eingerichtet (Seite „Funkmodul“)");
+#else
     return feat(f, key, "no_hardware", "Board hat keinen SD-Slot und keinen Aufzeichnungsbereich im Flash");
+#endif
   if (!strcmp(storage::medium(), "flash")) {  // internal flash partition
     if (!strcmp(st, "no_filesystem")) return feat(f, key, "error", "Aufzeichnungsbereich im Flash beschädigt (Formatieren nötig)");
     if (!strcmp(st, "formatting")) return feat(f, key, "disabled", "Aufzeichnungsbereich wird formatiert");
@@ -217,7 +221,7 @@ void fillCapabilityHardware(JsonObject o) {
   JsonObject r = o["radio"].to<JsonObject>();
   r["expected_family"] = p.radio_family;
   r["detected"] = radioUsable();
-  if (!strcmp(p.radio_family, "SX1276")) {
+  if (!strcmp(p.radio_family, "SX1276") || !strcmp(p.radio_family, "CC1101")) {
     char v[5];
     snprintf(v, sizeof(v), "0x%02X", a.hw.radio.version);
     r["reg_version"] = v;  // char[] is copied

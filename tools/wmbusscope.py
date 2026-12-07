@@ -94,7 +94,8 @@ HTTP_ROUTES = {
     "display": ("GET", "/display"), "display_set": ("PUT", "/display"),
     "display_action": ("POST", "/display/action"), "display_scan": ("POST", "/display/scan"),
     "hardware": ("GET", "/hardware"), "hardware_set": ("PUT", "/hardware"),
-    "hardware_test": ("POST", "/hardware/test"), "hardware_reset": ("POST", "/hardware/reset"),
+    "hardware_test": ("POST", "/hardware/test"), "hardware_discard": ("POST", "/hardware/discard"),
+    "hardware_reset": ("POST", "/hardware/reset"), "hardware_sd_set": ("PUT", "/hardware/sd"),
     "storage_set": ("PUT", "/storage"), "storage_action": ("POST", "/storage/action"),
     "storage_format": ("POST", "/storage/format"), "storage_files": ("GET", "/storage/files"),
     "history": ("GET", "/history"), "mail": ("GET", "/mail"), "mail_set": ("PUT", "/mail"),
@@ -637,17 +638,24 @@ HW_PINS = ("sck", "miso", "mosi", "cs", "rst", "irq", "busy", "tcxo_en", "rxen",
 
 
 def cmd_hardware(args) -> int:
-    """Self-built hardware: radio chip and pins. set/test/reset restart the device."""
+    """Self-built hardware: radio chip and pins, SD card pins. All but show and discard restart the device."""
     if args.action == "show":
         return device_call(args, "hardware")
-    if args.action == "test":
-        return device_call(args, "hardware_test")
+    if args.action in ("test", "discard"):
+        return device_call(args, "hardware_" + args.action)
     if args.action == "reset":
         if not args.yes:
             print("reset forgets the radio chip and all its pins; repeat with --yes", file=sys.stderr)
             return EXIT_USAGE
         return device_call(args, "hardware_reset")
     body = {k: getattr(args, k) for k in HW_PINS if getattr(args, k) is not None}
+    if args.action == "sd-off":
+        return device_call(args, "hardware_sd_set", dict.fromkeys(("sck", "miso", "mosi", "cs"), -1))
+    if args.action == "sd-set":
+        if not body:
+            print("sd-set expects the pins, e.g. --sck 14 --miso 33 --mosi 13 --cs 32", file=sys.stderr)
+            return EXIT_USAGE
+        return device_call(args, "hardware_sd_set", body)
     if args.chip:
         body["chip"] = args.chip
     if args.tcxo_v is not None:
@@ -937,11 +945,12 @@ def main(argv=None) -> int:
     dp.add_argument("action", choices=["status", "set", "next", "prev", "wake", "off", "test", "scan"])
     dp.add_argument("value", nargs="?", help="JSON object for set / scan")
 
-    hw = add("hardware", "self-built hardware: show, set (radio chip and GPIOs), test, reset")
-    hw.add_argument("action", choices=["show", "set", "test", "reset"])
-    hw.add_argument("--chip", choices=["SX1276", "SX1262"], type=str.upper)
+    hw = add("hardware", "self-built hardware: show, set (radio chip and GPIOs), test, discard (failed attempt), reset, "
+                         "sd-set (--sck --miso --mosi --cs of an SD card), sd-off")
+    hw.add_argument("action", choices=["show", "set", "test", "discard", "reset", "sd-set", "sd-off"])
+    hw.add_argument("--chip", choices=["SX1276", "SX1262", "CC1101"], type=str.upper)
     for pin, text in (("sck", "SPI clock"), ("miso", "SPI MISO"), ("mosi", "SPI MOSI"), ("cs", "chip select (NSS)"),
-                      ("rst", "radio reset"), ("irq", "DIO1"), ("busy", "SX1262: BUSY"),
+                      ("rst", "radio reset (not CC1101)"), ("irq", "DIO1, CC1101: GDO0 or GDO2"), ("busy", "SX1262: BUSY"),
                       ("tcxo_en", "SX1276: TCXO supply"), ("rxen", "antenna switch RXEN"),
                       ("txen", "antenna switch TXEN")):
         hw.add_argument("--" + pin.replace("_", "-"), dest=pin, type=int, metavar="GPIO", help=text + ", -1 = not connected")

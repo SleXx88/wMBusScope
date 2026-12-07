@@ -7,6 +7,9 @@
 // Log     : {"t":"log","lvl":"info|warn|error","ts_ms":<uptime>,"msg":"..."}
 // Event   : {"t":"evt","type":"...","boot_id":"...","data":{...}}
 //
+// The same port understands Improv Serial packets ("IMPROV..."), the WLAN setup
+// of installer pages in the browser (improv_serial.h).
+//
 // Every protocol line starts with '{'. Anything else on the port (ROM
 // bootloader output, panics) is not protocol and must be ignored by clients.
 
@@ -19,6 +22,8 @@ void serialBegin();
 // Thread-safe emit of a complete JSON line. Drops (and counts) the line if the
 // serial mutex cannot be taken within a short timeout – never blocks long.
 bool serialEmit(const JsonDocument& doc);
+// Binary packet, followed by a line feed so that line readers stay in step.
+bool serialWriteRaw(const uint8_t* data, size_t n);
 void serialLog(const char* level, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 uint32_t serialDroppedLines();
 

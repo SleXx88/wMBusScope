@@ -39,4 +39,12 @@ bool validWpaPassphrase(const char* s, bool allow_empty);
 // Hostname: RFC 1123 label, 1..32 chars, [a-z0-9-], not starting/ending with '-'.
 bool validHostname(const char* s);
 
+// Captive portal of the setup WLAN: answers every A query with `ip`, other
+// types with "no record". Queries come from an open WLAN: everything is bounds
+// checked (the Arduino DNSServer copies the name without a limit). Returns the
+// length of the answer, 0 = ignore the packet. The answer never exceeds
+// qlen + 16 bytes; q and out may not overlap.
+constexpr size_t kDnsMaxQuery = 512;
+size_t dnsCaptiveReply(const uint8_t* q, size_t qlen, uint32_t ip, uint8_t* out, size_t cap);
+
 }  // namespace netutil

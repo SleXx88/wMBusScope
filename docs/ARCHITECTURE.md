@@ -60,6 +60,19 @@ Rückruf an den Treiber (`LengthFn`).
    Register-Dump. Ein Profilwechsel erzeugt eine dokumentierte Empfangslücke
    (`gaps`, `gap_total_ms`).
 
+### Ablauf beim CC1101 (nur Eigenbau-Firmware, D49)
+Die Logik steht ohne Arduino-Abhängigkeit in `lib/cc1101`, `src/radio/cc1101.cpp` verbindet sie mit SPI und radio-Task.
+
+1. Der Interrupt kommt nach 4 Byte (0,32 ms). Aus den ersten 3 ergibt sich die Länge, danach liest der Task in Blöcken
+   ab 16 Byte. Bis zum Überlauf des 64-Byte-FIFO bleiben dann noch rund 3,8 ms.
+2. Im FIFO bleibt immer ein Byte, bis das Frame vollständig ist (Errata). Die letzten höchstens 19 Byte werden in einem
+   Zug gelesen. Auf die allerletzten Bytes wartet der Task ohne Schlaf, normalerweise höchstens 0,3 ms.
+3. Statusregister werden gelesen, bis zwei Werte gleich sind (Errata).
+4. Jeder Empfangsstart kalibriert den Oszillator neu. Nach einem Frame fehlen dadurch rund 0,8 ms Empfang (Datenblatt,
+   nicht gemessen), beim SX1276 sind es höchstens 0,18 ms.
+5. Nach 10 s ohne Frame wird der Empfang neu gestartet, aber nie während ein Frame ankommt. Das hält die Kalibrierung
+   aktuell und löst einen hängenden Empfänger. Diese Pausen von rund 0,8 ms zählen nicht als `gaps`.
+
 ## Zustände
 App: BOOT → SELF_TEST → SCANNING | IDLE | ERROR. Folgen werden DEGRADED und
 MAINTENANCE (mit OTA/Netzwerk).
@@ -83,13 +96,28 @@ Radio: `stopped`, `scanning`, `reconfiguring`, `error`.
 | `ms_radio` | Profil-ID, Autostart | radio_save |
 | `ms_mval` | letzte Stände eigener Zähler (D13) | Wertänderung, max. alle 15 min |
 | `ms_disp` | Display-Einstellungen (Seiten, Einschaltdauer, Nachtmodus, Taste, Hardware) | Speichern auf der Display-Seite |
-| `ms_hw` | nur Eigenbau-Firmware: Funkchip und Pins, Kandidat und Testergebnis (D48) | `hardware set/test/reset`, danach beim Teststart und beim Ergebnis |
+| `ms_hw` | nur Eigenbau-Firmware: Funkchip und Pins, Kandidat und Testergebnis (D48), Pins der SD-Karte (D53) | `hardware set/test/reset/sd-set/sd-off`, danach beim Teststart und beim Ergebnis |
+| `ms_net` | bestätigte, vorherige und zu testende Netzwerkeinstellung. Eigenbau: Ohne bestätigte Einstellung gilt das Gerät als nicht eingerichtet (D51) | PUT /network, Bestätigung, Improv, Netzwerkreset |
 | `ms_keys` | AES-Schlüssel eigener Zähler (16 Byte je Zähler-ID, write-only, D22) | Setzen/Löschen über API/CLI, Entfernen des Zählers |
 | `ms_sd` | SD-Aufzeichnung: an/aus, Rohdaten, Aufbewahrung | Speichern auf der SD-Seite |
 | `ms_mail` | E-Mail: Konfiguration `cfg` (Passwort write-only), Berichtsstand `st` (Bezugswerte, letzte Berichte) | Speichern; `st` einmal je gesendetem Bericht |
 | `ms_mqtt` | MQTT-Einstellungen (Passwort write-only), Liste angemeldeter Zähler `ann` | mqtt_set; `ann` nur bei Änderung der Menge |
 
 Es gibt keine Schreibvorgänge pro Paket.
+
+## Ersteinrichtung und Installationsseite (D51, D52)
+* **Improv Serial** läuft auf derselben seriellen Schnittstelle wie das JSON-Protokoll. `LineReader` erkennt Pakete an
+  `IMPROV` am Zeilenanfang und gibt sie an `src/api/improv_serial.cpp` weiter. Paketaufbau und Prüfung liegen in
+  `lib/improv`. Ein neues WLAN durchläuft dieselbe Transaktion wie in der Weboberfläche, wird aber nach der Verbindung
+  ohne Rückfrage übernommen. Scheitert es, bleibt die alte Einstellung.
+* **Offenes Einrichtungs-WLAN** (nur `MS_BOARD_CUSTOM`): Zustand und Abschaltung in `net_manager.cpp`, Sperre aller
+  übrigen Befehle in `http_api.cpp` (`allowedInSetup()`), eigener DNS-Responder in `captive_dns.cpp`. Der `DNSServer`
+  aus Arduino prüft die Länge der Pakete nicht und kam deshalb in einem offenen WLAN nicht infrage.
+* **BOOT-Taste** (`src/board/boot_button.cpp`): fragt GPIO 0 ab, solange ihn nichts anderes benutzt.
+* **Installationsseite**: `installer/index.html` und `tools/make_installer.py`. Das Werkzeug braucht nur die Dateien
+  eines Releases und zerlegt die Gesamtdatei in ihre Teile. NVS (0x9000 bis 0xDFFF) wird nie geschrieben, deshalb
+  bleiben bei einem Update die Einstellungen erhalten. `.github/workflows/installer.yml` veröffentlicht sie auf GitHub
+  Pages.
 
 ## Speicher (Stand 0.1.x, T3 V1.6, ohne PSRAM)
 Statischer RAM laut Build 44,6 KB. Der freie Heap lag in der ersten Messung

@@ -183,6 +183,24 @@ bool authorized(AsyncWebServerRequest* req) {
   return core::authCheckToken(h.c_str() + 7, h.length() - 7);
 }
 
+// Request over the open setup WLAN of self-built hardware (D51).
+bool viaSetupWlan(AsyncWebServerRequest* req) {
+#ifdef MS_BOARD_CUSTOM
+  AsyncClient* c = req->client();
+  return net::setupOpenWlan() && (c == nullptr || net::viaSetupWlan(static_cast<uint32_t>(c->remoteIP()),
+                                                                     static_cast<uint32_t>(c->localIP())));
+#else
+  (void)req;
+  return false;
+#endif
+}
+
+// The only commands there: choose a WLAN and follow the result.
+bool allowedInSetup(const char* cmd) {
+  if (!strcmp(cmd, "network") || !strcmp(cmd, "job")) return true;
+  return net::setupRequired() && (!strcmp(cmd, "network_set") || !strcmp(cmd, "network_scan"));
+}
+
 struct Route {
   WebRequestMethodComposite method;
   const char* path;   // relative to /api/v1, "{id}" = one path segment
@@ -252,7 +270,9 @@ const Route kRoutes[] = {
     {HTTP_GET, "/hardware", "hardware"},
     {HTTP_PUT, "/hardware", "hardware_set"},
     {HTTP_POST, "/hardware/test", "hardware_test"},
+    {HTTP_POST, "/hardware/discard", "hardware_discard"},
     {HTTP_POST, "/hardware/reset", "hardware_reset"},
+    {HTTP_PUT, "/hardware/sd", "hardware_sd_set"},
     {HTTP_GET, "/led", "led"},
     {HTTP_PUT, "/led", "led_set"},
     {HTTP_POST, "/led/action", "led_action"},
@@ -332,8 +352,9 @@ class ApiHandler : public AsyncWebHandler {
       sendError(req, "rate_limited", "too many requests", rid);
       return;
     }
+    const bool setup = viaSetupWlan(req);
     const char* path = req->url().c_str() + 7;  // strip "/api/v1"
-    if (!strcmp(path, "/openapi.json") && req->method() == HTTP_GET) {
+    if (!setup && !strcmp(path, "/openapi.json") && req->method() == HTTP_GET) {
       // API description contains no secrets: served without authentication.
       if (LittleFS.exists("/www/openapi.json.gz") || LittleFS.exists("/www/openapi.json"))
         req->send(LittleFS, "/www/openapi.json", "application/json");
@@ -358,11 +379,16 @@ class ApiHandler : public AsyncWebHandler {
       sendError(req, path_known ? "method_not_allowed" : "not_found", path_known ? "method not allowed" : "unknown endpoint", rid);
       return;
     }
+    if (setup && !allowedInSetup(route->cmd)) {
+      sendError(req, "forbidden", "open setup WLAN: only the WLAN setup is available", rid);
+      return;
+    }
     // Critical actions always need the token; in "open" access mode everything
     // else is available without it (docs/DECISIONS.md D11).
     static const char* const kProtected[] = {"network_set", "network_confirm", "network_rollback", "network_reset",
                                              "restart",     "access_set",      "meter_key_set",    "meter_key_clear",
-                                             "hardware_set", "hardware_test",  "hardware_reset"};
+                                             "hardware_set", "hardware_test",  "hardware_discard", "hardware_reset",
+                                             "hardware_sd_set"};
     bool is_protected = false;
     for (const char* p : kProtected) is_protected = is_protected || !strcmp(route->cmd, p);
     const bool is_public = !strcmp(route->cmd, "health") || !strcmp(route->cmd, "access");
@@ -472,6 +498,34 @@ class ApiHandler : public AsyncWebHandler {
 };
 
 ApiHandler* g_api = nullptr;
+
+#ifdef MS_BOARD_CUSTOM
+// Open setup WLAN: every page is the WLAN setup (captive portal), nothing else
+// of the web interface and no WebSocket. First handler in the list.
+class SetupHandler : public AsyncWebHandler {
+ public:
+  bool canHandle(AsyncWebServerRequest* r) const override { return viaSetupWlan(r) && !r->url().startsWith("/api/v1/"); }
+  bool isRequestHandlerTrivial() const override { return true; }
+
+  void handleRequest(AsyncWebServerRequest* req) override {
+    const IPAddress ap(net::apAddress());
+    if (req->method() == HTTP_GET && req->url() == "/" && req->host() == ap.toString()) {
+      AsyncWebServerResponse* res = LittleFS.exists("/www/setup.html.gz")
+                                        ? req->beginResponse(LittleFS, "/www/setup.html", "text/html")
+                                        : req->beginResponse(500, "text/plain", "setup page missing: flash the web image");
+      res->addHeader("Cache-Control", "no-store");
+      req->send(res);
+      return;
+    }
+    // Phones ask for a known address after joining and open the page they are
+    // sent to.
+    AsyncWebServerResponse* res = req->beginResponse(302, "text/plain", "");
+    res->addHeader("Location", "http://" + ap.toString() + "/");
+    res->addHeader("Cache-Control", "no-store");
+    req->send(res);
+  }
+};
+#endif
 
 // ---- WebSocket ------------------------------------------------------------
 uint32_t g_ws_seq = 0;
@@ -659,6 +713,9 @@ void publisherTask(void*) {
 }  // namespace
 
 void httpBegin() {
+#ifdef MS_BOARD_CUSTOM
+  g_server.addHandler(new SetupHandler());
+#endif
   g_ws.onEvent(wsEvent);
   // Authentication at handshake via single-use ticket (POST /api/v1/ws/ticket).
   // Note: ESPAsyncWebServer evaluates handler filters for EVERY request before

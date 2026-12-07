@@ -20,6 +20,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 PIO = os.path.expanduser(r"~\.platformio\penv\Scripts\pio.exe") if os.name == "nt" else "pio"
 PY = os.path.expanduser(r"~\.platformio\penv\Scripts\python.exe") if os.name == "nt" else sys.executable
 ESPTOOL = os.path.expanduser(os.path.join("~", ".platformio", "packages", "tool-esptoolpy", "esptool.py"))
+CUSTOM_STATUS = "SX1276 und SX1262 auf Hardware getestet, CC1101 noch nicht"
 BOARDS = {  # env -> (file name part, description, test status)
     "t3_v1_6_sx1276": ("t3-v1.6", "LILYGO T3 LoRa32 V1.6 / V1.6.1 (SX1276)", "im Dauerbetrieb getestet"),
     "heltec_v4_sx1262": ("heltec-v4", "Heltec WiFi LoRa 32 V4 (SX1262)", "im Dauerbetrieb getestet"),
@@ -32,6 +33,8 @@ BOARDS = {  # env -> (file name part, description, test status)
     "heltec_v3_sx1262": ("heltec-v3", "Heltec WiFi LoRa 32 V3 / V3.1 / V3.2 (SX1262)", "nicht auf Hardware getestet"),
     "heltec_v2_sx1276": ("heltec-v2", "Heltec WiFi LoRa 32 V2 / V2.1 (SX1276)", "nicht auf Hardware getestet"),
     "heltec_v1_sx1276": ("heltec-v1", "Heltec WiFi LoRa 32 V1 (SX1276)", "nicht auf Hardware getestet"),
+    "custom_esp32": ("eigenbau-esp32", "Selbstgebautes Gerät mit ESP32", CUSTOM_STATUS),
+    "custom_esp32s3": ("eigenbau-esp32s3", "Selbstgebautes Gerät mit ESP32-S3", CUSTOM_STATUS),
 }
 
 
@@ -113,8 +116,8 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     howto = [f"wMBusScope {ver}: Firmware flashen", "",
-             "Werkzeug: esptool (python -m pip install esptool) oder im Browser https://espressif.github.io/esptool-js/",
-             "COMx durch den Port des Boards ersetzen.", ""]
+             "Am einfachsten geht es im Browser: https://slexx88.github.io/wMBusScope/", "",
+             "Von Hand mit esptool (python -m pip install esptool). Bei mehreren Anschlüssen --port COMx ergänzen.", ""]
     for env in a.env:
         name, desc, status = BOARDS[env]
         print(f"== {env}")

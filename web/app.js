@@ -555,11 +555,11 @@ async function refreshDashboard() {
     scan_stopped: 'Funkempfang ist gestoppt.', radio_queue_drops: 'Frames gingen in der internen Queue verloren.',
     fifo_overruns: 'FIFO-Überläufe im Funkchip aufgetreten.', mqtt_disconnected: 'MQTT ist aktiv, aber seit über 5 Minuten nicht mit dem Broker verbunden – Home Assistant erhält keine Werte.',
     time_not_synced: 'Uhrzeit nicht synchronisiert (kein NTP) – Zeitangaben relativ zur Laufzeit.', low_heap: 'Wenig freier Arbeitsspeicher.',
-    radio_not_configured: 'Noch kein Funkmodul eingerichtet: Funkchip und Pins fehlen.',
+    radio_not_configured: 'Noch kein Funkmodul eingerichtet.',
     radio_not_detected: 'Funkchip nicht erkannt.', radio_error: 'Funkchip im Fehlerzustand.',
   };
   $('#warnings').innerHTML = [...h.errors.map((w) => `<div class="notice err">${esc(warnText[w] || w)}</div>`),
-    ...h.warnings.map((w) => `<div class="notice warn">${esc(warnText[w] || w)}</div>`)].join('');
+    ...h.warnings.map((w) => `<div class="notice warn">${esc(warnText[w] || w)}${w === 'radio_not_configured' ? ' <a href="#/hardware">Einrichten</a>' : ''}</div>`)].join('');
   let last = null;
   m.meters.forEach((x) => { if (x.count && (last == null || x.last_seen_ms_ago < last.last_seen_ms_ago)) last = x; });
   const now = Date.now();
@@ -1345,7 +1345,7 @@ async function renderStorage() {
   const s = await api('GET', '/storage');
   const sd = s.sd, c = sd.settings, fl = sd.medium === 'flash';
   if (sd.medium === 'none') {
-    $('#view').innerHTML = `<div class="notice">Dieses Board hat keinen SD-Steckplatz und keinen Aufzeichnungsbereich im Flash. Eigene Telegramme bleiben nur im RAM-Ringpuffer
+    $('#view').innerHTML = `<div class="notice">${ROUTES.hardware ? 'Es ist keine SD-Karte eingerichtet. Das geht unter <a href="#/hardware">Funkmodul</a>.' : 'Dieses Board hat keinen SD-Steckplatz und keinen Aufzeichnungsbereich im Flash.'} Eigene Telegramme bleiben nur im RAM-Ringpuffer
       (${esc(s.ram_ring.capacity)} Telegramme, nach einem Neustart leer).</div>`;
     return;
   }
@@ -1467,7 +1467,7 @@ async function renderHistory() {
   if (!m.meters.length) { $('#view').innerHTML = '<div class="notice">Keine eigenen Zähler eingetragen. <a href="#/meters">Zähler hinzufügen</a></div>'; return; }
   if (sd.state !== 'mounted' && sd.state !== 'full') {
     $('#view').innerHTML = sd.medium === 'none'
-      ? '<div class="notice">Der Verbrauchsverlauf braucht eine SD-Karte oder einen Aufzeichnungsbereich im Flash; beides hat dieses Board nicht.</div>'
+      ? '<div class="notice">Der Verbrauchsverlauf braucht eine SD-Karte oder einen Aufzeichnungsbereich im Flash; beides hat dieses Board nicht.' + (ROUTES.hardware ? ' Eine SD-Karte lässt sich unter <a href="#/hardware">Funkmodul</a> einrichten.' : '') + '</div>'
       : `<div class="notice warn">Der Verbrauchsverlauf wird ${sd.medium === 'flash' ? 'im internen Flash' : 'auf der SD-Karte'} gespeichert. Zustand: ${esc(logState(sd)[0])}. <a href="#/captures">Zur Aufzeichnung</a></div>`;
     return;
   }
@@ -2051,10 +2051,11 @@ async function renderHelp() {
     <li>Telegramme kommen je nach Zählerkonfiguration selten (z. B. alle 7–8 Minuten). Ein kurzer Test ohne Treffer beweist nichts.</li>
     <li>Verschlüsselte Zähler brauchen den AES-Schlüssel vom Messdienstleister (siehe Verschlüsselung).</li></ol>`)}
   ${sec('h-setup', 'Erste Einrichtung und Netzwerk', `<ol>
-    <li>Ohne WLAN-Konfiguration öffnet das Gerät das WLAN <b>wMBusScope-XXXX</b> (XXXX = Ende der MAC-Adresse). Das Passwort wird beim ersten Start zufällig erzeugt. Das Display zeigt bis zum Abschluss der Einrichtung nur abwechselnd Logo mit Version, WLAN-Name mit Passwort und einen QR-Code, den die Handykamera zum Verbinden scannen kann. Ohne Display per USB: <code>python tools/wmbusscope.py auth show</code>.</li>
+    <li>Ohne WLAN-Konfiguration öffnet das Gerät das WLAN <b>wMBusScope-XXXX</b> (XXXX = Ende der MAC-Adresse). Das Passwort wird beim ersten Start zufällig erzeugt. Das Display zeigt bis zum Abschluss der Einrichtung abwechselnd Logo, WLAN-Name mit Passwort und einen QR-Code, den die Handykamera zum Verbinden scannen kann.</li>
     <li>Mit diesem WLAN verbinden (QR-Code oder Passwort) und <code>http://192.168.4.1/</code> öffnen – die Adresse steht auch neben dem QR-Code.</li>
     <li>Unter „Netzwerk“ das Heim-WLAN wählen, Passwort eingeben, DHCP oder feste IPv4-Adresse einstellen und „Testen und anwenden“ klicken.</li>
     <li>Die neue Adresse innerhalb des Bestätigungsfensters (Standard 5 Minuten) mit „Übernehmen“ bestätigen. Ohne Bestätigung, bei falschen Daten oder nach einem Neustart vor der Bestätigung kehrt das Gerät zur vorherigen Einstellung zurück.</li></ol>
+    <p>Ohne diese Schritte geht es über USB: auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a> verbinden und „Connect to Wi-Fi“ wählen.</p>
     <p class="small muted">Der Hostname lautet standardmäßig <code>wmbusscope-xxxx</code>. Ist das Heim-WLAN länger als 60 s weg, öffnet sich zusätzlich wieder das Geräte-WLAN (einstellbar). Der Funkempfang läuft in jedem Fall weiter.</p>`)}
   ${sec('h-pages', 'Die Seiten im Überblick', `<dl class="kv hkv">
     <dt>Dashboard</dt><dd>Funkstatus, Zähler eigener und aller Telegramme, Verlauf je eigenem Zähler, Warnungen</dd>
@@ -2116,11 +2117,11 @@ async function renderHelp() {
 python tools/wmbusscope.py network status --port COM7
 python tools/wmbusscope.py network reset --port COM7   # Geräte-WLAN, Zähler bleiben erhalten
 python tools/wmbusscope.py auth show --port COM7       # AP-Passwort anzeigen</pre>
-    <p>Updates laufen derzeit über USB. Am einfachsten mit den fertigen Dateien aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a>: Für ein Update nur die Dateien <code>…-firmware.bin</code> (an 0x10000) und <code>…-web.bin</code> flashen, dann bleiben Einstellungen und Zähler erhalten. Die Datei <code>…-komplett.bin</code> ist für die Erstinstallation und setzt alle Einstellungen zurück. Wer selbst baut: <code>pio run -e &lt;Board&gt; -t upload</code> und <code>-t uploadfs</code> für die Weboberfläche. Ein Update über WLAN (OTA) gibt es noch nicht.</p>
+    <p>Updates laufen über USB, am einfachsten im Browser auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a>. Einstellungen und Zähler bleiben dabei erhalten. Von Hand geht es mit den Dateien aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a>, dort steht in <code>FLASHEN.txt</code>, wie. Ein Update über WLAN (OTA) gibt es noch nicht.</p>
     <p class="small muted">Nicht bestätigte Netzwerkänderungen werden nach Ablauf des Bestätigungsfensters und nach jedem Neustart automatisch zurückgenommen. Nur HTTP ohne TLS: ausschließlich in vertrauenswürdigen lokalen Netzen betreiben, kein Portforwarding.</p>`)}
   ${sec('h-boards', 'Unterstützte Boards', `<p>Alle Boards brauchen die 868-MHz-Ausführung und haben das gleiche 0,96-Zoll-OLED (SSD1306, 128 × 64). Im Alltag getestet: LILYGO T3 V1.6/V1.6.1 (SX1276) und Heltec WiFi LoRa 32 V4 (SX1262). Auf echter Hardware gestartet, Empfang noch nicht geprüft: TTGO LoRa32 V2.0.</p>
     <p>Gebaut, aber ohne Hardware geprüft: LILYGO T3 V1.3, T3 V1.6.1 mit TCXO, T3-S3 V1.x mit SX1262 oder SX1276, TTGO LoRa32 V1.0, Heltec WiFi LoRa 32 V1, V2 und V3. Für jedes Board gibt es eine eigene Firmware-Datei; welches Profil läuft, steht unter <a href="#/info">Info</a>.</p>
-    <p class="small muted">Nicht geeignet: Varianten mit SX1278 (433 MHz) oder SX1280 (2,4 GHz). Boards ohne dieses Display (z. B. Heltec Wireless Stick, LILYGO T-Beam) haben kein Profil.</p>`)}`;
+    <p class="small muted">Nicht geeignet: Varianten mit SX1278 (433 MHz) oder SX1280 (2,4 GHz). Boards ohne dieses Display (z. B. Heltec Wireless Stick, LILYGO T-Beam) haben kein Profil. Für selbst verdrahtete Geräte mit ESP32 oder ESP32-S3 gibt es eine eigene Firmware.</p>`)}`;
   document.querySelectorAll('.toc [data-to]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
 
@@ -2157,7 +2158,7 @@ async function renderInfo() {
   const ext = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text || url.replace(/^https:\/\//, ''))}</a>`;
   $('#view').innerHTML = `
     <div class="panel about-head"><span class="about-logo" aria-hidden="true">${logo}</span>
-      <div><h2>wMBusScope</h2><p>Lokaler Empfänger und Diagnosewerkzeug für Wireless M-Bus (EN 13757-4, OMS) auf ESP32 mit SX1276/SX1262 – ohne Cloud, nur Empfang.</p>
+      <div><h2>wMBusScope</h2><p>Lokaler Empfänger und Diagnosewerkzeug für Wireless M-Bus (EN 13757-4, OMS) auf dem ESP32 – ohne Cloud, nur Empfang.</p>
         <div class="row">${pill('Firmware ' + sys.firmware, 'ok')}${/-(alpha|beta|rc)/i.test(sys.firmware) ? pill('Vorabversion', 'warn') : ''}${pill(sys.board_name)}${pill('nur Empfang (RX)')}</div></div></div>
     <div class="grid">
       <div class="panel"><h2>Software</h2><dl class="kv"><dt>Firmware</dt><dd>${esc(sys.firmware)}</dd><dt>Erstellt</dt><dd>${esc(sys.build)}</dd>

@@ -4,6 +4,8 @@
 
 #include "app_context.h"
 #include "commands.h"
+#include "improv.h"
+#include "improv_serial.h"
 #include "core/log_ring.h"
 #include "core/system_info.h"
 #include "scanner/telegram_store.h"
@@ -133,6 +135,20 @@ bool serialEmit(const JsonDocument& doc) {
   return true;
 }
 
+bool serialWriteRaw(const uint8_t* data, size_t n) {
+  if (n == 0 || g_tx_mutex == nullptr || xSemaphoreTake(g_tx_mutex, pdMS_TO_TICKS(200)) != pdTRUE) {
+    g_dropped++;
+    return false;
+  }
+  ChunkedSerial out;
+  out.write(data, n);
+  if (kSerialPaced && (n + 1) % 64 == 0) out.write('\n');  // see serialEmit()
+  out.write('\n');
+  out.flushChunk();
+  xSemaphoreGive(g_tx_mutex);
+  return true;
+}
+
 void serialLog(const char* level, const char* fmt, ...) {
   char msg[192];
   va_list ap;
@@ -234,12 +250,27 @@ struct LineReader {
   char buf[kMaxLine + 1];
   size_t n = 0;
   bool overflow = false;
+  uint32_t last_ms = 0;
 
   template <typename OnLine>
   void poll(Stream& in, OnLine on_line) {
+    const uint8_t* ub = reinterpret_cast<const uint8_t*>(buf);
+    // An incomplete packet (cable pulled) must not swallow the next request.
+    if (n && !overflow && improv::isPacket(ub, n) && millis() - last_ms > 1000) n = 0;
     while (in.available() > 0) {
       const int c = in.read();
       if (c < 0) break;
+      last_ms = millis();
+      if (!overflow && improv::isPacket(ub, n)) {  // binary: may contain line ends
+        buf[n++] = static_cast<char>(c);
+        if (improv::packetLength(ub, n) == n) {
+          on_line();
+          improvHandle(ub, n);
+          memset(buf, 0, n);  // may have held a WLAN password
+          n = 0;
+        }
+        continue;
+      }
       if (c == '\r') continue;
       if (c == '\n') {
         if (overflow || n > 0) on_line();
@@ -269,10 +300,11 @@ static void serialTask(void*) {
     usb.poll(Serial, [] { g_port = Port::Usb; });
     // A floating RX pin can produce noise: only a line that looks like a
     // request moves the output to the UART.
-    uart.poll(Serial0, [] { if (uart.n > 0 && uart.buf[0] == '{') g_port = Port::Uart; });
+    uart.poll(Serial0, [] { if (uart.n > 0 && (uart.buf[0] == '{' || uart.buf[0] == 'I')) g_port = Port::Uart; });
 #else
     usb.poll(Serial, [] {});
 #endif
+    improvPoll();
     streamTelegrams();
     vTaskDelay(pdMS_TO_TICKS(10));
   }

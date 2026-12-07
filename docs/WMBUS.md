@@ -11,6 +11,9 @@ Quellen:
 | SZ | SzczepanLeon/esphome-components | `76dda80` |
 | KU | Kustonium/esphome-wmbus-bridge-rawonly | `1e3aacd` |
 | WM | wmbusmeters | `1198e37` (Frames, CRC, Header), `f502bf0fca` (Gerätekatalog, Referenztelegramme) |
+| KU2 | Kustonium/esphome-wmbus-bridge-rawonly | `e5d4d84` (CC1101) |
+| SZ2 | SzczepanLeon/esphome-components | `2197330` (CC1101, nur zum Vergleich) |
+| TI | Texas Instruments | CC1101-Datenblatt SWRS061I, Errata SWRZ020E, Application Note AN067 (SWRA234) |
 | RL | RadioLib | 8.0.0 (Befehle und Register des SX1262, gegengeprüft mit dem Semtech-Datenblatt) |
 
 Aus diesen Projekten stammen nur Werte und Erkenntnisse, kein Code (siehe DECISIONS D1 und D21).
@@ -33,6 +36,23 @@ Gemeinsame Einstellungen:
 Die RxBw-Werte von SZ und KU weichen voneinander ab. Welcher Wert für den
 eigenen Zähler besser ist, wird empirisch über die CRC-Quote bestimmt. Beide
 sind als Profil wählbar: C1T1 (KU, Standard) und C1T1_WIDE (SZ).
+
+## CC1101 (Quarz 26 MHz)
+
+Grundlage sind die Registerwerte von TI für den T-Mode („Radio Link B“, AN067 Anhang D). SZ2 und KU2 verwenden
+dieselben Werte. Abweichungen:
+
+| Register | AN067 | hier | Grund |
+|---|---|---|---|
+| IOCFG2, IOCFG0 | 0x06, 0x00 | 0x00, 0x00 | beide GDO-Leitungen melden den FIFO-Füllstand, eine davon genügt |
+| FIFOTHR | 0x07 | 0x00, beim Lesen höher | Länge schon nach 4 Byte auswerten (Ablauf aus AN067 9.3) |
+| PKTCTRL1 | 0x04 | 0x00 | keine angehängten Statusbytes |
+| PKTCTRL0 | 0x00 | 0x02, am Ende 0x00 | unbegrenzte Länge, bis weniger als 256 Byte fehlen (AN067 7.4) |
+| MDMCFG2 | 0x05 | 0x06 | Sync-Wort muss vollständig stimmen (SZ2, KU2) |
+| MDMCFG4 | 0x5C (325 kHz) | C1T1: 0x7C (232 kHz), C1T1_WIDE: 0x5C | KU2 hat mit 232 kHz besser empfangen |
+
+Der Empfänger ist nach TI auf 103 statt 100 kBaud und 38 kHz Hub eingestellt. So verträgt er die Abweichungen der
+Sender im T-Mode am besten. Eigene Empfangsmessungen gibt es noch nicht.
 
 ## Moduserkennung nach dem Sync-Wort 0x543D
 | Erste Bytes | Modus | Rohlänge (ab dem ersten Byte nach Sync) |

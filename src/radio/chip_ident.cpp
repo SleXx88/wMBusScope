@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <string.h>
 
+#include "cc1101.h"
 #include "spi_bus.h"
 
 namespace radio {
@@ -13,7 +14,6 @@ namespace {
 void transfer(SPIClass& spi, int cs, const uint8_t* tx, uint8_t* rx, size_t n) {
   spi.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));  // slow: also works with long wires
   digitalWrite(cs, LOW);
-  delayMicroseconds(200);  // CC1101: crystal start after CSn low (CHIP_RDYn)
   for (size_t i = 0; i < n; ++i) rx[i] = spi.transfer(tx[i]);
   digitalWrite(cs, HIGH);
   spi.endTransaction();
@@ -22,8 +22,8 @@ void transfer(SPIClass& spi, int cs, const uint8_t* tx, uint8_t* rx, size_t n) {
 
 }  // namespace
 
-// Order matters: 0xF0/0xF1 (CC1101 status reads) would be register writes on
-// an SX127x, so that one is ruled out first.
+// Order matters: the status reads of the CC1101 probe would be register writes
+// on an SX127x, so that one is ruled out first.
 hwcfg::Found identifyChip(const board::Profile& p) {
   SPIClass spi(kRadioSpiHost);
   pinMode(p.radio_cs, OUTPUT);
@@ -42,14 +42,8 @@ hwcfg::Found identifyChip(const board::Profile& p) {
     transfer(spi, p.radio_cs, tx, rx, sizeof(tx));
     if (memcmp(rx + 4, "SX126", 5) == 0) f = hwcfg::Found::Sx126x;
   }
-  if (f == hwcfg::Found::Unknown) {
-    uint8_t a[2], b[2];
-    const uint8_t part[2] = {0xF0, 0x00}, ver[2] = {0xF1, 0x00};  // PARTNUM 0x00, VERSION 0x04 or 0x14
-    transfer(spi, p.radio_cs, part, a, sizeof(a));
-    transfer(spi, p.radio_cs, ver, b, sizeof(b));
-    if (a[1] == 0x00 && (b[1] == 0x04 || b[1] == 0x14)) f = hwcfg::Found::Cc1101;
-  }
   spi.end();
+  if (f == hwcfg::Found::Unknown && Cc1101(p).probe().family_ok) f = hwcfg::Found::Cc1101;
   return f;
 }
 

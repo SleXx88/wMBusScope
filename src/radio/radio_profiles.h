@@ -17,6 +17,7 @@ struct ProfileParams {
   uint8_t reg_rxbw;          // SX1276 RegRxBw encoding
   uint8_t reg_afcbw;         // SX1276 RegAfcBw encoding
   uint8_t sx126x_bw;         // SX126x GFSK RX bandwidth code (double sideband), 0 = not validated for SX126x
+  uint8_t cc1101_bw;         // CC1101 MDMCFG4[7:4] channel filter (double sideband), 0 = not validated for CC1101
   uint8_t sync_len;
   uint8_t sync[3];
   bool implemented;          // false -> visible but disabled

@@ -1,6 +1,6 @@
 #pragma once
-// Self-built hardware (PLAN_EIGENBAU): radio chip and pins are set by the user
-// at runtime and stored in NVS "ms_hw". Only in builds with MS_BOARD_CUSTOM;
+// Self-built hardware (PLAN_EIGENBAU): radio chip and pins and the pins of an
+// SD card are set by the user at runtime and stored in NVS "ms_hw". Only in builds with MS_BOARD_CUSTOM;
 // on the fixed board profiles all functions report "not supported".
 //
 // No radio pin is touched before a wiring has been entered. A new wiring is
@@ -31,11 +31,14 @@ void customLoop(uint32_t uptime_ms);
 // GPIO belongs to the active or the candidate wiring.
 bool customReserves(int pin);
 
-void customFillStatus(JsonObject o);
+void customFillStatus(JsonObject o, bool with_gpio);
 // Store a candidate (partial objects change single fields). restart is set if
 // the caller has to restart the device for the test.
 HwResult customSet(JsonObjectConst in, JsonObject out, bool& restart);
 HwResult customTest(JsonObject out, bool& restart);   // test the current wiring again
-HwResult customReset(JsonObject out, bool& restart);  // forget the wiring
+HwResult customDiscard();                             // forget a failed candidate, no restart
+HwResult customReset(JsonObject out, bool& restart);  // forget the radio wiring
+// Pins of the SD card, all -1 = no card reader. Used from the next start on.
+HwResult customSetSd(JsonObjectConst in, JsonObject out, bool& restart);
 
 }  // namespace board

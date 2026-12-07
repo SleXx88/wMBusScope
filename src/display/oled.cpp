@@ -223,6 +223,7 @@ int g_h = 64;
 
 uint32_t g_splash_until = 0;  // boot logo shown until (uptime ms)
 bool g_setup = false;         // first setup: only the setup pages
+bool g_setup_open = false;    // setup WLAN without a password
 char g_setup_ssid[33] = {0}, g_setup_ip[16] = {0};
 
 // Cached QR code of the WLAN login (regenerated only when SSID/password change).
@@ -255,10 +256,13 @@ void qrAppendEscaped(char* out, size_t n, const char* in) {
 }
 
 void updateQr(const char* ssid, const char* pw) {
-  char t[sizeof(g_qr.text)] = "WIFI:T:WPA;S:";
+  char t[sizeof(g_qr.text)];
+  strlcpy(t, pw[0] ? "WIFI:T:WPA;S:" : "WIFI:T:nopass;S:", sizeof(t));
   qrAppendEscaped(t, sizeof(t), ssid);
-  strlcat(t, ";P:", sizeof(t));
-  qrAppendEscaped(t, sizeof(t), pw);
+  if (pw[0]) {
+    strlcat(t, ";P:", sizeof(t));
+    qrAppendEscaped(t, sizeof(t), pw);
+  }
   strlcat(t, ";;", sizeof(t));
   if (g_qr.tried && !strcmp(t, g_qr.text)) return;
   strlcpy(g_qr.text, t, sizeof(g_qr.text));
@@ -286,7 +290,7 @@ void buildPages() {
     g_list[g_list_n++] = {kPgSetupLogo, 0};
     g_list[g_list_n++] = {kPgSetup, 0};
     if (g_h > 32) {
-      updateQr(g_setup_ssid, core::authApPassword());
+      updateQr(g_setup_ssid, g_setup_open ? "" : core::authApPassword());
       if (g_qr.size) g_list[g_list_n++] = {kPgSetupQr, 0};
     }
     if (g_page >= g_list_n) g_page = 0;
@@ -388,6 +392,14 @@ void pageOverview() {
 // off at the bottom edge). The password alphabet has no 0/O/1/l/I.
 void pageSetup() {
   header(g_setup_ssid);
+  if (g_setup_open) {  // self-built hardware: open setup WLAN
+    txt(0, 11, "WLAN ohne Passwort");
+    if (g_h <= 32) return;
+    txt(0, 24, "Mit Handy oder PC");
+    txt(0, 35, "verbinden, dann öffnen:");
+    txt(0, 50, g_setup_ip);
+    return;
+  }
   const char* pw = core::authApPassword();
   const size_t n = strlen(pw);
   const bool tall = g_h > 32;
@@ -1025,7 +1037,9 @@ void displayTask(void*) {
 
     if (now - last_sec >= 500) {
       last_sec = now;
-      const bool setup = net::setupInfo(g_setup_ssid, sizeof(g_setup_ssid), g_setup_ip, sizeof(g_setup_ip));
+      bool open = false;
+      const bool setup = net::setupInfo(g_setup_ssid, sizeof(g_setup_ssid), g_setup_ip, sizeof(g_setup_ip), open);
+      g_setup_open = open;
       if (setup != g_setup) {  // entering or leaving the first setup: start at the first page
         g_setup = setup;
         g_page = 0;

@@ -42,10 +42,10 @@ enum class Frontend : uint8_t {
 struct Profile {
   const char* id;            // stable profile id (== PlatformIO env name)
   const char* name;          // human readable
-  const char* radio_family;  // "SX1276" / "SX1262"
+  const char* radio_family;  // "SX1276" / "SX1262", self-built hardware also "CC1101"
   // Radio SPI
   int8_t radio_sck, radio_miso, radio_mosi, radio_cs, radio_rst;
-  int8_t radio_dio0, radio_dio1, radio_dio2;
+  int8_t radio_dio0, radio_dio1, radio_dio2;  // CC1101: dio1 = GDO0 or GDO2
   int8_t radio_busy;         // SX126x only
   int8_t radio_tcxo_en;      // TCXO enable, -1 if none
   // OLED (SSD1306 128x64, I2C)

@@ -137,7 +137,8 @@ void fillHardware(JsonObject o, const HwDiag& d) {
   } else {
     r["spi_ok"] = d.radio.spi_ok;
     const bool sx127x = !strcmp(p.radio_family, "SX1276");
-    if (sx127x) {
+    const bool cc1101 = !strcmp(p.radio_family, "CC1101");
+    if (sx127x || cc1101) {
       char v[5];
       snprintf(v, sizeof(v), "0x%02X", d.radio.version);
       r["reg_version"] = v;
@@ -148,7 +149,8 @@ void fillHardware(JsonObject o, const HwDiag& d) {
     r["write_readback_ok"] = d.radio.write_readback_ok;
     r["status"] = (d.radio.family_ok && d.radio.write_readback_ok) ? "ok" : (d.radio.spi_ok ? "unexpected_chip" : "no_response");
     r["note"] = sx127x ? "RegVersion cannot distinguish SX1276 (868) from SX1278 (433); check board marking/RF matching"
-                       : "SX1261 and SX1262 report the same identification; the 868 MHz matching comes from the board";
+                : cc1101 ? "the chip cannot tell an 868 MHz module from a 433 MHz one; check the module marking"
+                         : "SX1261 and SX1262 report the same identification; the 868 MHz matching comes from the board";
   }
   JsonObject pins = r["pins"].to<JsonObject>();
   pins["sck"] = p.radio_sck; pins["miso"] = p.radio_miso; pins["mosi"] = p.radio_mosi;

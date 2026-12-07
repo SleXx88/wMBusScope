@@ -647,7 +647,8 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     JsonArray p = data["token_required_for"].to<JsonArray>();
     if (core::kTokenAuthEnabled)
       for (const char* c : {"network_set", "network_confirm", "network_rollback", "network_reset", "restart", "access_set",
-                            "meter_key_set", "meter_key_clear", "hardware_set", "hardware_test", "hardware_reset"})
+                            "meter_key_set", "meter_key_clear", "hardware_set", "hardware_test", "hardware_discard",
+                            "hardware_reset", "hardware_sd_set"})
         p.add(c);
     data["note"] = !core::kTokenAuthEnabled ? "token authentication is switched off in this firmware (local network only)"
                    : core::authAccessMode() == core::AccessMode::Open
@@ -967,7 +968,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     i["display_settings"] = true;  // /display: pages, on-time, night mode, button, custom hardware
     i["status_led"] = true;        // /led: patterns, brightness, night, custom GPIO, "find device"
 #ifdef MS_BOARD_CUSTOM
-    i["hardware_settings"] = true;  // /hardware: radio chip and pins
+    i["hardware_settings"] = true;  // /hardware: radio chip and pins, pins of the SD card
 #else
     i["hardware_settings"] = false;
 #endif
@@ -1101,14 +1102,22 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     return {};
   }
   if (!strcmp(cmd, "hardware")) {
-    board::customFillStatus(data);
+    board::customFillStatus(data, (args["gpio"] | 0) != 0);  // ?gpio=1: with the GPIO overview
     return {};
   }
-  if (!strcmp(cmd, "hardware_set") || !strcmp(cmd, "hardware_test") || !strcmp(cmd, "hardware_reset")) {
+  if (!strcmp(cmd, "hardware_discard")) {
+    const board::HwResult r = board::customDiscard();
+    if (r.code) return err(r.code, r.message);
+    board::customFillStatus(data, false);
+    return {};
+  }
+  if (!strcmp(cmd, "hardware_set") || !strcmp(cmd, "hardware_test") || !strcmp(cmd, "hardware_reset") ||
+      !strcmp(cmd, "hardware_sd_set")) {
     bool restart = false;
     const board::HwResult r = !strcmp(cmd, "hardware_set")    ? board::customSet(args, data, restart)
                               : !strcmp(cmd, "hardware_test") ? board::customTest(data, restart)
-                                                              : board::customReset(data, restart);
+                              : !strcmp(cmd, "hardware_reset") ? board::customReset(data, restart)
+                                                               : board::customSetSd(args, data, restart);
     if (r.code) return err(r.code, r.message);
     if (restart) scheduleRestart(500);  // after the response has been sent
     return {};
@@ -1325,6 +1334,10 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
       hexString(d.snap.data, d.snap.len, hex, sizeof(hex));
       data["regs"] = hex;
     }
+    if (!strcmp(di.family, "CC1101")) {  // readable values for remote diagnosis
+      data["marcstate"] = d.snap.mode;   // 13 = RX
+      data["alive"] = d.snap.alive;
+    }
     data["uptime_ms"] = d.uptime_ms;
     const radio::ArmFailure af = scanner::lastArmFailure();
     data["last_failed_arm"]["irq_flags1"] = af.status;
@@ -1440,7 +1453,8 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
                           "auth_rotate_token", "auth_rotate_ap_password", "access", "access_set", "devices",
                           "devices_clear", "discovery_set", "mqtt", "mqtt_set", "mqtt_test", "display", "display_set",
                           "display_action", "display_scan", "led", "led_set", "led_action", "hardware",
-                          "hardware_set", "hardware_test", "hardware_reset", "storage_set", "storage_action",
+                          "hardware_set", "hardware_test", "hardware_discard", "hardware_reset", "hardware_sd_set",
+                          "storage_set", "storage_action",
                           "storage_format", "storage_files", "history", "mail", "mail_set", "mail_test", "mail_send",
                           "meter_key_set", "meter_key_clear", "catalog", "catalog_manufacturers", "catalog_families",
                           "catalog_lookup", "help"})

@@ -38,6 +38,7 @@ backups/
 
 # Generated LittleFS content (python tools/build_web.py)
 data/www/
+data_custom/
 
 # Release files (tools/make_release.py)
 dist/
