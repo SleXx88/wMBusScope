@@ -10,7 +10,7 @@ auf 868 MHz.
 * ESP32 (WROOM oder WROVER) oder ESP32-S3 mit mindestens 4 MB Flash
 * CC1101-Modul in der **868-MHz-Ausführung** mit 26-MHz-Quarz und passender Antenne. Ein 433-MHz-Modul besteht alle
   Tests der Firmware, empfängt aber fast nichts. Auf dem Modul oder im Angebot muss 868 (oder 868/915) MHz stehen.
-* PC mit aktuellem Chrome oder Edge
+* PC mit aktuellem Chrome oder Edge (Firefox ab Version 151 sollte auch gehen, ist aber noch nicht getestet)
 * kurze Kabel, möglichst unter 10 cm
 * für die Messwerte Python 3 mit `python -m pip install pyserial` und dieses Repository (auf GitHub unter „Code“ als ZIP
   oder mit `git clone`). Die Befehle unten werden in dessen Hauptordner ausgeführt.

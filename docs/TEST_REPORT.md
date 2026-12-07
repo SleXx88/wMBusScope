@@ -1601,10 +1601,14 @@ Minuten 413 gültige Telegramme, davon 9 eigene, 118 fehlerhafte, keine FIFO-Üb
 installiert: startet, Display erkannt, Empfang läuft, Geräte-WLAN weiter mit WPA2. Das sind Kurztests, kein Vergleich der
 Empfangsrate und kein Dauerlauf.
 
-**Nicht getestet:** Anschlussauswahl in Chrome oder Edge, Einrichtungsseite auf dem Handy und ihr automatisches Öffnen,
-Heim-WLAN auf einem anderen Kanal als 6, Ablehnung eines zweiten Handys im Einrichtungs-WLAN, Displayseiten zum offenen WLAN,
+**Nicht getestet** (Stand der Veröffentlichung): Anschlussauswahl in Chrome oder Edge, Einrichtungsseite auf dem Handy
+und ihr automatisches Öffnen, Heim-WLAN auf einem anderen Kanal als 6, Ablehnung eines zweiten Handys im Einrichtungs-WLAN, Displayseiten zum offenen WLAN,
 SD-Karte mit der Eigenbau-Firmware, CC1101 auf echter Hardware.
 
 **GitHub-Workflow der Installationsseite** (bei der Veröffentlichung am 07.12.2026): Der erste Lauf baute die Seite,
 scheiterte aber beim Ausrollen, weil GitHub das eben hochgeladene Paket noch nicht kannte. Der zweite Lauf war
 erfolgreich. Seitdem sind Bauen und Ausrollen zwei getrennte Jobs.
+
+**Nachtrag, Test durch den Nutzer** (07.12.2026, nach der Veröffentlichung): Installation im Browser erfolgreich, das Gerät
+hat sich danach mit dem WLAN verbunden. Browser und Board sind nicht festgehalten. Die übrigen Punkte unter „Nicht
+getestet“ bleiben offen, ebenso Firefox und Chrome auf Android.

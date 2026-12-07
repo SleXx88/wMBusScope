@@ -1,8 +1,9 @@
 # Plan: Eigenbau-Hardware mit frei wählbaren Pins und CC1101
 
 Stand: 07.12.2026. Status: **Phase 1 umgesetzt** (D48), **Phase 2 programmiert, aber noch nicht
-auf Hardware getestet** (D49), **Phase 3 umgesetzt** (D50 bis D53). Veröffentlicht mit 1.0.0-beta.5. Der Gesamttest
-durch den Nutzer steht noch aus. Ergebnisse in `docs/TEST_REPORT.md`.
+auf Hardware getestet** (D49), **Phase 3 umgesetzt** (D50 bis D53). Veröffentlicht mit 1.0.0-beta.5. Installation
+im Browser und WLAN-Verbindung hat der Nutzer danach erfolgreich getestet, der Rest des Gesamttests steht noch aus.
+Ergebnisse in `docs/TEST_REPORT.md`.
 Führt Phase 5 aus `docs/PLAN_HARDWARE.md`
 („Generisches Profil“) aus und ergänzt den CC1101.
 
@@ -49,8 +50,9 @@ Ziel: Board anstecken, Installationsseite öffnen, auf „Installieren“ klicke
 
 ### Flashen im Browser
 
-Eine Installationsseite auf GitHub Pages mit ESP Web Tools. Vorgesehen sind Chrome und Edge am PC, auf iPhone
-und iPad geht es nicht.
+Eine Installationsseite auf GitHub Pages mit ESP Web Tools. Empfohlen sind Chrome und Edge am PC. Firefox
+ab Version 151 und Chrome auf Android sollten auch gehen, sind aber nicht getestet. Mit Safari sowie auf iPhone und iPad
+geht es nicht.
 
 * Die Seite erkennt ESP32, S3 oder C3 selbst und nimmt die passende Datei. Beim S3 unterscheidet sie auch zwischen
   nativem USB und USB-Seriell-Wandler.

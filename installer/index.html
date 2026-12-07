@@ -69,10 +69,11 @@ footer { margin-top: 22px; }
 
 <section>
   <h2>2. Installieren oder aktualisieren</h2>
+  <p class="small">Am besten am PC mit aktuellem Chrome oder Edge. Firefox ab Version 151 und Chrome auf Android sollten auch gehen, sind von uns aber noch nicht getestet. Firefox fragt beim ersten Verbinden nach einer zusätzlichen Freigabe für diese Seite.</p>
   <p>Board per USB anschließen und auf den Knopf klicken. Der Browser fragt nach dem Anschluss. Der richtige Eintrag heißt meist „CP210x“, „CH340“, „CH9102“ oder „USB JTAG/serial“. Erscheint er erst beim Einstecken, ist es der richtige.</p>
   <esp-web-install-button id="install">
     <button class="primary" slot="activate" id="go" disabled>Verbinden</button>
-    <p class="note" slot="unsupported">Dieser Browser kann nicht auf USB-Geräte zugreifen. Öffne die Seite am PC in einer aktuellen Version von Chrome oder Edge.</p>
+    <p class="note" slot="unsupported">Dieser Browser kann nicht auf USB-Geräte zugreifen. Öffne die Seite am PC in einer aktuellen Version von Chrome oder Edge. Firefox sollte ab Version 151 auch gehen. Mit Safari sowie auf iPhone und iPad ist die Installation nicht möglich.</p>
     <p class="note" slot="not-allowed">Die Installation geht nur über https oder auf dem eigenen Rechner (localhost).</p>
   </esp-web-install-button>
   <p>Das Fenster, das sich dann öffnet, ist leider nur auf Englisch. Das bedeuten die Einträge:</p>

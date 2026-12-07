@@ -186,7 +186,7 @@ Zählernummern, Adressen und Netzwerknamen sind in den Bildern unkenntlich gemac
 
 * Eines der Boards aus der Tabelle oben oder einen ESP32 mit Funkmodul, dazu eine 868 MHz Antenne
 * Ein USB Kabel, das auch Daten überträgt
-* Einen Rechner mit aktuellem Chrome oder Edge
+* Einen Rechner mit aktuellem Chrome oder Edge. Firefox ab Version 151 sollte auch gehen, ist von uns aber noch nicht getestet.
 
 ### Im Browser installieren
 
@@ -196,6 +196,8 @@ Zählernummern, Adressen und Netzwerknamen sind in den Bildern unkenntlich gemac
 4. Danach fragt die Seite nach deinem WLAN. Ist das Gerät verbunden, führt „Visit Device“ zur Weboberfläche.
 
 Updates gehen genauso, deine Einstellungen und Zähler bleiben dabei erhalten. Die Seite erklärt auch, was zu tun ist, wenn der Rechner das Board nicht findet.
+
+Mit Safari sowie auf iPhone und iPad geht die Installation nicht. Auf Android soll sie mit aktuellem Chrome möglich sein, das haben wir nicht getestet. Für die Weboberfläche des fertigen Geräts gilt das alles nicht, die läuft auch auf dem Handy.
 
 ### Von Hand flashen
 
