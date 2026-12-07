@@ -1446,7 +1446,7 @@ im laufenden Betrieb gezogen und drei Minuten beobachtet.
 
 ## Eigenbau-Firmware, Phase 1 (2026-12-06)
 
-Stand nach 1.0.0-beta.4, nicht veröffentlicht (D48). Geräte: LILYGO T3 V1.6 (ESP32-PICO-D4, SX1276, COM7) und Heltec V4.2
+Stand nach 1.0.0-beta.4, veröffentlicht mit 1.0.0-beta.5 (D48). Geräte: LILYGO T3 V1.6 (ESP32-PICO-D4, SX1276, COM7) und Heltec V4.2
 (ESP32-S3R2, GC1109, SX1262, COM9). Beide bekamen die Eigenbau-Firmware, die Pins wurden über das CLI eingetragen.
 
 **Bau und Unit-Tests:** `custom_esp32` (81,7 % des App-Bereichs), `custom_esp32s3` (77,5 %) und alle elf festen Boards
@@ -1490,7 +1490,7 @@ S3 über UART0, frei verdrahtete Module, Erkennung eines CC1101, `tcxo_en`, `txe
 
 ## Eigenbau-Firmware, Phase 2: CC1101-Treiber (2026-12-06)
 
-Nicht veröffentlicht (D49). **Ein CC1101 war nicht vorhanden.** Geprüft sind die Treiberlogik gegen einen simulierten Chip
+Veröffentlicht mit 1.0.0-beta.5 (D49). **Ein CC1101 war nicht vorhanden.** Geprüft sind die Treiberlogik gegen einen simulierten Chip
 und auf T3 V1.6 (COM7) und Heltec V4.2 (COM9), dass SX1276 und SX1262 mit der neuen Firmware weiter funktionieren.
 
 **Bau:** `custom_esp32` (82,0 % des App-Bereichs), `custom_esp32s3` (77,8 %) und alle elf festen Boards bauen.
@@ -1514,7 +1514,7 @@ Beide Werte sind niedriger als in Phase 1. Bei so wenigen Telegrammen kann das Z
 kleiner Nachteil ist damit aber nicht ausgeschlossen. Die Treiber für SX1276 und SX1262 wurden nicht geändert. Keine FIFO-Überläufe, Queue-Verluste, Reinitialisierungen oder
 Funkfehler, auf dem T3 ein wiederholter Empfangsstart (`arm_retries`). Beide empfingen je zwei Telegramme eigener Zähler.
 
-**Testpaket** (`tools/make_testbuild.py`): Anleitung auf dem T3 mit den Dateien aus dem ZIP durchgespielt. Flashen ab 0x0 und
+**Testpaket** (`tools/make_testbuild.py`, inzwischen entfernt): Anleitung auf dem T3 mit den Dateien aus dem ZIP durchgespielt. Flashen ab 0x0 und
 erster Start in Ordnung. Mit den CC1101-Pins aus der Anleitung kam `no_response` (kein CC1101 angeschlossen), mit den Pins des
 T3 wurde der SX1276 übernommen und empfing 8 gültige Telegramme in gut einer Minute. Die Datei für den ESP32-S3 wurde
 nicht als Ganzes geflasht, nur dieselbe Firmware einzeln auf dem V4.2.
@@ -1526,7 +1526,7 @@ Dauerlauf. Dafür gibt es `docs/TEST_CC1101.md`.
 
 ## Eigenbau-Firmware, Phase 3: Einrichtung in der Weboberfläche (2026-12-07)
 
-Nicht veröffentlicht (D50). Gerät: T3 V1.6 (COM7) mit `custom_esp32` und neuer Flash-Aufteilung.
+Veröffentlicht mit 1.0.0-beta.5 (D50). Gerät: T3 V1.6 (COM7) mit `custom_esp32` und neuer Flash-Aufteilung.
 
 **Bau:** `custom_esp32` (84,9 % des kleineren App-Bereichs), `custom_esp32s3` (80,5 %), `t3_v1_6_sx1276` (79,1 %). Die
 übrigen festen Boards wurden nach dieser Änderung nicht neu gebaut. Weboberfläche: 29 von 30 Blöcken auf festen 4-MB-Boards
@@ -1549,7 +1549,7 @@ echtes Handy, CC1101.
 
 ## 1.0.0-beta.5: WLAN-Einrichtung, Installationsseite, SD-Pins (2026-12-07)
 
-Noch nicht veröffentlicht (D51 bis D53). Geräte: T3 V1.6 (COM7, mehrfach komplett gelöscht) und Heltec V4.2 (COM9,
+D51 bis D53. Geräte: T3 V1.6 (COM7, mehrfach komplett gelöscht) und Heltec V4.2 (COM9,
 Einstellungen erhalten). Das Hauptgerät wurde nicht angefasst.
 
 **Unit-Tests auf dem T3:** 68 von 68, davon neu `test_improv` (6, mit den DNS-Antworten) und `test_sd_card`.

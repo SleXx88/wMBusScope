@@ -26,7 +26,7 @@ BOARDS = {  # env -> (file name part, description, test status)
     "heltec_v4_sx1262": ("heltec-v4", "Heltec WiFi LoRa 32 V4 (SX1262)", "im Dauerbetrieb getestet"),
     "t3_v1_3_sx1276": ("t3-v1.3", "LILYGO T3 V1.3 (SX1276)", "nicht auf Hardware getestet"),
     "ttgo_lora32_v1_0_sx1276": ("lora32-v1.0", "TTGO LoRa32 V1.0 (SX1276)", "nicht auf Hardware getestet"),
-    "ttgo_lora32_v2_0_sx1276": ("lora32-v2.0", "TTGO LoRa32 V2.0 (SX1276)", "nicht auf Hardware getestet"),
+    "ttgo_lora32_v2_0_sx1276": ("lora32-v2.0", "TTGO LoRa32 V2.0 (SX1276)", "startet auf Hardware, Empfang nicht geprüft"),
     "t3_v1_6_tcxo_sx1276": ("t3-v1.6-tcxo", "LILYGO T3 V1.6.1 TCXO (SX1276)", "nicht auf Hardware getestet"),
     "t3_s3_sx1262": ("t3-s3-sx1262", "LILYGO T3-S3 V1.x (SX1262)", "nicht auf Hardware getestet"),
     "t3_s3_sx1276": ("t3-s3-sx1276", "LILYGO T3-S3 V1.x (SX1276)", "nicht auf Hardware getestet"),

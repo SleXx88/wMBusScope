@@ -1,8 +1,8 @@
 # Plan: Eigenbau-Hardware mit frei wählbaren Pins und CC1101
 
 Stand: 07.12.2026. Status: **Phase 1 umgesetzt** (D48), **Phase 2 programmiert, aber noch nicht
-auf Hardware getestet** (D49), **Phase 3 programmiert** (D50 bis D53). Es fehlen der Gesamttest durch den Nutzer und die
-Veröffentlichung als 1.0.0-beta.5. Ergebnisse in `docs/TEST_REPORT.md`.
+auf Hardware getestet** (D49), **Phase 3 umgesetzt** (D50 bis D53). Veröffentlicht mit 1.0.0-beta.5. Der Gesamttest
+durch den Nutzer steht noch aus. Ergebnisse in `docs/TEST_REPORT.md`.
 Führt Phase 5 aus `docs/PLAN_HARDWARE.md`
 („Generisches Profil“) aus und ergänzt den CC1101.
 
@@ -49,8 +49,8 @@ Ziel: Board anstecken, Installationsseite öffnen, auf „Installieren“ klicke
 
 ### Flashen im Browser
 
-Eine Installationsseite auf GitHub Pages mit ESP Web Tools. Sie läuft in Chrome, Edge und Firefox, nicht auf iPhone
-und iPad.
+Eine Installationsseite auf GitHub Pages mit ESP Web Tools. Vorgesehen sind Chrome und Edge am PC, auf iPhone
+und iPad geht es nicht.
 
 * Die Seite erkennt ESP32, S3 oder C3 selbst und nimmt die passende Datei. Beim S3 unterscheidet sie auch zwischen
   nativem USB und USB-Seriell-Wandler.
@@ -192,7 +192,7 @@ S1 bleibt wie bei den anderen Chips außen vor.
 |---|---|---|
 | 1 | Laufzeitprofil, `custom_esp32` und `custom_esp32s3` mit **SX1276 und SX1262**, Pinprüfung, Rückfall, CLI | Eigenbau-Firmware auf T3 und Heltec-V4-Testgerät mit von Hand eingetragenen Pins; Empfang wie mit der Board-Firmware. Feste Boards unverändert |
 | 2 | CC1101-Treiber (programmiert, kommt ungetestet mit beta.5; Abnahme offen, Anleitung in `docs/TEST_CC1101.md`) | eigener Zähler empfangen, Vergleich mit dem T3 am selben Ort, Lasttest, Dauertest über mehrere Tage |
-| 3 | Seite „Funkmodul“ mit Vorlagen und Verdrahtungstest (D50), Improv und offenes Einrichtungs-WLAN (D51), Installationsseite (D52), SD-Pins (D53), Doku-Abschluss (siehe unten); offen: Gesamttest, Release | Beide Wege mit gelöschtem Board ohne Display und ohne Kommandozeile durchgespielt; Sperren und Abschaltung des offenen WLANs geprüft; Update erhält die Einstellungen |
+| 3 | Seite „Funkmodul“ mit Vorlagen und Verdrahtungstest (D50), Improv und offenes Einrichtungs-WLAN (D51), Installationsseite (D52), SD-Pins (D53), Doku-Abschluss (siehe unten), Release; offen: Gesamttest | Beide Wege mit gelöschtem Board ohne Display und ohne Kommandozeile durchgespielt; Sperren und Abschaltung des offenen WLANs geprüft; Update erhält die Einstellungen |
 | 4 | ESP32-C3 | nur wenn 0 Overruns unter normaler Weblast gemessen sind |
 
 Phase 1 kommt zuerst, weil sie sich ohne neue Hardware prüfen lässt. Fehler im Umbau und Fehler im neuen Treiber
@@ -238,7 +238,8 @@ veröffentlicht (Entscheidung vom 07.12.2026). Der Vermerk bleibt, bis jemand ec
 
 ## Veröffentlichung
 
-Entschieden am 07.12.2026: erst nach Phase 3 und dem Gesamttest des Nutzers. Schritte:
+Am 07.12.2026 hat der Nutzer entschieden, 1.0.0-beta.5 vor seinem Gesamttest zu veröffentlichen und den Test danach mit
+der öffentlichen Installationsseite nachzuholen. Schritte:
 
 1. Datum in `CHANGELOG.md` eintragen, Branch nach `main` bringen.
 2. In den Einstellungen des Repositorys unter Pages als Quelle „GitHub Actions“ wählen. In der Umgebung `github-pages`

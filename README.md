@@ -82,7 +82,7 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 
 Es gibt zwei Wege: ein fertiges Board aus den Tabellen oder ein [selbst gebautes Gerät](#selbst-gebaute-geräte) aus ESP32 und Funkmodul.
 
-Alle fertigen Boards haben das gleiche 0,96 Zoll OLED (SSD1306, 128 × 64 Pixel) und einen Funkchip für 868 MHz. Für jedes Board gibt es eine eigene Firmware, der Name in der Spalte Umgebung steht auch in den Dateinamen der Releases.
+Alle fertigen Boards haben das gleiche 0,96 Zoll OLED (SSD1306, 128 × 64 Pixel) und einen Funkchip für 868 MHz. Für jedes Board gibt es eine eigene Firmware. Die Spalte Umgebung brauchst du nur, wenn du selbst baust. Welche Datei im Release zu welchem Board gehört, steht dort in `FLASHEN.txt`.
 
 Getestet und im Alltag in Betrieb:
 
@@ -92,7 +92,7 @@ Getestet und im Alltag in Betrieb:
 | Heltec WiFi LoRa 32 V4 (V4.3 mit KCT8103L) | SX1262 | `heltec_v4_sx1262` | im Dauerbetrieb, Empfang eigener Zähler nachgewiesen |
 | Heltec WiFi LoRa 32 V4 (V4.2 mit GC1109) | SX1262 | `heltec_v4_sx1262` | auf Hardware getestet, empfängt eigene Zähler |
 
-Sollten laufen, sind aber mangels Hardware nicht getestet. Die Pinbelegungen stammen aus den Unterlagen der Hersteller und sind mit einer zweiten Quelle abgeglichen:
+Sollten laufen, der Empfang ist aber mangels Hardware nicht getestet. Die Pinbelegungen stammen aus den Unterlagen der Hersteller und sind mit einer zweiten Quelle abgeglichen:
 
 | Board | Funkchip | Umgebung | Hinweis |
 |---|---|---|---|
@@ -308,7 +308,7 @@ python tools/wmbusscope.py analyze captures/messung.jsonl
 ```
 `python tools/wmbusscope.py --help` zeigt alle Befehle.
 
-**Zugriffsschutz.** Im Heimnetz ist die Weboberfläche standardmäßig ohne Anmeldung nutzbar. Für heikle Aktionen wie WLAN Änderungen, Netzwerk Reset und Neustart braucht es das API Token, das es nur über USB gibt (`auth show`). Wer mag, schaltet den Zugriff ganz auf „Token erforderlich“. Das Gerät spricht nur HTTP ohne Verschlüsselung. Es gehört deshalb ins vertrauenswürdige lokale Netz und nicht per Portfreigabe ins Internet.
+**Zugriffsschutz.** Weboberfläche und API haben keine Anmeldung. Wer in deinem Heimnetz ist, kann das Gerät bedienen, auch das WLAN ändern oder es neu starten. Gespeicherte Passwörter und Schlüssel gibt das Gerät über das Netzwerk nicht heraus. Es spricht nur HTTP ohne Verschlüsselung. Es gehört deshalb ins vertrauenswürdige lokale Netz und nicht per Portfreigabe ins Internet.
 
 ## Datenschutz
 
@@ -325,18 +325,21 @@ In Deutschland verbietet § 5 TDDDG, Funkübertragungen abzuhören, die nicht f�
 ```
 src/            Firmware (Funk, Parser, Netzwerk, API, Display, MQTT, Speicher)
 lib/wmbus/      wM-Bus Bibliothek: Frames, CRC, Kopfdaten, Datensätze, AES, Gerätekatalog
+lib/            dazu CC1101, Prüfung der Pins, WLAN Einrichtung über USB, Netzwerkprüfung
 web/            Weboberfläche (HTML, CSS, JavaScript ohne Framework)
-tools/          Kommandozeile, Build der Weboberfläche, Lasttests, Generatoren
+installer/      Vorlage der Installationsseite
+tools/          Kommandozeile, Build der Weboberfläche und der Installationsseite, Lasttests, Generatoren
 test/           Tests, die auf dem Board laufen
 docs/           Dokumentation, OpenAPI, Logo, Bilder
-partitions/     Partitionstabelle für 16 MB Flash
+partitions/     Partitionstabellen für 8 und 16 MB Flash und für selbst gebaute Geräte
 ```
 
 Weiterführende Dokumente:
 
 | Dokument | Inhalt |
 |---|---|
-| [HARDWARE.md](docs/HARDWARE.md) | Boards, Pinbelegung, Quellen, Funk Frontend des Heltec V4 |
+| [HARDWARE.md](docs/HARDWARE.md) | Boards, selbst gebaute Geräte, Pinbelegung, Quellen, Funk Frontend des Heltec V4 |
+| [TEST_CC1101.md](docs/TEST_CC1101.md) | Anleitung zum Testen des CC1101 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Aufbau der Firmware, Empfangspfad, Tasks, Zeitbudget |
 | [WMBUS.md](docs/WMBUS.md) | Funkprofile, Frameformate und Quellen der Umsetzung |
 | [GERAETE.md](docs/GERAETE.md) | Unterstützte Zähler und Sensoren nach Geräteart, mit Prüfstand |
@@ -355,7 +358,7 @@ Tests laufen auf dem Board selbst:
 pio test -e t3_v1_6_sx1276 --upload-port COM7 --test-port COM7
 ```
 
-Release-Dateien für alle Boards baut `tools/make_release.py` nach `dist/`. `tools/build_web.py` komprimiert die Weboberfläche und prüft dabei, ob jede Route der Firmware in `docs/openapi.yaml` beschrieben ist. Für Netzlasttests gegen den laufenden Empfang gibt es `tools/load_test.py`, für Abstürze `tools/crash_capture.py`, das den Backtrace gleich dekodiert. Die Bilder in diesem README entstehen mit `tools/doc_screenshots.py`, das persönliche Daten vor der Aufnahme ausblendet.
+Release-Dateien für alle Boards baut `tools/make_release.py` nach `dist/`. Daraus erzeugt `tools/make_installer.py` die Installationsseite, bei einem Release macht das GitHub von selbst. `tools/build_web.py` komprimiert die Weboberfläche und prüft dabei, ob jede Route der Firmware in `docs/openapi.yaml` beschrieben ist. Für Netzlasttests gegen den laufenden Empfang gibt es `tools/load_test.py`, für Abstürze `tools/crash_capture.py`, das den Backtrace gleich dekodiert. Die Bilder in diesem README entstehen mit `tools/doc_screenshots.py`, das persönliche Daten vor der Aufnahme ausblendet.
 
 Fehler und Ideen gerne als [Issue](https://github.com/SleXx88/wMBusScope/issues). Wer einen Zähler hat, der noch nicht richtig erkannt wird, hilft am meisten mit Hersteller, Modell und einem Telegramm aus der Detailansicht. Bitte vorher prüfen, dass es wirklich der eigene Zähler ist.
 
@@ -376,14 +379,17 @@ Verwendete Komponenten und ihre Lizenzen:
 | QR Code generator von Nayuki (ESP-IDF Komponente) | MIT |
 | Mozilla Stammzertifikate (über certifi) | MPL-2.0 |
 | Herstellerliste aus wmbusmeters | CC0-1.0 |
+| ESP Web Tools 10.5.2 (nur auf der Installationsseite) | Apache-2.0 |
 
 Die Kennungen für die Gerätefamilien stammen aus dem Projekt [wmbusmeters](https://github.com/wmbusmeters/wmbusmeters), das viel Vorarbeit zum Thema geleistet hat. Von dort kommen auch die öffentlichen Testtelegramme, mit denen die Decoder geprüft werden.
 
 Für den Funkempfang haben andere Projekte den Weg gezeigt. Übernommen sind daraus nur Einstellungen und Erkenntnisse, kein Code:
 
-* [SzczepanLeon/esphome-components](https://github.com/SzczepanLeon/esphome-components): Funkparameter für C1 und T1, Zeitverhalten des SX1262 nach dem Sync-Wort
-* [Kustonium/esphome-wmbus-bridge-rawonly](https://github.com/Kustonium/esphome-wmbus-bridge-rawonly): Funkparameter, Präambel und Pulsform für den SX1262
+* [SzczepanLeon/esphome-components](https://github.com/SzczepanLeon/esphome-components): Funkparameter für C1 und T1, Zeitverhalten des SX1262 nach dem Sync-Wort, Vergleichswerte für den CC1101
+* [Kustonium/esphome-wmbus-bridge-rawonly](https://github.com/Kustonium/esphome-wmbus-bridge-rawonly): Funkparameter, Präambel und Pulsform für den SX1262, Bandbreite und Verdrahtungsbeispiel für den CC1101
 * [RadioLib](https://github.com/jgromes/RadioLib): Befehle und Register des SX1262 zum Gegenprüfen mit dem Datenblatt von Semtech
+
+Die Einstellungen des CC1101 stammen aus den Unterlagen von Texas Instruments (AN067).
 
 Die Einzelheiten mit dem jeweils geprüften Stand stehen in [docs/WMBUS.md](docs/WMBUS.md).
 

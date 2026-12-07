@@ -115,7 +115,8 @@ Ein Netzwerkreset löscht nur den NVS-Namespace `ms_net`. Zählerliste
 (`ms_meters`), Funkeinstellungen (`ms_radio`) und Geheimnisse (`ms_auth`)
 bleiben erhalten.
 
-Letzter Ausweg ist das Flashen per USB (`pio run -t upload`). Die Firmware
+Letzter Ausweg ist das Flashen per USB, am einfachsten über die
+[Installationsseite](https://slexx88.github.io/wMBusScope/). Die Firmware
 ist unabhängig von NVS lauffähig.
 
 ## Sicherheitsgrenzen (ehrlich)
@@ -126,17 +127,15 @@ ist unabhängig von NVS lauffähig.
 * **NVS ist nicht verschlüsselt.** Wer physischen Zugriff auf den Flash hat,
   kann WLAN-Passwort, Token und AP-Passwort auslesen. Flash-Verschlüsselung
   ist nicht aktiviert.
-* Das Token geht nur über USB (`auth_show`) heraus und bei der Anmeldung
-  vom Browser an das Gerät. Es erscheint nie in Logs, in `GET /network` oder
-  in WebSocket-Ereignissen.
-* Der WebSocket authentifiziert über ein Einmal-Ticket (30 s gültig) aus
-  `POST /api/v1/ws/ticket`. So steht das Token nie in einer URL.
-* Fehlgeschlagene Anmeldungen: Nach 10 Fehlern pro Minute antwortet die API
-  60 s lang mit 429. Zusätzlich gilt ein globales Rate-Limit von 20 Anfragen
-  pro Sekunde (Burst 40). Request-Bodys sind auf 2 KB begrenzt.
-* **Zugriffsmodus** (D11): Standard ist „offen im WLAN“. Ohne Token
-  erreichbar ist dann alles außer WLAN-Änderungen, Netzwerk-Reset, Neustart
-  und Moduswechsel. Im Modus „Token erforderlich“ sind ohne Token nur
-  `GET /api/v1/health`, `GET /api/v1/access` und `GET /api/v1/openapi.json`
-  erreichbar. Umschalten über System → Zugriff (Token nötig) oder per CLI:
-  `python tools/wmbusscope.py access token --port COM7`.
+* **Keine Anmeldung** (seit 0.9.5, D24): Die Token-Prüfung ist in der Firmware
+  abgeschaltet. Jeder im Heimnetz kann das Gerät bedienen, auch WLAN
+  ändern, Netzwerk zurücksetzen, neu starten und AES-Schlüssel setzen oder
+  löschen. Auslesen lassen sich Schlüssel und Passwörter über das Netzwerk nicht.
+* Der WebSocket verlangt ein Einmal-Ticket (30 s gültig) aus
+  `POST /api/v1/ws/ticket`.
+* Es gilt ein globales Rate-Limit von 20 Anfragen pro Sekunde (Burst 40). Request-Bodys sind auf 2 KB begrenzt.
+* **Token wieder einschalten:** nur mit eigenem Build
+  (`core::kTokenAuthEnabled = true` in `src/core/auth.h`). Erst dann gelten die
+  Zugriffsmodi „offen im WLAN“ und „Token erforderlich“ aus D11. Das Token
+  gibt es nur über USB (`auth show`), es erscheint nie in Logs, in
+  `GET /network` oder in WebSocket-Ereignissen.

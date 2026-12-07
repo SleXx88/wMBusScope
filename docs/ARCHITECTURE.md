@@ -7,7 +7,7 @@ SX1276 DIO1 (FifoLevel, GPIO33)
    │  ISR: nur Zeitstempel + vTaskNotifyGiveFromISR (IRAM)
    ▼
 radio-Task   (Core 1, Prio 20, 4 KB Stack, exklusiver Besitzer des Funkchips)
-   │  über radio::Driver (heute Sx1276): Frame lesen – beim SX1276
+   │  über radio::Driver (hier Sx1276): Frame lesen – beim SX1276
    │  FIFO in 16-Byte-Bursts leeren –, Länge aus den ersten 3 Bytes,
    │  RX sofort neu scharf schalten, RSSI beim ersten Byte latchen
    │  xQueueSend(…, 0)  → bei voller Queue: queue_drops++
@@ -16,12 +16,12 @@ Queue (6 × RxFrame, vorallokiert, ~2,7 KB)
    ▼
 wmbus_proc-Task (Core 1, Prio 10)
    │  3-aus-6 (T1) → CRC/Frame A/B → Header → Whitelist
-   │  fremd: nur anonyme Zähler; eigen: Ringpuffer + Zählerstatistik
+   │  fremd: Zähler und Geräteliste im RAM; eigen: Ringpuffer + Statistik
    ▼
-Ringpuffer (32 eigene Telegramme, Mutex, sequenzbasiert)
+Ringpuffer (eigene Telegramme, Größe je nach RAM, Mutex, sequenzbasiert)
    ▼
 Verbraucher: serial_api-Task (Core 0, Prio 2) – Befehle, optionales Streaming
-             (HTTP-API, WebSocket, MQTT-Task, OLED; später SD)
+             HTTP-API, WebSocket, MQTT, OLED, Aufzeichnung, E-Mail
 ```
 
 ### Zeitbudget (gemessen, nicht geschätzt)
@@ -40,7 +40,8 @@ Der radio-Task spricht den Chip nur über `src/radio/driver.h` an: `probe`,
 (→ `FrameStart`, `Overrun`, `PreambleRestart`, `None`), `readFrame` (liest einen
 Frame, schaltet RX nicht neu scharf), `snapshot` (Registerauszug) und `info()`
 (Chipfamilie, maximale Framelänge, RSSI, IRQ-Pin). Welche Implementierung
-läuft, legt `radio::boardDriver()` für das Boardprofil fest. Zähler,
+läuft (`Sx1276`, `Sx1262`, `Cc1101`), legt `radio::boardDriver()` fest: bei festen Boards
+über das Boardprofil, in der Eigenbau-Firmware nach dem eingestellten Funkchip. Zähler,
 Zeitmessung, Befehlsqueue und Statusmaschine bleiben im radio-Task und gelten
 damit für jeden Chip gleich. Die wM-Bus-Längenbestimmung reicht der Task als
 Rückruf an den Treiber (`LengthFn`).
@@ -74,18 +75,19 @@ Die Logik steht ohne Arduino-Abhängigkeit in `lib/cc1101`, `src/radio/cc1101.cp
    aktuell und löst einen hängenden Empfänger. Diese Pausen von rund 0,8 ms zählen nicht als `gaps`.
 
 ## Zustände
-App: BOOT → SELF_TEST → SCANNING | IDLE | ERROR. Folgen werden DEGRADED und
-MAINTENANCE (mit OTA/Netzwerk).
+App: BOOT → SELF_TEST → SCANNING | IDLE | DEGRADED | ERROR. MAINTENANCE ist für
+OTA vorgesehen und noch ungenutzt.
 
 Radio: `stopped`, `scanning`, `reconfiguring`, `error`.
 
 ## Datenschutz im Datenpfad
 * Die Adresse (Hersteller und ID) wird erst gegen die Whitelist geprüft, wenn
   der CRC von Block 1 gültig ist. Erst dann ist die Adresse vertrauenswürdig.
-* Fremde Frames: Es bleiben ausschließlich die Zähler `foreign_frames` und
-  `foreign_qds`. Der zweite ist eine Teilmenge mit dem Herstellercode QDS, als
-  Diagnosehilfe ohne ID. Rohdaten, IDs und RSSI fremder Geräte werden weder
-  gespeichert noch ausgegeben.
+* Fremde Frames: Kopfdaten, Signalstärke und unverschlüsselte Werte stehen nur in
+  der Liste „Geräte in Reichweite“ (D10, D12). Sie liegt im RAM, ist nach einem
+  Neustart leer und lässt sich abschalten. Rohdaten fremder Geräte werden nicht
+  behalten, und nichts davon geht an MQTT, E-Mail, Aufzeichnung oder Logs.
+  Zusätzlich gibt es die anonymen Zähler `foreign_frames` und `foreign_qds`.
 * Telegramme eigener Zähler mit fehlerhaftem späteren Block werden mit
   `crc_status: invalid` gespeichert und fließen nicht in die Statistik ein.
 

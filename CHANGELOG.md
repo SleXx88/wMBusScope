@@ -2,7 +2,7 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
-## 1.0.0-beta.5 (noch nicht veröffentlicht)
+## 1.0.0-beta.5 (2026-12-07)
 
 Schwerpunkt sind selbst gebaute Geräte und eine einfachere Installation.
 
@@ -13,6 +13,7 @@ Schwerpunkt sind selbst gebaute Geräte und eine einfachere Installation.
 * Selbst gebaute Geräte ohne Display: Für die erste Einrichtung öffnet das Gerät ein offenes WLAN mit einer eigenen Einrichtungsseite, höchstens 15 Minuten und nur für ein verbundenes Gerät. Danach hat das Geräte-WLAN immer ein Passwort. Die BOOT-Taste, 10 bis 30 Sekunden gehalten, setzt das Netzwerk zurück.
 * Selbst gebaute Geräte: SD-Karte mit frei wählbaren Pins für Aufzeichnung und Verbrauchsverlauf.
 * Behoben: Nach einem gescheiterten WLAN-Versuch hatte der nächste weniger Anläufe, die Verbindung aufzubauen.
+* Doku: README und `docs/NETWORK_RECOVERY.md` beschrieben noch eine Token-Abfrage für WLAN-Änderungen und Neustart. Sie ist seit 0.9.5 abgeschaltet, jeder im Heimnetz kann das Gerät bedienen.
 
 ## 1.0.0-beta.4 (2026-12-06)
 
