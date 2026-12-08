@@ -12,6 +12,18 @@
 
 namespace radio {
 
+#ifdef MS_TEST_CC1101
+// Reception tests only: RSSI while waiting, sampled at every poll (<= 5 ms), and
+// the moments with a signal. Written by the radio task, read without a lock.
+struct Cc1101Test {
+  static constexpr size_t kEvents = 64;
+  uint32_t samples = 0, hist[14] = {0};  // 10 dB bins from -120 dBm
+  uint32_t events = 0;                   // signal above the threshold (start of each)
+  struct Ev { uint32_t ms; int16_t rssi_x2; int8_t freqest; uint8_t pktstatus; } ev[kEvents];
+};
+extern Cc1101Test g_cc1101_test;
+#endif
+
 class Cc1101 final : public Driver, private cc1101::Bus {
  public:
   explicit Cc1101(const board::Profile& p);

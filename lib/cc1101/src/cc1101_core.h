@@ -93,6 +93,12 @@ struct Ident {
   uint8_t partnum = 0xFF, version = 0xFF;
 };
 
+#ifdef MS_TEST_CC1101
+// Reception tests only (build flag): register values that replace those of the
+// profile at the next configure(): 0x100 + value, 0 = unchanged.
+extern uint16_t g_override[kImageLen];
+#endif
+
 class Chip {
  public:
   explicit Chip(Bus& b) : b_(b) {}

@@ -97,6 +97,10 @@ Ident Chip::identify() {
   writeRegs(reg::Sync1, b, 2);
   readRegs(reg::Sync1, v, 2);
   r.readback_ok = r.readback_ok && !memcmp(b, v, 2);
+  // After a reset GDO0 carries a 135 kHz clock (IOCFG0 = 0x3F). On the
+  // interrupt pin it keeps the radio task awake all the time, and the start of
+  // the firmware never gets any further (1.0.0-beta.5, GDO0 wired).
+  gdoLevel(false);
   return r;
 }
 
@@ -111,14 +115,23 @@ bool Chip::waitState(uint8_t want, uint8_t alt, uint32_t timeout_us) {
   }
 }
 
+#ifdef MS_TEST_CC1101
+uint16_t g_override[kImageLen];
+#endif
+
 bool Chip::configure(const RfConfig& c) {
   uint8_t image[kImageLen], back[kImageLen], test[3];
   registerImage(c, image);
+#ifdef MS_TEST_CC1101
+  for (size_t i = 0; i < kImageLen; ++i)
+    if (g_override[i]) image[i] = static_cast<uint8_t>(g_override[i]);
+#endif
   thr_ = 0xFF;
   bool ok = false;
   // Long wires: a write can get lost, so everything is read back.
   for (int i = 0; i < 3 && !ok; ++i) {
     if (!b_.reset()) continue;
+    gdoLevel(false);  // stop the clock on GDO0 first, see identify()
     writeRegs(0, image, kImageLen);
     writeRegs(reg::Test2, kTest, sizeof(kTest));
     readRegs(0, back, kImageLen);

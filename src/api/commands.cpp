@@ -28,6 +28,9 @@
 #include "scanner/processor.h"
 #include "scanner/radio_settings.h"
 #include "scanner/radio_task.h"
+#if defined(MS_TEST_CC1101) && defined(MS_BOARD_CUSTOM)
+#include "radio/cc1101.h"
+#endif
 #include "storage/sd_log.h"
 #include "wmbus_catalog.h"
 #include "wmbus_crypto.h"
@@ -1365,6 +1368,30 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
         af.reason == 1 ? "no_pll_lock" : (af.reason == 2 ? "unexpected_opmode" : "none");
     return {};
   }
+#if defined(MS_TEST_CC1101) && defined(MS_BOARD_CUSTOM)
+  if (!strcmp(cmd, "cc1101_test")) {  // reception tests only, never in a release
+    if (args["regs"].is<JsonObjectConst>()) {
+      for (auto& v : cc1101::g_override) v = 0;
+      for (JsonPairConst kv : args["regs"].as<JsonObjectConst>()) {
+        const long r = strtol(kv.key().c_str(), nullptr, 16);
+        if (r >= 0 && r < cc1101::kImageLen) cc1101::g_override[r] = 0x100 | (kv.value().as<int>() & 0xFF);
+      }
+      if (!scanner::requestProfile(scanner::radioStatus().profile)) return err("busy", "radio task did not confirm");
+    }
+    const radio::Cc1101Test& t = radio::g_cc1101_test;
+    data["now_ms"] = millis();
+    data["samples"] = t.samples;
+    data["events"] = t.events;
+    for (uint32_t h : t.hist) data["hist"].add(h);
+    const uint32_t since = args["since"] | t.events;
+    for (uint32_t i = t.events - since > t.kEvents ? t.events - t.kEvents : since; i < t.events; ++i) {
+      const auto& e = t.ev[i % t.kEvents];
+      JsonArray a = data["ev"].add<JsonArray>();
+      a.add(e.ms); a.add(e.rssi_x2 / 2.0f); a.add(e.freqest); a.add(e.pktstatus);
+    }
+    return {};
+  }
+#endif
   if (!strcmp(cmd, "radio_set") || !strcmp(cmd, "radio_defaults")) {
     const radio::ProfileParams* p =
         !strcmp(cmd, "radio_defaults") ? &radio::defaultProfile() : radio::findProfile(argStr(args, "profile"));

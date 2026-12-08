@@ -230,6 +230,8 @@ void test_identify() {
     Chip c(s);
     const Ident i = c.identify();
     TEST_ASSERT_TRUE(i.answers && i.is_cc1101 && i.readback_ok);
+    TEST_ASSERT_EQUAL_HEX8(0x2F, s.regs[reg::Iocfg0]);  // no clock output on the interrupt line
+    TEST_ASSERT_EQUAL_HEX8(0x2F, s.regs[reg::Iocfg2]);
     TEST_ASSERT_EQUAL(0, s.forbidden);
   }
   Sim none;

@@ -1681,3 +1681,38 @@ Einstellung. Referenz daneben: Heltec V4 mit 1.0.0-beta.4, unverändert `C1T1`.
 
 **Offen:** längerer Vergleich über Nacht. Die Änderung kommt nur in die nächste Version, wenn der Empfang dabei mindestens
 gleich gut bleibt. Der Melder testet außerdem mit 5 bis 10 m Abstand.
+
+## 2026-12-08/09 – CC1101 auf eigener Hardware: Starthänger behoben, erste gültige Telegramme
+
+**Aufbau:** ESP32-D0WDQ6 (4 MB, ohne OLED) mit CC1101-Modul (Version 0x04), SCK 18, MISO 19, MOSI 23, CSN 5, GDO an GPIO4.
+Daneben T3 V1.6 (SX1276) und Heltec V4 (SX1262). Ob Modul und Antenne für 868 MHz ausgelegt sind, ist noch nicht bestätigt.
+
+**Fehler in 1.0.0-beta.5:** Nach einem normalen Reset bleibt der Start nach „oled not found“ stehen, USB und Weboberfläche
+antworten nicht. Nach jedem Reset des Chips liegt an GDO0 ein Takt von rund 135 kHz (`IOCFG0` = 0x3F). Ist GDO0 die
+Interrupt-Leitung, weckt er den Funk-Task ununterbrochen, und der Rest des Starts kommt nicht mehr an die Reihe. Direkt nach
+der Einrichtung fällt das nicht auf, weil der Verdrahtungstest die Leitung vorher umstellt. GDO2 führt diesen Takt nicht.
+Behoben: Der Treiber legt beide GDO-Leitungen nach jedem Reset auf Low. Danach 5 von 5 Neustarts in Ordnung, Treibertests auf
+dem Board 9 von 9 bestanden.
+
+**Empfang:** Im schmalen Profil kam zunächst nichts Gültiges an, im breiten wenig. Eine Testfirmware (Build-Flag
+`MS_TEST_CC1101`, USB-Kommando `cc1101_test`) misst Pegel und `FREQEST`, während T3 und V4 zeigen, wann ein Telegramm in der
+Luft war. Bei starken Signalen lag `FREQEST` bei 47 bis 50, also rund +75 bis +79 kHz. Der Chip kann im breiten Profil höchstens
+etwa 81 kHz ausgleichen, im schmalen 58 kHz. Mit `FSCTRL0` = 0x32 lag `FREQEST` bei -3 bis 0, das Modul weicht also um rund
+76 kHz ab.
+
+| Einstellung CC1101 | Dauer | CRC gültig | Vergleich in derselben Zeit |
+|---|---|---|---|
+| `C1T1` | 5 min | 0 | T3 15, V4 21 |
+| `C1T1_WIDE` | 4 min | 7 | T3 17, V4 23 |
+| `C1T1_WIDE` | 4 min | 2 | T3 18, V4 19 |
+| `C1T1_WIDE`, `FSCTRL0` 0x32 | 2,5 min | 3 | T3 9, V4 12 |
+| `C1T1`, `FSCTRL0` 0x32 | 2,5 min | 3 | T3 13, V4 10 |
+
+Kurze Stichproben, daraus folgt noch keine Empfangsquote. T1 kam beim CC1101 bisher nicht an, und viele Telegramme liegen bei
+ihm deutlich schwächer als bei den anderen Boards. Ob dieselbe Abweichung Issue 2 erklärt, ist offen.
+
+**Vorbereitet, noch nicht gestartet:** Vergleich über 6 Stunden mit allen drei Boards in Blöcken zu 5 min, jedes Telegramm
+wird einzeln abgeglichen. T3: beide Profile, AFC alt und neu. CC1101: beide Profile, mit und ohne Ausgleich von 76 kHz
+(`FSCTRL0` = 0x30). V4 unverändert als Referenz. Ein Probelauf mit kurzen Blöcken lief ohne Ausfall. Einen Frequenzausgleich
+gibt es in der normalen Firmware noch nicht, darüber wird nach der Messung entschieden. Bis dahin bleiben auch die Hinweise
+zum CC1101 in README und Anleitung unverändert.

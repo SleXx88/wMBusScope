@@ -119,7 +119,31 @@ bool Cc1101::startRx() {
   return false;
 }
 
+#ifdef MS_TEST_CC1101
+Cc1101Test g_cc1101_test;
+
+static void testSample(cc1101::Chip& chip) {
+  static bool high = false;
+  Cc1101Test& t = g_cc1101_test;
+  const int16_t r = cc1101::rssiDbmX2(chip.stableStatus(cc1101::reg::Rssi));
+  const int bin = (r / 2 + 120) / 10;
+  ++t.samples;
+  ++t.hist[bin < 0 ? 0 : (bin > 13 ? 13 : bin)];
+  if (r < -85 * 2) { high = false; return; }
+  Cc1101Test::Ev* e = &t.ev[(high ? t.events - 1 : t.events) % Cc1101Test::kEvents];
+  if (!high) { e->ms = millis(); e->rssi_x2 = -300; ++t.events; high = true; }
+  if (r > e->rssi_x2) {
+    e->rssi_x2 = r;
+    e->freqest = static_cast<int8_t>(chip.stableStatus(0x32));
+    e->pktstatus = chip.readStatus(cc1101::reg::Pktstatus);
+  }
+}
+#endif
+
 PollEvent Cc1101::poll() {
+#ifdef MS_TEST_CC1101
+  testSample(chip_);
+#endif
   if (chip_.frameWaiting()) return PollEvent::FrameStart;
   chip_.refreshIfIdle();
   return PollEvent::None;
