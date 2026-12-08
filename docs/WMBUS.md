@@ -32,6 +32,8 @@ Gemeinsame Einstellungen:
 * PreambleDetect an (0xAA)
 * RxConfig 0x1E (AFC, AGC, Trigger auf PreambleDetect)
 * RssiConfig 0x07
+* AfcFei 0x01, dazu AfcClear vor jedem Warten auf eine Präambel (eigene Ergänzung, noch in der Prüfung, TEST_REPORT
+  2026-12-08)
 
 Die RxBw-Werte von SZ und KU weichen voneinander ab. Welcher Wert für den
 eigenen Zähler besser ist, wird empirisch über die CRC-Quote bestimmt. Beide

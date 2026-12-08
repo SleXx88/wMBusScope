@@ -138,6 +138,23 @@ void fillRssiHistograms(JsonObject o) {
   }
 }
 
+// Carrier offset applied by the AFC, 10 kHz bins (see rx_types.h). SX1276 only.
+void fillFreqOffsets(JsonObject o) {
+  const auto& c = scanner::counters();
+  o["bin_low_hz"] = -70000;
+  o["bin_width_hz"] = 10000;
+  JsonArray ok = o["crc_ok"].to<JsonArray>();
+  JsonArray fail = o["crc_fail"].to<JsonArray>();
+  JsonArray own = o["own"].to<JsonArray>();
+  JsonArray ns = o["no_sync"].to<JsonArray>();
+  for (size_t i = 0; i < scanner::Counters::kOffsetBins; ++i) {
+    ok.add(c.offset_crc_ok[i].load(std::memory_order_relaxed));
+    fail.add(c.offset_crc_fail[i].load(std::memory_order_relaxed));
+    own.add(c.offset_own[i].load(std::memory_order_relaxed));
+    ns.add(c.offset_no_sync[i].load(std::memory_order_relaxed));
+  }
+}
+
 void fillValue(JsonObject o, const scanner::ValueSnapshot& v, uint32_t now) {
   o["value_status"] = scanner::valueStatusString(v);
   if (v.has_value) {
@@ -1279,6 +1296,8 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
   if (!strcmp(cmd, "stats")) {
     fillCounters(data["counters"].to<JsonObject>());
     fillRssiHistograms(data["rssi_at_sync"].to<JsonObject>());
+    if (int32_t hz = 0; board::radioConfigured() && radio::boardDriver().freqOffsetHz(hz))
+      fillFreqOffsets(data["freq_offset"].to<JsonObject>());
     fillScanStatus(data["scan"].to<JsonObject>());
     uint32_t oldest, newest;
     scanner::storeRange(oldest, newest);

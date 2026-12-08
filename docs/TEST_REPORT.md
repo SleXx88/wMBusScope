@@ -1647,3 +1647,37 @@ ESPHome am selben Platz.
   Testversion mit mehr Messwerten bauen (Lage des ersten defekten Blocks, FREQEST, LQI).
 * Bis dahin bleibt der Treiber unverändert. [Issue 3](https://github.com/SleXx88/wMBusScope/issues/3) (Upload in einen
   S3-Speicher) kommt danach und ist noch nicht beantwortet.
+
+## 2026-12-08 – SX1276: AFC-Wert löschen (Issue 4, Untersuchung läuft)
+
+**Anlass:** Issue 4. Ein T3 V1.6.1 mit 1.0.0-beta.5 empfängt einen Sensus iPERL (T1, rund −36 dBm, unter 2 m Abstand) nur
+selten. In 23,9 Stunden mit `C1T1_WIDE` kamen 4 Telegramme an, bei einem nanoCUL am selben Zähler 11. Alle 4 waren gültig,
+Überläufe und CRC-Fehler 0, fremde Telegramme 0, dazu 345 Präambeln ohne Sync-Wort. Mit `C1T1` kam laut Meldung nichts
+Gültiges an.
+
+**Vermutung:** Der SX1276 behält den Korrekturwert der AFC (`RegAfc`), bis die nächste AFC läuft. Löst Rauschen die AFC aus,
+wartet der Empfänger verstimmt auf das nächste Telegramm.
+
+**Änderung (noch nicht veröffentlicht):** `RegAfcFei` (0x1A) mit `AfcAutoClearOn`, dazu `AfcClear` vor jedem neuen Warten auf
+eine Präambel. Neu in `/statistics`: `freq_offset`, die von der AFC ausgeglichene Abweichung in Stufen von 10 kHz. Das
+Build-Flag `MS_TEST_AFC_HOLD` ergänzt für den Vergleich zwei Profile mit dem alten Verhalten (`…_AFCHOLD`).
+
+**Messung am T3 V1.6** (USB, ohne WLAN): vier Einstellungen im Wechsel, je 4 Blöcke zu 150 s, zusammen rund 10 min je
+Einstellung. Referenz daneben: Heltec V4 mit 1.0.0-beta.4, unverändert `C1T1`.
+
+| Einstellung | CRC gültig | T1 (gültig und ungültig) | CRC ungültig | Präambel ohne Sync | Referenz gültig | AFC beim Warten über 30 kHz |
+|---|---|---|---|---|---|---|
+| `C1T1` neu | 36 | 10 | 10 | 305 | 45 | 0 % |
+| `C1T1` alt | 38 | 12 | 15 | 281 | 47 | 51 % |
+| `C1T1_WIDE` neu | 26 | 3 | 0 | 41 | 39 | 0 % |
+| `C1T1_WIDE` alt | 34 | 9 | 0 | 41 | 44 | 53 % |
+
+* Die Verstimmung beim Warten ist nachgewiesen (Stichproben von `RegAfc` etwa alle 3 s), mit der Änderung tritt sie nicht auf.
+* Ein besserer Empfang ist **nicht** nachgewiesen: neu 62, alt 72 gültige Telegramme, Verhältnis 0,86 (95 % Vertrauensbereich
+  0,61 bis 1,21). Die Stichprobe ist zu klein, um eine Verschlechterung auszuschließen.
+* FIFO-Überläufe, Timeouts, Queue-Verluste und Funkfehler: 0 in allen Einstellungen.
+* Ob die Änderung bei Issue 4 hilft, ist offen. Andere mögliche Ursachen sind Übersteuerung durch den kurzen Abstand und eine
+  Frequenz- oder Taktabweichung von Zähler oder Board.
+
+**Offen:** längerer Vergleich über Nacht. Die Änderung kommt nur in die nächste Version, wenn der Empfang dabei mindestens
+gleich gut bleibt. Der Melder testet außerdem mit 5 bis 10 m Abstand.

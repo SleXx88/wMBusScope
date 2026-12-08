@@ -28,6 +28,13 @@ const ProfileParams kProfiles[] = {
     {"C1T1_FP20", "Test: C1/T1, Mittenfrequenz +20 kHz", "C1,T1", 868970000, 100000, 50000, 0x02, 0x02, 0x12, 0x07, 2,
      {0x54, 0x3D, 0x00}, true, "test variant of C1T1, frequency offset +20 kHz"},
 #endif
+#ifdef MS_TEST_AFC_HOLD
+    // A/B test only (build flag): SX1276 without clearing the AFC, as up to 1.0.0-beta.5. TEST_REPORT 2026-12-08
+    {"C1T1_AFCHOLD", "Test: C1T1, AFC nicht löschen", "C1,T1", 868950000, 100000, 50000, 0x02, 0x02, 0x12, 0x07, 2,
+     {0x54, 0x3D, 0x00}, true, "test variant of C1T1"},
+    {"C1T1_WIDE_AFCHOLD", "Test: C1T1_WIDE, AFC nicht löschen", "C1,T1", 868950000, 100000, 50000, 0x09, 0x10, 0x11,
+     0x05, 2, {0x54, 0x3D, 0x00}, true, "test variant of C1T1_WIDE"},
+#endif
     {"S1", "S1, 868,30 MHz, 32,768 kcps Manchester", "S1", 868300000, 32768, 50000, 0x02, 0x02, 0x00, 0x00, 3,
      {0x54, 0x76, 0x96}, false,
      "Kustonium/esphome-wmbus-bridge-rawonly@1e3aacd (experimental); Manchester decoder not implemented yet"},

@@ -29,6 +29,8 @@ constexpr uint8_t RssiConfig = 0x0E;
 constexpr uint8_t RssiValue = 0x11;
 constexpr uint8_t RxBw = 0x12;
 constexpr uint8_t AfcBw = 0x13;
+constexpr uint8_t AfcFei = 0x1A;
+constexpr uint8_t AfcMsb = 0x1B;
 constexpr uint8_t PreambleDetect = 0x1F;
 constexpr uint8_t SyncConfig = 0x27;
 constexpr uint8_t SyncValue1 = 0x28;
@@ -58,6 +60,11 @@ constexpr uint8_t FifoEmpty = 0x40;
 constexpr uint8_t FifoLevel = 0x20;
 constexpr uint8_t FifoOverrun = 0x10;
 }  // namespace flag2
+
+namespace afcfei {
+constexpr uint8_t AfcClear = 0x02;        // write 1: clear RegAfc now
+constexpr uint8_t AfcAutoClearOn = 0x01;  // clear RegAfc at the start of every AFC
+}  // namespace afcfei
 
 namespace opmode {  // FSK, high frequency port (LowFrequencyModeOn = 0)
 constexpr uint8_t Sleep = 0x00;
@@ -94,6 +101,10 @@ class Sx1276 final : public Driver {
   void snapshot(RegSnapshot& out) override;
   uint32_t lastArmUs() const override { return last_arm_us_; }  // RX command -> PLL lock
   ArmFailure lastArmFailure() const override { return arm_fail_; }
+  bool freqOffsetHz(int32_t& hz) const override {
+    hz = afc_hz_;
+    return true;
+  }
 
   static constexpr uint8_t kDefaultFifoThresh = 15;  // FifoLevel => >= 16 bytes
   static constexpr uint8_t kVersion = 0x12;          // RegVersion of SX1276/77/78/79
@@ -102,6 +113,8 @@ class Sx1276 final : public Driver {
   void begin();
   void hardReset();
   void restartRx();  // restart demodulator (new AGC/AFC), keep RX
+  void clearAfc();
+  void latchAfc();   // RegAfc -> afc_hz_
   void setFifoThreshold(uint8_t t);
   uint8_t irqFlags1() { return readReg(reg::IrqFlags1); }
   uint8_t irqFlags2() { return readReg(reg::IrqFlags2); }
@@ -118,6 +131,10 @@ class Sx1276 final : public Driver {
   bool begun_ = false;
   bool preamble_pending_ = false;
   uint32_t last_arm_us_ = 0;
+  int32_t afc_hz_ = 0;
+#ifdef MS_TEST_AFC_HOLD
+  bool afc_hold_ = false;  // A/B test: keep RegAfc like the firmware up to 1.0.0-beta.5
+#endif
   ArmFailure arm_fail_;
 };
 

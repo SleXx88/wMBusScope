@@ -218,6 +218,8 @@ void readFrame() {
       armRx();
       return;
   }
+  f.freq_offset_hz = 0;
+  f.has_freq_offset = g_radio->freqOffsetHz(f.freq_offset_hz);
   const int64_t t_done = esp_timer_get_time();
   atomicMax(g_counters.frame_read_max_us, static_cast<uint32_t>(t_done - t_service));
   armRx();
@@ -298,6 +300,8 @@ void radioTask(void*) {
         continue;
       case radio::PollEvent::PreambleRestart:
         g_counters.preamble_restarts.fetch_add(1, std::memory_order_relaxed);
+        if (int32_t hz = 0; g_radio->freqOffsetHz(hz))
+          g_counters.offset_no_sync[offsetBin(hz)].fetch_add(1, std::memory_order_relaxed);
         break;
       case radio::PollEvent::None: break;
     }

@@ -3,6 +3,7 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <string.h>
 
 namespace radio {
 
@@ -160,6 +161,13 @@ bool Sx1276::configure(const ProfileParams& prof) {
 
   writeReg(reg::RxBw, prof.reg_rxbw);
   writeReg(reg::AfcBw, prof.reg_afcbw);
+#ifdef MS_TEST_AFC_HOLD
+  afc_hold_ = strstr(prof.id, "_AFCHOLD") != nullptr;
+  writeReg(reg::AfcFei, afcfei::AfcClear);  // same start value for both variants
+  writeReg(reg::AfcFei, afc_hold_ ? 0x00 : afcfei::AfcAutoClearOn);
+#else
+  writeReg(reg::AfcFei, afcfei::AfcAutoClearOn);
+#endif
   writeReg(reg::Lna, 0x23);             // G1 (max gain) + LnaBoostHf; AGC overrides gain
   writeReg(reg::RxConfig, 0x1E);        // AfcAutoOn, AgcAutoOn, trigger: PreambleDetect
   writeReg(reg::RssiConfig, 0x07);      // 256 sample smoothing
@@ -193,6 +201,23 @@ bool Sx1276::isReceiving() {
 
 void Sx1276::standby() { writeReg(reg::OpMode, opmode::Standby); }
 
+// The AFC result stays in RegAfc and keeps the receiver detuned until the next
+// AFC run. AfcAutoClearOn only acts once a preamble was detected, so a
+// correction caused by noise has to be removed before waiting for the next one.
+void Sx1276::clearAfc() {
+#ifdef MS_TEST_AFC_HOLD
+  if (afc_hold_) return;
+#endif
+  writeReg(reg::AfcFei, afcfei::AfcAutoClearOn | afcfei::AfcClear);
+}
+
+void Sx1276::latchAfc() {
+  uint8_t b[2];
+  readBurst(reg::AfcMsb, b, sizeof(b));
+  const int16_t steps = static_cast<int16_t>((b[0] << 8) | b[1]);
+  afc_hz_ = static_cast<int32_t>(static_cast<int64_t>(steps) * 32000000 / (1 << 19));  // FSTEP = 61.035 Hz
+}
+
 void Sx1276::setFifoThreshold(uint8_t t) { writeReg(reg::FifoThresh, t & 0x3F); }
 
 bool Sx1276::startRx() {
@@ -200,6 +225,7 @@ bool Sx1276::startRx() {
   writeReg(reg::OpMode, opmode::Standby);
   writeReg(reg::IrqFlags2, flag2::FifoOverrun);  // writing 1 clears FIFO + overrun
   writeReg(reg::FifoThresh, kDefaultFifoThresh);
+  clearAfc();
   writeReg(reg::OpMode, opmode::Rx);
   // Observed on hardware (2026-12-01): with RxTrigger=PreambleDetect the
   // chip reports FSRX (0x04) until the first trigger and RX (0x05) afterwards;
@@ -221,6 +247,7 @@ bool Sx1276::startRx() {
 }
 
 void Sx1276::restartRx() {
+  clearAfc();
   // RestartRxWithoutPllLock: new AGC/AFC cycle, receiver stays in RX.
   writeReg(reg::RxConfig, 0x1E | 0x40);
 }
@@ -240,6 +267,7 @@ PollEvent Sx1276::poll() {
   const uint8_t fl1 = irqFlags1();
   const bool pre = (fl1 & flag1::PreambleDetect) && !(fl1 & flag1::SyncAddressMatch);
   if (pre && preamble_pending_) {
+    latchAfc();
     restartRx();
     preamble_pending_ = false;
     return PollEvent::PreambleRestart;
@@ -258,6 +286,7 @@ ReadResult Sx1276::readFrame(uint8_t* buf, size_t cap, LengthFn len_fn, void* ct
   rssi_dbm_x2 = rssiDbmX2();  // signal is on air right now
   if (cap < kBurst) return ReadResult::HeaderInvalid;
 
+  latchAfc();
   readBurst(reg::Fifo, buf, kBurst);
   size_t got = kBurst;
   const size_t total = len_fn(buf, got, ctx);

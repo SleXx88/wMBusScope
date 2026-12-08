@@ -22,6 +22,8 @@ struct RxFrame {
   int16_t rssi_dbm_x2;      // latched while the frame was on air
   RxMode mode;
   wmbus::FrameFormat format;
+  bool has_freq_offset;
+  int32_t freq_offset_hz;   // AFC correction for this frame (SX1276 only)
   bool prefix_fixed;        // C frame-type byte accepted with one bit error (see radio_task.cpp)
   uint16_t len;             // bytes in air[]
   uint8_t air[kMaxAirBytes];
@@ -76,7 +78,19 @@ struct Counters {
   static constexpr size_t kRssiBins = 10;
   std::atomic<uint32_t> rssi_header_invalid[kRssiBins]{};
   std::atomic<uint32_t> rssi_complete[kRssiBins]{};
+  // Carrier offset (AFC) in 10 kHz steps: [0] < -60 kHz, [i] = -70+10i .. -60+10i kHz, [13] >= 60 kHz.
+  static constexpr size_t kOffsetBins = 14;
+  std::atomic<uint32_t> offset_crc_ok[kOffsetBins]{};
+  std::atomic<uint32_t> offset_crc_fail[kOffsetBins]{};
+  std::atomic<uint32_t> offset_own[kOffsetBins]{};      // own meters, CRC valid (subset of offset_crc_ok)
+  std::atomic<uint32_t> offset_no_sync[kOffsetBins]{};  // preamble without sync word (mostly noise)
 };
+
+inline size_t offsetBin(int32_t hz) {
+  if (hz < -60000) return 0;
+  const size_t i = static_cast<size_t>((hz + 70000) / 10000);
+  return i >= Counters::kOffsetBins ? Counters::kOffsetBins - 1 : i;
+}
 
 Counters& counters();
 

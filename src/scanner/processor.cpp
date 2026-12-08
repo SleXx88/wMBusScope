@@ -108,6 +108,10 @@ void process(const RxFrame& f) {
   if (!ok) { c.decode_errors++; return; }
   if (fmt == wmbus::FrameFormat::B) c.frame_b++; else c.frame_a++;
   if (sr.crc == wmbus::CrcStatus::Valid) c.crc_ok++; else c.crc_fail++;
+  if (f.has_freq_offset) {
+    auto& h = sr.crc == wmbus::CrcStatus::Valid ? c.offset_crc_ok : c.offset_crc_fail;
+    h[offsetBin(f.freq_offset_hz)]++;
+  }
   if (f.prefix_fixed && sr.crc == wmbus::CrcStatus::Valid) c.c_prefix_fixed_crc_ok++;
 
   // The address is only trustworthy if the CRC block that contains it is ok.
@@ -153,6 +157,7 @@ void process(const RxFrame& f) {
   const bool crc_ok = sr.crc == wmbus::CrcStatus::Valid;
   c.own_frames++;
   if (!crc_ok) c.own_crc_fail++;
+  else if (f.has_freq_offset) c.offset_own[offsetBin(f.freq_offset_hz)]++;
   metersRecord(idx, h, f.uptime_ms, f.rssi_dbm_x2, static_cast<uint8_t>(f.mode), crc_ok, crc_ok ? &val : nullptr,
                crc_ok ? &g_rd.extras : nullptr, static_cast<uint8_t>(sec), static_cast<uint8_t>(g_rd.driver));
 
