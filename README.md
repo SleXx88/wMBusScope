@@ -170,8 +170,10 @@ Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an.
 | Netzwerk mit DHCP oder fester Adresse | MQTT und Home Assistant |
 | ![Display und LED](docs/screenshots/display.png) | ![System](docs/screenshots/system.png) |
 | Einstellungen für Display und LED | System und Diagnose |
-| ![Kompatibilität](docs/screenshots/kompatibilitaet.png) | |
-| Erkannte Gerätefamilien und Stand der Decoder | |
+| ![Kompatibilität](docs/screenshots/kompatibilitaet.png) | ![Funkmodul](docs/screenshots/funkmodul.png) |
+| Erkannte Gerätefamilien und Stand der Decoder | Funkmodul anschließen beim selbst gebauten Gerät, hier mit CC1101 |
+| ![Hilfe: Welches Profil?](docs/screenshots/hilfe-profil.png) | |
+| Hilfe zur Wahl des Funkprofils je Funkchip | |
 
 <p>
   <img src="docs/screenshots/handy-dashboard.png" width="260" alt="Dashboard auf dem Handy">

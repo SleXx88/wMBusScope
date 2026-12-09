@@ -14,7 +14,8 @@ import argparse, json, os, sys, time, urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
-# (file name, route, wait seconds, viewport) – viewport None = desktop
+# (file name, route, wait seconds, viewport[, element id]) – viewport None = desktop; with an element id the page
+# is scrolled so that this element is at the top. "funkmodul" exists only in the firmware for self-built devices.
 SHOTS = [
     ("dashboard", "dashboard", 6, None),
     ("eigene-zaehler", "meters", 5, None),
@@ -28,6 +29,8 @@ SHOTS = [
     ("display", "display", 4, None),
     ("system", "system", 5, None),
     ("kompatibilitaet", "compat", 4, None),
+    ("hilfe-profil", "help", 4, None, "h-profile"),
+    ("funkmodul", "hardware", 5, None),
     ("handy-dashboard", "dashboard", 6, (390, 844)),
     ("handy-zaehler", "meters", 5, (390, 844)),
 ]
@@ -131,7 +134,7 @@ def main():
                 continue
         if not browser:
             sys.exit("no Chrome/Edge for Playwright found")
-        for name, route, wait, vp in SHOTS:
+        for name, route, wait, vp, *anchor in SHOTS:
             if a.only and name not in a.only:
                 continue
             w, h = vp or DESKTOP
@@ -140,6 +143,9 @@ def main():
             page = ctx.new_page()
             page.goto(f"http://{a.host}/#/{route}", wait_until="load")
             time.sleep(wait)
+            if anchor:
+                page.evaluate("(id) => { const e = document.getElementById(id); window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 12); }", anchor[0])
+                time.sleep(1)
             page.evaluate(MASK_JS, {"names": names, "lits": lits, "hideCols": HIDE_COLUMNS})
             path = os.path.join(a.out, name + ".png")
             page.screenshot(path=path)
