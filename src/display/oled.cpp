@@ -16,6 +16,8 @@
 #include "board_profile.h"
 #include "core/auth.h"
 #include "board/power.h"
+#include "core/ota.h"
+#include "core/ota_online.h"
 #include "core/gpio_check.h"
 #include "mqtt/mqtt_service.h"
 #include "network/net_manager.h"
@@ -599,7 +601,13 @@ void pageSystem() {
     snprintf(line, sizeof(line), "%02d:%02d  %02d.%02d.%04d", t.tm_hour, t.tm_min, t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
     txt(0, 33, line);
   }
-  txt(0, 44, board::profile().id);
+  const ota_online::Summary up = ota_online::summary();
+  if (up.available) {
+    snprintf(line, sizeof(line), "Update: %s", up.latest);
+    txt(0, 44, line);
+  } else {
+    txt(0, 44, board::profile().id);
+  }
 }
 
 // Battery and supply (1.0.0-beta.7): only values the board measures. PMU:
@@ -907,8 +915,34 @@ void drawTest() {
   for (int x = 4; x < 124; x += 8) g_oled->fillRect(x, 3, 4, 4);
 }
 
+// Firmware update running (D58): progress instead of the pages.
+void drawUpdate() {
+  g_oled->setFont(ArialMT_Plain_16);
+  g_oled->setTextAlignment(TEXT_ALIGN_CENTER);
+  g_oled->drawString(64, 0, "Update");
+  g_oled->setFont(ArialMT_Plain_10);
+  const int pc = ota::percent();
+  if (ota::restarting()) {
+    g_oled->drawString(64, 22, "fertig, Neustart");
+  } else {
+    char line[24];
+    if (pc >= 0) snprintf(line, sizeof(line), "%d %%", pc);
+    else snprintf(line, sizeof(line), "wird empfangen");
+    g_oled->drawString(64, 22, line);
+    g_oled->drawRect(4, 38, 120, 8);
+    if (pc > 0) g_oled->fillRect(6, 40, 116 * pc / 100, 4);
+  }
+  if (g_h > 48) g_oled->drawString(64, 50, "Funkempfang pausiert");
+  g_oled->setTextAlignment(TEXT_ALIGN_LEFT);
+}
+
 void draw() {
   g_oled->clear();
+  if (ota::busy() || ota::restarting()) {
+    drawUpdate();
+    g_oled->display();
+    return;
+  }
   if (nowMs() < g_test_until) {
     drawTest();
     g_oled->display();
@@ -1154,6 +1188,8 @@ void displayTask(void*) {
     // First setup: always on and bright (only a long button press switches off).
     const bool night = !g_setup && nightNow();
     bool want = g_tc.enabled && g_present && !g_manual_off;
+    const bool updating = ota::busy() || ota::restarting();
+    if (updating) wake(now);
     if (want && !g_setup && g_tc.power != static_cast<uint8_t>(Power::AlwaysOn)) want = static_cast<int32_t>(g_awake_until - now) > 0;
     const bool woken = static_cast<int32_t>(g_awake_until - now) > 0;
     if (want && night && !g_tc.night_dim && !woken) want = false;  // night: off unless woken

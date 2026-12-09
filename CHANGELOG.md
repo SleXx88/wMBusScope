@@ -4,6 +4,20 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 
 ## Noch nicht veröffentlicht
 
+* Neu: Firmware-Update über die Weboberfläche (System > Firmware-Update) und mit `tools/wmbusscope.py update`. Die
+  Datei `…-firmware.bin` wird vor dem Senden im Browser und beim Empfang im Gerät geprüft (Chip, Board, Prüfsumme).
+  Startet die neue Version nicht sauber, kehrt das Gerät von selbst zur vorherigen zurück. Während des Updates ruht
+  der Funkempfang etwa eine Minute. Ab dieser Version, ältere nur über USB.
+* Neu: Online-Update. Das Gerät sucht alle 12 Stunden auf der Installationsseite nach einer neuen Version (abschaltbar,
+  Beta-Versionen wählbar) und zeigt sie unter System, auf dem Display und in Home Assistant als Update-Entität an.
+  Installiert wird per Klick, aus Home Assistant oder auf Wunsch nachts zu einer festen Stunde. Download über HTTPS mit
+  Zertifikatsprüfung, Vergleich mit der SHA-256-Prüfsumme aus `update.json`, danach dieselben Prüfungen wie beim Update
+  aus einer Datei. Die Installationsseite enthält dafür die neue Datei `update.json`. Boards mit zu wenig freiem
+  Arbeitsspeicher für HTTPS (klassischer ESP32 ohne PSRAM) laden das Update über den Browser, ebenso Geräte ohne
+  eigenen Internetzugang.
+* Neu: Der Knopf zur Dateiauswahl im Firmware-Update passt jetzt zum übrigen Design.
+* Die Weboberfläche steckt jetzt in der Firmware. Die Datei `…-web.bin` und `pio run -t uploadfs` entfallen, ein
+  Update besteht aus einer Datei. Wer von Hand über USB aktualisiert, löscht vorher `otadata` (steht in `FLASHEN.txt`).
 * Neu: Profile für den LILYGO T-Beam V1.0, V1.1 und V1.2 mit SX1276 (`tbeam_sx1276`) oder SX1262 (`tbeam_sx1262`). Die
   Firmware schaltet über den Ladechip den Funkchip ein und das ungenutzte GPS aus. Ob AXP192 oder AXP2101 verbaut ist,
   erkennt sie selbst. Die Pins hat ein Nutzer auf einem T22 V1.1 bestätigt (Issue 6), das Profil selbst ist noch nicht

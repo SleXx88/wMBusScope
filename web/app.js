@@ -1380,8 +1380,8 @@ async function renderStorage() {
         Dazu je Zähler eine Datei mit Tageswerten (<span class="mono">daily/&lt;id&gt;.csv</span>: erster/letzter Stand, Telegramme, RSSI).</p>
         <p class="small muted">Gespeichert werden nur eigene Zähler. Ohne NTP-Zeit wartet ein Telegramm bis zu 10 Minuten im RAM auf die Uhrzeit; danach landet es in <span class="mono">unsynced.csv</span>.</p></div>
       <div class="panel"><h2>RAM und interner Speicher</h2><dl class="kv"><dt>RAM-Ringpuffer</dt><dd>${esc(s.ram_ring.capacity)} eigene Telegramme (Seq. ${esc(s.ram_ring.oldest_seq)} – ${esc(s.ram_ring.newest_seq)})</dd>
-        <dt>LittleFS (Weboberfläche)</dt><dd>${fmtBytes(s.littlefs.used_bytes)} von ${fmtBytes(s.littlefs.total_bytes)}</dd></dl>
-        <p class="small muted">${fl ? 'Die Aufzeichnung liegt in einer eigenen Flash-Partition und kann die Weboberfläche nicht verdrängen.' : 'Der Funkempfang läuft unabhängig von der SD-Karte weiter: Karte und Funkchip hängen an getrennten SPI-Bussen.'}</p></div>
+        </dl>
+        <p class="small muted">${fl ? 'Die Aufzeichnung liegt in einer eigenen Flash-Partition, getrennt von Firmware und Einstellungen.' : 'Der Funkempfang läuft unabhängig von der SD-Karte weiter: Karte und Funkchip hängen an getrennten SPI-Bussen.'}</p></div>
     </div>`;
   let dir = '/meterscope';
   const drawState = (x) => {
@@ -1895,9 +1895,306 @@ function powerPanel(p) {
     <p class="small muted">${adc ? 'Gemessen wird die Spannung am Akkuanschluss. Ohne Akku zeigt sie die Ladespannung. Eine Prozentangabe fehlt bewusst, weil sie aus der Spannung allein zu ungenau wäre.'
     : 'Messwerte des Ladechips. Ladestrom und Ladeschlussspannung bleiben wie vom Hersteller eingestellt. Das GPS-Modul wird abgeschaltet, weil wMBusScope es nicht nutzt.'}</p></div>`;
 }
+// ---- firmware update (D58) --------------------------------------------------
+const OTA_LAST = { ok: ['erfolgreich', 'ok'], rolled_back: ['zurückgenommen, die neue Version startete nicht sauber', 'err'], failed: ['fehlgeschlagen', 'err'], pending: ['wird geprüft', 'warn'] };
+const OTA_CHIP = { esp32: 0, esp32s3: 9 };
+function otaPanel(o) {
+  if (!o) return '';
+  const run = o.running || {};
+  const last = o.last && o.last.result && OTA_LAST[o.last.result];
+  return `<div class="panel wide"><h2>Firmware-Update</h2><div class="otacols"><div><dl class="kv"><dt>Installiert</dt><dd>${esc(run.version)} <span class="muted">(${esc(run.board)}, Bereich ${esc(run.slot)})</span></dd>
+    ${run.confirmed === false ? `<dt>Prüfung</dt><dd>${pill('neue Version wird geprüft', 'warn')} noch ${esc(run.confirm_in_s)} s. Startet sie in dieser Zeit neu oder findet den Funkchip nicht, kehrt das Gerät zur vorherigen Version zurück.</dd>` : ''}
+    ${last ? `<dt>Letztes Update</dt><dd>${pill(last[0], last[1])}${o.last.version ? ` auf ${esc(o.last.version)}` : ''}${o.last.from ? ` <span class="muted">(vorher ${esc(o.last.from)})</span>` : ''}</dd>` : ''}
+    <dt>Platz für die Firmware</dt><dd>${fmtBytes(o.max_image_bytes)}</dd></dl></div><div>
+    ${o.online && o.available ? `<h3 class="otasub">Online</h3><div id="s-onl">${otaOnlineHtml(o)}</div><h3 class="otasub" style="margin-top:16px">Aus einer Datei</h3>` : ''}
+    ${o.available ? `<div class="row" style="margin-top:8px"><label class="btn filepick"><input type="file" id="s-ota-file" accept=".bin,application/octet-stream">Datei wählen…</label><span id="s-ota-name" class="filename muted">keine Datei gewählt</span><button id="s-ota-go" class="primary" disabled>Installieren…</button></div>
+    <div id="s-ota-info" class="small" style="margin-top:6px"></div>
+    <div id="s-ota-bar" class="otabar" hidden><div></div></div>` : '<p class="small">Im abgesicherten Modus nicht möglich, nur über USB.</p>'}
+    <p class="small muted">Die Datei <span class="mono">wmbusscope-…-firmware.bin</span> für dieses Board aus den Releases. Sie enthält auch die Weboberfläche.
+      Während des Updates (etwa eine Minute) ruht der Funkempfang, danach startet das Gerät neu. Startet die neue Version nicht sauber, kehrt das Gerät von selbst zur vorherigen zurück.
+      Eine Signaturprüfung gibt es nicht: nur Dateien aus den offiziellen Releases oder eigene Builds installieren.</p></div></div></div>`;
+}
+function otaOnlineHtml(o) {
+  const on = o.online;
+  const lt = on.latest;
+  const st = on.settings;
+  const busy = on.state !== 'idle' || o.state === 'receiving' || o.state === 'verifying';
+  const br = o.browser;
+  const viaBrowser = !on.device_fetch || (on.error && on.error.during === 'check');
+  let bline = '';
+  if (br && br.error) bline = `${pill('Suche fehlgeschlagen', 'err')} ${esc(br.error)}`;
+  else if (br && br.avail) bline = `${pill('neue Version', 'warn')} wMBusScope <b>${esc(br.version)}</b>${br.pre ? ' (Beta)' : ''} ist verfügbar, ${fmtBytes(br.size)}.${br.url ? ` <a href="${esc(br.url)}" target="_blank" rel="noopener">Was ist neu?</a>` : ''}`;
+  else if (br) bline = br.reason;
+  const browserPart = viaBrowser ? `${bline ? `<div class="small" style="margin-top:8px">${bline}</div>` : ''}
+    <div class="row" style="margin-top:8px"><button id="s-onl-bcheck"${busy ? ' disabled' : ''}>Über diesen Browser suchen</button>${br && br.avail ? `<button id="s-onl-bgo" class="primary"${busy ? ' disabled' : ''}>${esc(br.version)} über den Browser installieren…</button>` : ''}</div>` : '';
+  if (!on.device_fetch) {
+    return `<div class="small">Dieses Gerät hat zu wenig freien Arbeitsspeicher, um selbst über HTTPS zu laden (${fmtBytes(on.ram_free)} frei, nötig etwa ${fmtBytes(on.ram_needed)}). Suche und Download laufen deshalb über diesen Browser, das Gerät prüft die Datei danach wie beim Update aus einer Datei.</div>
+      ${browserPart}
+      <div id="s-onl-info" class="small" style="margin-top:6px"></div>
+      <div id="s-onl-bar" class="otabar" hidden><div></div></div>
+      <div class="otaopts"><label class="check"><input type="checkbox" id="s-onl-beta"${st.beta ? ' checked' : ''}> Auch Beta-Versionen anbieten</label></div>
+      <p class="small muted">Der Browser fragt die Installationsseite <span class="mono">${esc(on.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</span> ab. GitHub sieht dabei die IP-Adresse deines Internetanschlusses.</p>`;
+  }
+  let line;
+  if (on.state === 'checking') line = 'Sucht nach einer neuen Version…';
+  else if (on.state === 'downloading') line = 'Lädt die neue Version herunter…';
+  else if (on.update_available) line = `${pill('neue Version', 'warn')} wMBusScope <b>${esc(lt.version)}</b>${lt.prerelease ? ' (Beta)' : ''} ist verfügbar${lt.size ? `, ${fmtBytes(lt.size)}` : ''}.${lt.release_url ? ` <a href="${esc(lt.release_url)}" target="_blank" rel="noopener">Was ist neu?</a>` : ''}${lt.rolled_back_here ? ` ${pill('wurde hier schon zurückgenommen', 'err')}` : ''}`;
+  else if (on.result === 'up_to_date') line = `${pill('aktuell', 'ok')} Keine neuere Version (neueste: ${esc(lt.version)}).`;
+  else if (on.result === 'beta_only') line = `${pill('nur Beta', 'muted')} Die neueste Version ${esc(lt.version)} ist eine Beta-Version. Sie wird angeboten, wenn „Auch Beta-Versionen“ eingeschaltet ist.`;
+  else if (on.result === 'no_build') line = `${pill('kein Build', 'muted')} Version ${esc(lt.version)} enthält keine Firmware für dieses Board.`;
+  else line = '<span class="muted">Noch nicht gesucht.</span>';
+  const when = on.checked_ago_s != null ? `Zuletzt gesucht vor ${fmtMs(on.checked_ago_s * 1000)}.` : '';
+  const next = on.next_check_in_s != null ? ` Nächste Suche in ${fmtMs(on.next_check_in_s * 1000)}.` : '';
+  const err = on.error ? `<div class="small" style="margin-top:4px">${pill(on.error.during === 'install' ? 'Update fehlgeschlagen' : 'Suche fehlgeschlagen', 'err')} ${esc(on.error.message)}</div>` : '';
+  const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === st.auto_hour ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+  return `<div class="small">${line}</div>${err}
+    <div class="small muted" style="margin-top:4px">${when}${next}</div>
+    <div class="row" style="margin-top:8px"><button id="s-onl-check"${busy ? ' disabled' : ''}>Jetzt suchen</button>${on.update_available ? `<button id="s-onl-go" class="primary"${busy ? ' disabled' : ''}>${esc(lt.version)} installieren…</button>` : ''}</div>
+    ${browserPart}
+    <div id="s-onl-info" class="small" style="margin-top:6px"></div>
+    <div id="s-onl-bar" class="otabar" hidden><div></div></div>
+    <div class="otaopts">
+      <label class="check"><input type="checkbox" id="s-onl-chk"${st.check ? ' checked' : ''}> Automatisch nach neuen Versionen suchen (alle 12 Stunden)</label>
+      <label class="check"><input type="checkbox" id="s-onl-beta"${st.beta ? ' checked' : ''}> Auch Beta-Versionen anbieten</label>
+      <span class="otaauto"><label class="check"><input type="checkbox" id="s-onl-auto"${st.auto_install ? ' checked' : ''}> Selbst installieren um</label>
+      <select id="s-onl-hour" aria-label="Uhrzeit für die automatische Installation">${hours}</select></span>
+    </div>
+    ${st.auto_install && !on.time_synced ? `<div class="small">${pill('Uhrzeit fehlt', 'warn')} Ohne Zeitserver (NTP) installiert das Gerät nicht automatisch.</div>` : ''}
+    <p class="small muted">Das Gerät fragt dazu die Installationsseite <span class="mono">${esc(on.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</span> ab. GitHub sieht dabei die IP-Adresse deines Internetanschlusses. Der Download läuft über HTTPS und wird mit der Prüfsumme aus dem Release verglichen. Ohne Internet läuft alles andere normal weiter.</p>`;
+}
+// Sends a firmware image to the device (POST /system/update) and waits for the restart.
+function otaSend(body, version, info, bar, sys, onFail) {
+  bar.hidden = false;
+  const fill = bar.firstElementChild;
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', API + '/system/update');
+  if (S.token) xhr.setRequestHeader('Authorization', 'Bearer ' + S.token);
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+  xhr.upload.onprogress = (e) => {
+    if (!e.lengthComputable) return;
+    const pc = Math.floor((e.loaded / e.total) * 100);
+    fill.style.width = pc + '%';
+    info.textContent = pc < 100 ? `Wird übertragen und geschrieben: ${pc} %` : 'Wird geprüft…';
+  };
+  const failed = (msg) => { info.innerHTML = pill('fehlgeschlagen', 'err') + ' ' + esc(msg) + ' Der Funkempfang läuft wieder.'; bar.hidden = true; if (onFail) onFail(); };
+  xhr.onerror = () => failed('Verbindung zum Gerät unterbrochen.');
+  xhr.onload = async () => {
+    let j = null;
+    try { j = JSON.parse(xhr.responseText); } catch (e) { /* no JSON */ }
+    if (xhr.status !== 200) { failed((j && j.error && j.error.message) || `HTTP ${xhr.status}`); return; }
+    fill.style.width = '100%';
+    info.textContent = 'Geschrieben und geprüft. Das Gerät startet neu…';
+    await otaAwaitRestart(info, bar, sys, version);
+  };
+  xhr.send(body);
+}
+// Semantic version order as in the firmware: a release is newer than its pre-releases.
+function semverCmp(a, b) {
+  const split = (v) => { const [core, ...pre] = String(v).split('+')[0].split('-'); return [core.split('.').map((x) => parseInt(x, 10) || 0), pre.length ? pre.join('-').split('.') : null]; };
+  const [ca, pa] = split(a);
+  const [cb, pb] = split(b);
+  for (let i = 0; i < 3; i++) if ((ca[i] || 0) !== (cb[i] || 0)) return (ca[i] || 0) < (cb[i] || 0) ? -1 : 1;
+  if (!pa || !pb) return !pa && !pb ? 0 : (pa ? -1 : 1);
+  for (let i = 0; ; i++) {
+    if (i >= pa.length || i >= pb.length) return pa.length === pb.length ? 0 : (i >= pa.length ? -1 : 1);
+    const x = pa[i];
+    const y = pb[i];
+    const nx = /^\d+$/.test(x);
+    const ny = /^\d+$/.test(y);
+    if (nx && ny) { if (+x !== +y) return +x < +y ? -1 : 1; } else if (nx !== ny) return nx ? -1 : 1;
+    else if (x !== y) return x < y ? -1 : 1;
+  }
+}
+// Online update through the browser: for boards without RAM for HTTPS, or a device without internet access.
+async function otaBrowserCheck(o) {
+  const on = o.online;
+  try {
+    const r = await fetch(on.url + 'update.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status === 404 ? 'Auf der Installationsseite gibt es noch keine update.json.' : `Die Installationsseite antwortet mit HTTP ${r.status}.`);
+    const j = await r.json();
+    if (j.schema !== 1 || !j.version) throw new Error('update.json hat ein unbekanntes Format.');
+    const e = j.boards && j.boards[o.running.board];
+    const base = { version: j.version, pre: !!j.prerelease, url: j.release_url };
+    if (!e) return { ...base, avail: false, reason: `${pill('kein Build', 'muted')} Version ${esc(j.version)} enthält keine Firmware für dieses Board.` };
+    if (semverCmp(j.version, o.running.version) <= 0) return { ...base, avail: false, reason: `${pill('aktuell', 'ok')} Keine neuere Version (neueste: ${esc(j.version)}).` };
+    if (j.prerelease && !on.settings.beta) return { ...base, avail: false, reason: `${pill('nur Beta', 'muted')} Die neueste Version ${esc(j.version)} ist eine Beta-Version. Sie wird angeboten, wenn „Auch Beta-Versionen“ eingeschaltet ist.` };
+    return { ...base, avail: true, file: e.file, size: e.size };
+  } catch (err) {
+    return { error: err instanceof TypeError ? 'Installationsseite nicht erreichbar. Hat dieser Browser Internetzugang?' : err.message };
+  }
+}
+// Waits for the restart after an update and loads the new web interface.
+async function otaAwaitRestart(info, bar, sys, version) {
+  const t0 = Date.now();
+  await new Promise((res) => setTimeout(res, 4000));
+  while (Date.now() - t0 < 120000) {
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 3000);
+      const r = await fetch(API + '/system', { signal: ctl.signal, cache: 'no-store' });
+      clearTimeout(to);
+      if (r.ok) {
+        const s = await r.json();
+        if (s.boot_id !== sys.boot_id) {
+          if (!version || s.firmware === version) { info.innerHTML = `${pill('fertig', 'ok')} Version ${esc(s.firmware)} läuft. Die Seite wird neu geladen…`; setTimeout(() => location.reload(), 2000); }
+          else { info.innerHTML = `${pill('zurückgenommen', 'err')} Das Gerät läuft wieder mit ${esc(s.firmware)}.`; bar.hidden = true; }
+          return;
+        }
+      }
+    } catch (e) { /* still restarting */ }
+    await new Promise((res) => setTimeout(res, 2000));
+  }
+  info.innerHTML = pill('keine Antwort', 'warn') + ' Das Gerät meldet sich nicht. Ist es nach dem Neustart im WLAN? Notfalls über USB prüfen.';
+}
+function otaOnlineBind(o, sys) {
+  const box = $('#s-onl');
+  if (!box) return;
+  const redraw = (online) => { o.online = online; box.innerHTML = otaOnlineHtml(o); otaOnlineBind(o, sys); };
+  const set = async (field, value) => {
+    try { redraw(await api('PUT', '/system/update/online', { [field]: value })); } catch (e) { toast('Nicht gespeichert: ' + e.message, 6000); redraw(o.online); }
+  };
+  const on = (sel, ev, fn) => { const el = $(sel); if (el) el[ev] = fn; };
+  on('#s-onl-chk', 'onchange', (e) => set('check', e.target.checked));
+  on('#s-onl-beta', 'onchange', (e) => { o.browser = null; set('beta', e.target.checked); });
+  on('#s-onl-auto', 'onchange', (e) => set('auto_install', e.target.checked));
+  on('#s-onl-hour', 'onchange', (e) => set('auto_hour', Number(e.target.value)));
+  const info = $('#s-onl-info');
+  on('#s-onl-bcheck', 'onclick', async () => {
+    $('#s-onl-bcheck').disabled = true;
+    info.textContent = 'Sucht über den Browser…';
+    o.browser = await otaBrowserCheck(o);
+    redraw(o.online);
+  });
+  on('#s-onl-bgo', 'onclick', async () => {
+    const br = o.browser;
+    if (!await confirmDlg('Online-Update über den Browser', `wMBusScope ${br.version} von der Installationsseite laden und installieren? Der Funkempfang ruht dabei etwa eine Minute, danach startet das Gerät neu. Einstellungen und Zählerstände bleiben erhalten.`, 'Installieren')) return;
+    const bgo = $('#s-onl-bgo');
+    bgo.disabled = true;
+    $('#s-onl-bcheck').disabled = true;
+    const again = () => { bgo.disabled = false; $('#s-onl-bcheck').disabled = false; };
+    const fail = (msg) => { info.innerHTML = pill('fehlgeschlagen', 'err') + ' ' + esc(msg); again(); };
+    info.textContent = 'Lädt die Firmware in den Browser…';
+    let buf;
+    try {
+      const r = await fetch(o.online.url + br.file, { cache: 'no-store' });
+      if (!r.ok) { fail(`Download fehlgeschlagen (HTTP ${r.status}).`); return; }
+      buf = await r.arrayBuffer();
+    } catch (e) { fail('Download fehlgeschlagen. Hat dieser Browser Internetzugang?'); return; }
+    if (buf.byteLength !== br.size) { fail(`Download hat die falsche Größe (${buf.byteLength} statt ${br.size} Bytes).`); return; }
+    const r = otaInspect(buf, o);
+    if (r.err) { fail(r.err); return; }
+    if (r.d.version !== br.version) { fail(`Die Datei enthält Version ${r.d.version}, update.json nennt ${br.version}.`); return; }
+    otaSend(new Blob([buf]), br.version, info, $('#s-onl-bar'), sys, again);
+  });
+  // Polls the device while the worker runs; returns the final status.
+  const follow = async (onProgress) => {
+    const t0 = Date.now();
+    let u = null;
+    while (Date.now() - t0 < 180000) {
+      await new Promise((res) => setTimeout(res, 1000));
+      try { u = await api('GET', '/system/update'); } catch (e) { continue; }
+      if (onProgress) onProgress(u);
+      if (u.state === 'restarting' || (u.online.state === 'idle' && u.state !== 'receiving' && u.state !== 'verifying')) return u;
+    }
+    return u;
+  };
+  on('#s-onl-check', 'onclick', async () => {
+    try { await api('POST', '/system/update/check'); } catch (e) { info.innerHTML = pill('nicht möglich', 'err') + ' ' + esc(e.message); return; }
+    $('#s-onl-check').disabled = true;
+    info.textContent = 'Sucht nach einer neuen Version…';
+    const u = await follow();
+    if (u) redraw(u.online);
+  });
+  const go = $('#s-onl-go');
+  if (!go) return;
+  go.onclick = async () => {
+    const ver = o.online.latest.version;
+    if (!await confirmDlg('Online-Update', `wMBusScope ${ver} herunterladen und installieren? Der Funkempfang ruht dabei etwa eine Minute, danach startet das Gerät neu. Einstellungen und Zählerstände bleiben erhalten.`, 'Installieren')) return;
+    try { await api('POST', '/system/update/install'); } catch (e) { info.innerHTML = pill('nicht möglich', 'err') + ' ' + esc(e.message); return; }
+    go.disabled = true;
+    $('#s-onl-check').disabled = true;
+    const bar = $('#s-onl-bar');
+    const fill = bar.firstElementChild;
+    info.textContent = 'Lädt die Versionsangaben…';
+    const u = await follow((x) => {
+      if (x.state === 'receiving' && x.progress.percent != null) {
+        bar.hidden = false;
+        fill.style.width = x.progress.percent + '%';
+        info.textContent = `Wird heruntergeladen und geschrieben: ${x.progress.percent} %`;
+      } else if (x.state === 'verifying') info.textContent = 'Wird geprüft…';
+    });
+    if (u && u.state === 'restarting') {
+      bar.hidden = false;
+      fill.style.width = '100%';
+      info.textContent = 'Heruntergeladen und geprüft. Das Gerät startet neu…';
+      await otaAwaitRestart(info, bar, sys, ver);
+      return;
+    }
+    bar.hidden = true;
+    if (u) redraw(u.online);
+    const msg = (u && ((u.online.error && u.online.error.message) || u.error)) || 'Keine Antwort vom Gerät.';
+    $('#s-onl-info').innerHTML = pill('fehlgeschlagen', 'err') + ' ' + esc(msg) + ' Der Funkempfang läuft wieder.';
+  };
+}
+// Reads the image descriptor in the browser before anything is sent.
+function otaInspect(buf, o) {
+  const u = new Uint8Array(buf);
+  if (u.length < 1024) return { err: 'Die Datei ist zu klein für eine Firmware.' };
+  if (u[0] === 0xff) return { err: 'Das ist die Datei für die Erstinstallation (…-komplett.bin). Für das Update die Datei …-firmware.bin nehmen.' };
+  if (u[0] !== 0xe9) return { err: 'Keine Firmware-Datei für den ESP32.' };
+  const chip = u[12] | (u[13] << 8);
+  const want = OTA_CHIP[o.running.chip];
+  if (want != null && chip !== want) return { err: 'Die Firmware ist für einen anderen ESP32-Typ gebaut.' };
+  if (!(u[32] === 0x32 && u[33] === 0x54 && u[34] === 0xcd && u[35] === 0xab)) return { err: 'Keine Anwendungs-Firmware (vermutlich die Datei für die Erstinstallation, …-komplett.bin).' };
+  const magic = [0x57, 0x4d, 0x42, 0x53, 0x49, 0x4d, 0x47, 0x31];  // WMBSIMG1
+  const str = (off, n) => { let s = ''; for (let i = off; i < off + n && u[i]; i++) s += String.fromCharCode(u[i]); return s; };
+  for (let i = 0; i + 88 <= u.length; i++) {
+    if (u[i] !== 0x57) continue;
+    let k = 1;
+    while (k < 8 && u[i + k] === magic[k]) k++;
+    if (k < 8) continue;
+    const d = { layout: u[i + 8] | (u[i + 9] << 8), board: str(i + 12, 32), version: str(i + 44, 32), chip: str(i + 76, 12) };
+    if (!d.board || !d.version) continue;
+    if (d.board !== o.running.board) return { err: `Firmware für ein anderes Board (${d.board}, dieses Gerät: ${o.running.board}).`, d };
+    return { d };
+  }
+  return { err: 'Keine wMBusScope-Firmware ab Version 1.0.0-beta.7 (Kennung fehlt). Ältere Versionen nur über USB.' };
+}
+function otaBind(o, sys) {
+  otaOnlineBind(o, sys);
+  const inp = $('#s-ota-file');
+  if (!inp) return;
+  const go = $('#s-ota-go');
+  const info = $('#s-ota-info');
+  const bar = $('#s-ota-bar');
+  let file = null;
+  let desc = null;
+  inp.onchange = async () => {
+    go.disabled = true;
+    file = inp.files[0] || null;
+    desc = null;
+    $('#s-ota-name').textContent = file ? file.name : 'keine Datei gewählt';
+    if (!file) { info.textContent = ''; return; }
+    if (o.running.confirmed === false) { info.innerHTML = pill('warten', 'warn') + ' Erst möglich, wenn die gerade installierte Version geprüft ist (eine Minute nach dem Start). Seite danach neu laden.'; return; }
+    if (o.max_image_bytes && file.size > o.max_image_bytes) { info.innerHTML = pill('passt nicht', 'err') + ' Die Datei ist größer als der Platz für die Firmware.'; return; }
+    const r = otaInspect(await file.arrayBuffer(), o);
+    if (r.err) { info.innerHTML = pill('passt nicht', 'err') + ' ' + esc(r.err); return; }
+    desc = r.d;
+    const same = desc.version === o.running.version;
+    info.innerHTML = `${pill('passt', 'ok')} wMBusScope ${esc(desc.version)} für ${esc(desc.board)}, ${fmtBytes(file.size)}${same ? ' · dieselbe Version wie installiert' : ''}`;
+    go.disabled = false;
+  };
+  go.onclick = async () => {
+    if (!file || !desc) return;
+    if (!await confirmDlg('Firmware installieren', `wMBusScope ${desc.version} installieren? Der Funkempfang ruht etwa eine Minute, danach startet das Gerät neu. Einstellungen und Zählerstände bleiben erhalten.`, 'Installieren')) return;
+    go.disabled = true;
+    inp.disabled = true;
+    otaSend(file, desc.version, info, bar, sys, () => { inp.disabled = false; go.disabled = false; });
+  };
+}
 async function renderSystem() {
   // /diagnostics already contains the /system object (one request less).
-  const [d, logs, cap, pw] = await Promise.all([api('GET', '/diagnostics'), api('GET', '/logs?limit=24'), api('GET', '/capabilities').catch(() => null), api('GET', '/power').catch(() => null)]);
+  const [d, logs, cap, pw, ota] = await Promise.all([api('GET', '/diagnostics'), api('GET', '/logs?limit=24'), api('GET', '/capabilities').catch(() => null), api('GET', '/power').catch(() => null), api('GET', '/system/update').catch(() => null)]);
   const sys = d.system;
   const hw = d.hardware;
   const inv = hw.inventory || {};
@@ -1917,15 +2214,17 @@ async function renderSystem() {
       <dt>Auth-Fehler</dt><dd>${fmtNum(d.api.auth_failures)}</dd></dl></div>
     <div class="panel"><h2>Aktionen</h2><div class="row"><button id="s-self">Selbsttest starten</button><button id="s-find" title="Status-LED blinkt 15 s schnell">Gerät finden</button><button class="danger" id="s-restart">Neu starten…</button>${S.tokenAuth ? '<button id="s-logout">Abmelden</button>' : ''}</div>
       <div id="s-selfres" class="small" style="margin-top:8px"></div>
-      <p class="small muted">OTA-Update und getrennter Werksreset folgen in einer späteren Version. Wiederherstellung jederzeit per USB (siehe Hilfe).</p></div>
+      <p class="small muted">Ein getrennter Werksreset folgt in einer späteren Version. Wiederherstellung jederzeit per USB (siehe Hilfe).</p></div>
     <div class="panel"><h2>Zugriff</h2>${S.tokenAuth ? `<p class="small">Aktuell: <b id="s-acc"></b></p>
       <p class="small muted">„Offen im WLAN“: Jeder im lokalen Netz kann Daten sehen und den Empfang bedienen; WLAN-Änderungen, Netzwerk-Reset, Neustart und dieser Schalter verlangen weiter das Token. „Token erforderlich“: Jeder Zugriff braucht das Token.</p>
       <div class="row"><button id="s-acc-open">Offen im WLAN</button><button id="s-acc-token">Token erforderlich</button></div>`
-      : '<p class="small">Offen im lokalen Netz. Die Token-Anmeldung ist in dieser Firmware abgeschaltet: Jeder im WLAN kann das Gerät bedienen, auch WLAN-Einstellungen und Neustart. Nur in einem vertrauenswürdigen Netz betreiben, kein Portforwarding.</p>'}</div></div>
+      : '<p class="small">Offen im lokalen Netz. Die Token-Anmeldung ist in dieser Firmware abgeschaltet: Jeder im WLAN kann das Gerät bedienen, auch WLAN-Einstellungen, Neustart und Firmware-Update. Nur in einem vertrauenswürdigen Netz betreiben, kein Portforwarding.</p>'}</div>
+    ${otaPanel(ota)}</div>
     ${featuresPanel(cap)}
     ${resourcesPanel(cap)}
     <div class="panel"><h2>Systemlog (redigiert)</h2><pre class="hex">${esc(logs.items.map((l) => `${fmtMs(l.uptime_ms).padStart(12)}  ${l.level.padEnd(5)}  ${l.msg}`).join('\n'))}</pre></div>`;
-  $('#s-self').onclick = async () => { const r = await api('POST', '/diagnostics/selftest'); $('#s-selfres').innerHTML = `Ergebnis: ${r.result === 'pass' ? pill('bestanden', 'ok') : pill('fehlgeschlagen', 'err')} · Radio-Task ${r.radio_task_responds ? 'antwortet' : 'antwortet nicht'} · LittleFS ${r.littlefs_mounted ? 'ok' : 'fehlt'}`; };
+  $('#s-self').onclick = async () => { const r = await api('POST', '/diagnostics/selftest'); $('#s-selfres').innerHTML = `Ergebnis: ${r.result === 'pass' ? pill('bestanden', 'ok') : pill('fehlgeschlagen', 'err')} · Radio-Task ${r.radio_task_responds ? 'antwortet' : 'antwortet nicht'} · Weboberfläche ${r.web_ui_embedded ? 'ok' : 'fehlt'}`; };
+  otaBind(ota, sys);
   $('#s-find').onclick = () => api('POST', '/led/action', { action: 'locate' }).then(() => toast('Die Status-LED blinkt jetzt 15 s lang schnell.')).catch((e) => toast('Nicht möglich: ' + e.message, 6000));
   $('#s-restart').onclick = async () => { if (!await confirmDlg('Neustart', 'Gerät neu starten? Der Funkempfang ist für einige Sekunden unterbrochen. Die letzten Zählerstände werden vorher gesichert.', 'Neu starten', true)) return; try { await api('POST', '/system/restart'); toast('Neustart…'); } catch (e) { toast('Fehler: ' + e.message); } };
   if (!S.tokenAuth) return;
@@ -2082,7 +2381,7 @@ async function loadManufacturers() {
 /* ---------- Help ---------- */
 const HELP_TOC = [['h-start', 'Kurzstart'], ['h-setup', 'Einrichtung'], ['h-pages', 'Seiten'], ['h-radio', 'Funkmodi'], ['h-profile', 'Welches Profil?'], ['h-values', 'Verbrauchswerte'],
   ['h-crypt', 'Verschlüsselung'], ['h-store', 'Aufzeichnung'], ['h-mqtt', 'MQTT'], ['h-mail', 'E-Mail'], ['h-led', 'Display und LED'], ['h-trouble', 'Fehlersuche'],
-  ['h-terms', 'Begriffe'], ['h-api', 'API'], ['h-usb', 'USB'], ['h-boards', 'Boards']];
+  ['h-terms', 'Begriffe'], ['h-api', 'API'], ['h-usb', 'Update'], ['h-boards', 'Boards']];
 async function renderHelp() {
   const sec = (id, title, body) => `<div class="panel" id="${id}"><h2>${esc(title)}</h2>${body}</div>`;
   $('#view').innerHTML = `<div class="panel"><div class="toc" role="navigation" aria-label="Inhalt der Hilfe">${HELP_TOC.map(([id, t]) => `<button type="button" data-to="${id}">${esc(t)}</button>`).join('')}</div>
@@ -2112,7 +2411,7 @@ async function renderHelp() {
     <dt>E-Mail</dt><dd>Tages-, Wochen- und Monatsberichte sowie Warnungen per E-Mail</dd>
     <dt>Display und LED</dt><dd>Displayseiten, Einschaltdauer, Nachtmodus, Taste, eigene Display-Hardware und Status-LED</dd>
     <dt>Aufzeichnung</dt><dd>Speicherung eigener Telegramme und Tageswerte auf SD-Karte oder im internen Flash</dd>
-    <dt>System</dt><dd>Firmware, Hardware, Speicher, Protokoll, Selbsttest, Neustart und Zugriffsmodus</dd>
+    <dt>System</dt><dd>Firmware-Update, Hardware, Stromversorgung, Speicher, Protokoll, Selbsttest, Neustart und Zugriffsmodus</dd>
     <dt>Kompatibilität</dt><dd>erkannte Hersteller, Gerätefamilien und Decoder mit Unterstützungsstufe</dd></dl>`)}
   ${sec('h-radio', 'Funkmodi', `<dl class="kv hkv"><dt>C1</dt><dd>868,95 MHz, 100 kcps NRZ, Frame A oder B. Häufigster Modus moderner Zähler.</dd>
     <dt>T1</dt><dd>868,95 MHz, 100 kcps, 3-aus-6-Kodierung. Wird zusammen mit C1 empfangen (Profil C1T1).</dd>
@@ -2135,6 +2434,7 @@ async function renderHelp() {
     <p class="small muted">Ohne Aufzeichnung gibt es keinen Verlauf und keine Verbrauchsseiten auf dem Display. Ohne Uhrzeit (NTP) wartet ein Telegramm bis zu 10 Minuten auf die Zeit.</p>`)}
   ${sec('h-mqtt', 'MQTT und Home Assistant', `<p>wMBusScope sendet an einen MQTT-Broker im eigenen Netz. Topics beginnen mit <code>wmbusscope/&lt;MAC&gt;/</code>: <code>status</code> (online/offline), <code>state</code> (Diagnose), <code>meter/&lt;ID&gt;/value</code> und <code>meter/&lt;ID&gt;/state</code> je eigenem Zähler, optional <code>meter/&lt;ID&gt;/telegram</code> mit dem Rohtelegramm für einen eigenen Decoder.</p>
     <p>Mit „Home Assistant Discovery“ legt Home Assistant Gerät und Sensoren selbst an. Zählerstände sind als <code>total_increasing</code> gekennzeichnet und eignen sich für das Energie-Dashboard und Verbrauchszähler (Utility Meter). Zusatzwerte stehen in <code>meter/&lt;ID&gt;/extra</code>, darunter <code>battery_low</code> (Statusbyte oder Batterieflag des Herstellers) und, wenn das Gerät sie sendet, Batterie in Prozent, Restlaufzeit und Spannung.</p>
+    <p>Für das Gerät selbst gibt es die Update-Entität „Firmware“ (<code>update</code>, Zustand in <code>wmbusscope/&lt;MAC&gt;/update</code>). Sie zeigt eine neue Version an, wenn das Online-Update eine gefunden hat, und „Installieren“ in Home Assistant startet es über <code>update/install</code>.</p>
     <p class="small muted">Es werden nur eigene Zähler gesendet, nie fremde Geräte und nie Schlüssel.</p>`)}
   ${sec('h-mail', 'E-Mail-Berichte', `<p>Berichte mit Zählerständen und Verbrauch täglich, wöchentlich oder monatlich sowie Warnungen (z. B. kein Empfang eines eigenen Zählers). Versand per SMTP mit SSL/TLS (Port 465), STARTTLS (587) oder unverschlüsselt an ein Relay im LAN (25). Das Serverzertifikat wird gegen die eingebauten Mozilla-Stammzertifikate geprüft.</p>
     <p class="small muted">TLS braucht rund 50 KB zusammenhängenden Arbeitsspeicher. Auf Boards ohne PSRAM wird der Versand bei zu wenig Speicher abgelehnt (<code>low_memory</code>) statt den Empfang zu gefährden.</p>`)}
@@ -2162,11 +2462,15 @@ async function renderHelp() {
     <p class="small muted">Beispiel QUNDIS Q water 5.5 (Datenblatt): C-Mode Walk-by alle 112 s (08–18 Uhr), AMR alle 450 s ganztägig; S-Mode AMR alle 4 h. Die tatsächliche Konfiguration hängt vom Zähler ab.</p>`)}
   ${sec('h-api', 'API', `<p>REST unter <code>/api/v1</code>. ${S.tokenAuth ? 'Im Modus „Offen im WLAN“ ohne Anmeldung; geschützte Aktionen und der Modus „Token erforderlich“ verlangen <code>Authorization: Bearer &lt;Token&gt;</code>.' : 'Ohne Anmeldung (Token-Prüfung in dieser Firmware abgeschaltet).'} Maschinenlesbare Beschreibung: <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>. Live-Ereignisse über WebSocket <code>/ws/live</code> mit Einmal-Ticket aus <code>POST /api/v1/ws/ticket</code>.</p>
     <p class="small muted">Zusätzlich gibt es über USB (115200 Baud) einen zeilenweisen JSON-Kanal. Das Kommandozeilenwerkzeug <code>tools/wmbusscope.py</code> im Quellcode nutzt beide Wege.</p>`)}
-  ${sec('h-usb', 'Wiederherstellung und Update über USB', `<pre class="hex">python tools/wmbusscope.py ports
+  ${sec('h-usb', 'Update und Wiederherstellung', `<p><b>Update über die Weboberfläche:</b> Unter <a href="#/system">System</a> im Abschnitt „Firmware-Update“ die Datei <code>wmbusscope-…-&lt;board&gt;-firmware.bin</code> aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a> wählen. Sie enthält Firmware und Weboberfläche. Die Seite prüft vorab, ob die Datei zum Board passt, das Gerät prüft sie beim Empfang noch einmal vollständig. Während des Updates ruht der Funkempfang etwa eine Minute, danach startet das Gerät neu. Die neue Version muss eine Minute mit funktionierendem Funkchip laufen; stürzt sie vorher ab, startet das Gerät wieder mit der vorherigen Version. Einstellungen und Zähler bleiben erhalten. Eine Signaturprüfung gibt es nicht, deshalb nur Dateien aus den Releases oder eigene Builds verwenden. Versionen vor 1.0.0-beta.7 lassen sich nur über USB installieren.</p>
+    <p><b>Online-Update:</b> Das Gerät sucht alle 12 Stunden auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a> nach einer neuen Version, die erste Suche ein paar Minuten nach dem Verbinden mit dem WLAN. Gibt es eine, steht das unter System, auf der Systemseite des Displays und in Home Assistant (Entität „Firmware“, mit Knopf zum Installieren). Installiert wird nur auf Klick. Wer möchte, schaltet „Selbst installieren“ ein: Dann installiert das Gerät eine neue Version zur gewählten Stunde, nur mit gültiger Uhrzeit und nie eine Version, die schon einmal zurückgenommen wurde. Der Download läuft über HTTPS mit Prüfung des Zertifikats, das Gerät vergleicht die Datei mit der Prüfsumme aus dem Release und prüft danach dasselbe wie beim Update aus einer Datei. „Auch Beta-Versionen“ bietet Vorabversionen an. Die Suche lässt sich ausschalten; ohne Internetzugang läuft alles andere normal weiter. Bei jeder Suche sieht GitHub die IP-Adresse des Internetanschlusses.</p>
+    <p><b>Online-Update über den Browser:</b> Für eine HTTPS-Verbindung braucht das Gerät rund 64 KB freien Arbeitsspeicher. Boards mit klassischem ESP32 ohne PSRAM haben das oft nicht. Dann suchen und laden nicht das Gerät, sondern dein Browser: „Über diesen Browser suchen“ fragt die Installationsseite ab, „über den Browser installieren“ lädt die Firmware und spielt sie ein wie eine Datei. Derselbe Knopf erscheint, wenn die Suche des Geräts fehlschlägt, etwa weil das Gerät in einem Netz ohne Internetzugang hängt. Automatische Suche, automatische Installation und die Anzeige in Home Assistant gibt es auf diesem Weg nicht.</p>
+    <p><b>Über USB</b> geht es immer, auch wenn das Gerät nicht mehr im WLAN erreichbar ist:</p>
+    <pre class="hex">python tools/wmbusscope.py ports
 python tools/wmbusscope.py network status --port COM7
 python tools/wmbusscope.py network reset --port COM7   # Geräte-WLAN, Zähler bleiben erhalten
 python tools/wmbusscope.py auth show --port COM7       # AP-Passwort anzeigen</pre>
-    <p>Updates laufen über USB, am einfachsten im Browser auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a>. Einstellungen und Zähler bleiben dabei erhalten. Von Hand geht es mit den Dateien aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a>, dort steht in <code>FLASHEN.txt</code>, wie. Ein Update über WLAN (OTA) gibt es noch nicht.</p>
+    <p>Ein Update über USB geht am einfachsten im Browser auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a>. Einstellungen und Zähler bleiben dabei erhalten. Von Hand geht es mit den Dateien aus den Releases, dort steht in <code>FLASHEN.txt</code>, wie.</p>
     <p class="small muted">Nicht bestätigte Netzwerkänderungen werden nach Ablauf des Bestätigungsfensters und nach jedem Neustart automatisch zurückgenommen. Nur HTTP ohne TLS: ausschließlich in vertrauenswürdigen lokalen Netzen betreiben, kein Portforwarding.</p>`)}
   ${sec('h-boards', 'Unterstützte Boards', `<p>Alle Boards brauchen die 868-MHz-Ausführung. Fast alle haben das gleiche 0,96-Zoll-OLED (SSD1306, 128 × 64), beim LILYGO T-Beam ist es nur gesteckt oder fehlt. Im Alltag getestet: LILYGO T3 V1.6/V1.6.1 (SX1276) und Heltec WiFi LoRa 32 V4 (SX1262). Auf echter Hardware gestartet, Empfang noch nicht geprüft: TTGO LoRa32 V2.0.</p>
     <p>Gebaut, aber ohne Hardware geprüft: LILYGO T3 V1.3, T3 V1.6.1 mit TCXO, T3-S3 V1.x mit SX1262 oder SX1276, T-Beam V1.x mit SX1276 oder SX1262, TTGO LoRa32 V1.0, Heltec WiFi LoRa 32 V1, V2 und V3. Für jedes Board gibt es eine eigene Firmware-Datei; welches Profil läuft, steht unter <a href="#/info">Info</a>.</p>

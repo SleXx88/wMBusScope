@@ -1850,3 +1850,60 @@ LILYGO T3 V1.6 (COM7), beide per USB als Update geflasht (Einstellungen blieben 
 | Unit-Tests auf dem T3: `test_hwcfg`, `test_netutil` | bestanden, danach normale Firmware wieder aufgespielt |
 
 Offen: Rückmeldung von einem T-Beam (Issue 6), Vergleich der ADC-Spannung mit einem Multimeter bei angeschlossenem Akku.
+
+## 2026-12-09 – Firmware-Update über die Weboberfläche (noch unveröffentlicht, D58)
+
+Firmwarestand nach 1.0.0-beta.6 mit eingebetteter Weboberfläche. Für die Tests wurden Abbilder mit den Versionen
+`1.0.0-beta.7-test` und `1.0.0-beta.7-crash` gebaut (nur die Versionsnummer geändert, beim zweiten zusätzlich
+`MS_OTA_TEST_CRASH`: Absturz 15 s nach dem Start). Testgeräte: Heltec V4 (zweites Board, ESP32-S3) und das Eigenbau-
+Gerät mit CC1101 (ESP32, `custom_esp32`). Der T3 hat kein WLAN und wurde nur über USB geflasht.
+
+| Test | Ergebnis |
+|---|---|
+| Weboberfläche aus der Firmware: `/` gzip mit ETag, erneuter Abruf mit `If-None-Match` | bestanden, 200 bzw. 304 |
+| Zufallsdaten (300 KB) hochladen | abgelehnt („Keine Firmware-Datei“), Empfangspause 90 ms, Empfang läuft weiter |
+| Firmware des T3-S3 (gleicher Chip, anderes Board) auf den V4 | abgelehnt, sobald die Kennung gelesen war: Empfangspause 1,1 s (vorher, mit Prüfung erst am Ende: 5,9 s) |
+| Firmware des T3 V1.6 (ESP32) auf den V4 (ESP32-S3) | abgelehnt am Dateikopf („anderer ESP32-Typ“) |
+| Gültige Firmware V4 per `tools/wmbusscope.py update` | bestanden: 1,62 MB in 9,0 s übertragen, nach 18 s läuft die neue Version aus `app1`, nach 60 s „bestätigt“ |
+| Absturz-Abbild per Update | Version lief 13 s aus `app0`, stürzte ab, danach startete der Bootloader wieder die vorherige Version aus `app1`; Systemseite „zurückgenommen“ |
+| USB-Flash (`pio run -t upload`) nach Netzwerk-Updates | bestanden: Gerät startet aus `app0` mit der neuen Firmware |
+| Eigenbau CC1101 (ESP32) per Update | bestanden: 1,77 MB in 20,4 s, neue Version nach 30 s, Funkchip-Einstellungen erhalten, Empfang C1T1 läuft, nach 60 s bestätigt |
+| Weboberfläche (Chromium, Playwright): falsche Datei wählen | „passt nicht“, Knopf gesperrt |
+| Weboberfläche: richtige Datei installieren | Fortschritt, „Geschrieben und geprüft“, nach 18 s „fertig“, Seite lädt die neue Oberfläche |
+| Übertragung nach 3 s abbrechen (curl, 100 KB/s) | Gerät verwirft das Abbild („Verbindung zum Browser abgebrochen“), Empfang nach 4,0 s wieder an |
+| Update in der Prüfminute nach einem Update | abgelehnt („wird noch geprüft“); die Oberfläche sperrt den Knopf in dieser Zeit |
+| T3 V1.6 über USB, Start mit eingebetteter Oberfläche | bestanden (`ota_status` über USB: 5 Dateien, Update verfügbar); Weboberfläche ohne WLAN nicht geprüft |
+
+**Speicher:** Die Firmware wird durch die eingebettete Oberfläche um etwa 97 KB größer (Eigenbau 108 KB). Am engsten
+ist `custom_esp32` mit 92,8 % des App-Bereichs (1,76 von 1,81 MB).
+
+**Nicht geprüft:** Update über ein langsames WLAN, das Zeitlimit für hängende Übertragungen (20 s ohne Daten), Update mit eingeschalteter Token-Prüfung (in dieser Firmware abgeschaltet), T-Beam.
+
+## 2026-12-09 – Online-Update (noch unveröffentlicht, D59)
+
+Testgeräte: Heltec V4 (zweites Board, ESP32-S3 mit PSRAM, rund 160 KB interner RAM frei) und das Eigenbau-Gerät mit
+CC1101 (ESP32 ohne PSRAM, rund 49 KB frei). Für die Tests zeigte `MS_UPDATE_URL` per Build-Flag auf einen lokalen
+HTTP-Server (mit `Access-Control-Allow-Origin: *` wie GitHub Pages), der eine `update.json` im Format von
+`tools/make_installer.py` und Testabbilder `1.0.0-beta.7-test` bereitstellte. Die echte Adresse (GitHub Pages, HTTPS)
+wurde nur für die Suche geprüft: Dort gibt es `update.json` erst mit dem nächsten Release.
+
+| Test | Ergebnis |
+|---|---|
+| V4: Suche gegen GitHub Pages (HTTPS, Zertifikat von Let's Encrypt) | Verbindung und Zertifikat ok, Antwort 404, Meldung „Datei nicht gefunden“ |
+| V4: Suche gegen den Testserver | „neue Version 1.0.0-beta.7-test“, Größe und Link stimmen |
+| V4: Installieren mit falscher SHA-256 in `update.json` | abgelehnt nach dem Download, Empfang nach 8,8 s wieder an |
+| V4: Installieren über die Weboberfläche (Chromium, Playwright) | 1,6 MB in etwa 8 s, nach 15–19 s läuft die neue Version, Seite lädt neu |
+| V4: Home Assistant (eigener MQTT-Testbroker statt HA) | Discovery `update/…/firmware/config` mit `device_class: firmware`; Zustand zeigt die neue Version; `install` auf `…/update/install` startet das Update, Fortschritt in 10-%-Schritten, nach dem Neustart installiert = neueste |
+| V4: automatische Installation zur eingestellten Stunde | startet direkt nach der Suche, neue Version läuft |
+| V4: erste Fassung (eigener Task auf Kern 0) | **einmal Watchdog-Neustart** während eines automatischen Updates im schnellen LAN; danach umgebaut |
+| V4: umgebaute Fassung, 5 Durchläufe Online-Update und Rückweg per Datei-Update | alle bestanden, kein Watchdog-Reset (serielle Ausgabe mitgeschnitten) |
+| CC1101: Suche des Geräts selbst (HTTPS) | erste Fassung: Handshake scheitert, freier RAM fiel auf 304 Bytes; jetzt versucht das Gerät es unter 64 KB nicht und meldet `device_fetch: false` |
+| CC1101: Online-Update über den Browser | Hinweis auf zu wenig Speicher, „Über diesen Browser suchen“ findet die Version, Installation 1,8 MB, nach 28 s läuft die neue Version |
+| `tools/make_installer.py` mit den Dateien von 1.0.0-beta.6 | `update.json` mit 13 Boards, Größe und SHA-256 je Firmware |
+
+**Speicher:** etwa 16 KB mehr Firmware als mit dem Datei-Update allein. `custom_esp32` liegt jetzt bei 94,1 % des
+App-Bereichs.
+
+**Nicht geprüft:** vollständiger Download über HTTPS von GitHub Pages (erst mit einem Release möglich), echtes Home
+Assistant, Umstellung der Uhr über die Stunde der automatischen Installation, T-Beam und Boards ohne Test-Hardware.
+

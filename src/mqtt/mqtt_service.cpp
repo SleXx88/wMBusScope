@@ -13,6 +13,8 @@
 #include "board/power.h"
 #include "board_profile.h"
 #include "core/lazy_mutex.h"
+#include "core/ota.h"
+#include "core/ota_online.h"
 #include "network/net_manager.h"
 #include "scanner/meters.h"
 #include "scanner/radio_task.h"
@@ -257,6 +259,7 @@ uint32_t g_cur_gen = 0;  // task
 char g_base[64];         // "<prefix>/<mac6>"
 char g_cid[33];
 volatile bool g_ha_birth = false;  // HA restarted: re-announce
+volatile bool g_install_cmd = false;  // <base>/update/install received
 
 struct MeterPub {  // per own meter, task only
   char id[9];
@@ -542,6 +545,25 @@ void announceGateway() {
   addGatewayDevice(d["device"].to<JsonObject>());
   topicCfg(topic, sizeof(topic), "binary_sensor", g_node, "online");
   pubDiscovery(topic, d);
+
+  // Firmware update (D59): HA shows a newer release and can start the online update.
+  JsonDocument u;
+  char ust[96], ucmd[96];
+  snprintf(uid, sizeof(uid), "%s_firmware", g_node);
+  snprintf(ust, sizeof(ust), "%s/update", g_base);
+  snprintf(ucmd, sizeof(ucmd), "%s/update/install", g_base);
+  u["name"] = "Firmware";
+  u["unique_id"] = uid;
+  u["device_class"] = "firmware";
+  u["entity_category"] = "config";
+  u["state_topic"] = ust;
+  u["command_topic"] = ucmd;
+  u["payload_install"] = "install";
+  u["availability_topic"] = avail;
+  addOrigin(u);
+  addGatewayDevice(u["device"].to<JsonObject>());
+  topicCfg(topic, sizeof(topic), "update", g_node, "firmware");
+  pubDiscovery(topic, u);
 }
 
 void removeGateway(const char* disc_prefix) {
@@ -557,6 +579,8 @@ void removeGateway(const char* disc_prefix) {
   snprintf(topic, sizeof(topic), "%s/binary_sensor/%s/battery_charging/config", disc_prefix, g_node);
   pub(topic, "", 0, true);
   snprintf(topic, sizeof(topic), "%s/binary_sensor/%s/online/config", disc_prefix, g_node);
+  pub(topic, "", 0, true);
+  snprintf(topic, sizeof(topic), "%s/update/%s/firmware/config", disc_prefix, g_node);
   pub(topic, "", 0, true);
 }
 
@@ -887,6 +911,35 @@ void publishGatewayState() {
   pubJson(t, d, true);
 }
 
+// State of the HA update entity; installed = latest when no newer release is known.
+uint32_t g_upd_gen = 0;
+int g_upd_pct = -2;
+bool g_upd_prog = false;
+
+void publishUpdateState() {
+  const ota_online::Summary s = ota_online::summary();
+  g_upd_gen = s.gen;
+  g_upd_pct = s.percent;
+  g_upd_prog = s.in_progress;
+  JsonDocument d;
+  d["installed_version"] = MS_FW_VERSION;
+  d["latest_version"] = s.available ? s.latest : MS_FW_VERSION;
+  d["title"] = "wMBusScope";
+  if (s.available && s.release_url[0]) d["release_url"] = s.release_url;
+  d["in_progress"] = s.in_progress;
+  if (s.in_progress && s.percent >= 0) d["update_percentage"] = s.percent;
+  else d["update_percentage"] = nullptr;
+  char t[96];
+  snprintf(t, sizeof(t), "%s/update", g_base);
+  pubJson(t, d, true);
+}
+
+void pollUpdateState() {
+  const ota_online::Summary s = ota_online::summary();
+  if (s.gen != g_upd_gen || s.in_progress != g_upd_prog || (s.in_progress && s.percent / 10 != g_upd_pct / 10))
+    publishUpdateState();
+}
+
 void publishMeter(const scanner::MeterEntry& e) {
   const scanner::MeterStats& s = e.stats;
   char t[96], ts[32];
@@ -1063,8 +1116,13 @@ void pollRaw() {
 
 void onMessage(char* topic, uint8_t* payload, unsigned int len) {
   // Only subscription: <discovery_prefix>/status (HA birth message).
+  // and <base>/update/install (HA update entity, payload "install").
+  const size_t tl = strlen(topic);
+  if (tl > 15 && !strcmp(topic + tl - 15, "/update/install")) {
+    if (len == 7 && !memcmp(payload, "install", 7)) g_install_cmd = true;
+    return;
+  }
   if (len == 6 && !memcmp(payload, "online", 6)) g_ha_birth = true;
-  (void)topic;
 }
 
 // ---- connection -----------------------------------------------------------------
@@ -1115,6 +1173,12 @@ void onConnected() {
     g_client.subscribe(sub);
     announceGateway();
   }
+  {
+    char sub[112];
+    snprintf(sub, sizeof(sub), "%s/update/install", g_base);
+    g_client.subscribe(sub);
+  }
+  publishUpdateState();
   for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].cfg_done = false;
   publishGatewayState();
   pollMeters(true);
@@ -1238,12 +1302,20 @@ void task(void*) {
         }
       } else {
         g_client.loop();
+        if (g_install_cmd) {
+          g_install_cmd = false;
+          const ota_online::Result r = ota_online::requestInstall();
+          api::serialLog(r.code ? "warn" : "info", "mqtt: firmware install requested%s%s", r.code ? ": " : "",
+                         r.code ? r.message : "");
+        }
+        pollUpdateState();
         static uint32_t last_meter = 0, last_gw = 0;
         if (g_ha_birth) {  // Home Assistant restarted
           g_ha_birth = false;
           if (g_cur.discovery) announceGateway();
           for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].cfg_done = false;
           publishGatewayState();
+          publishUpdateState();
           pollMeters(true);
           last_meter = now;
         }

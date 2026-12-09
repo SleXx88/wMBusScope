@@ -628,6 +628,24 @@ paths:
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /system/restart:
     post: {summary: "Controlled restart (after the response)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /system/update:
+    get: {summary: "Firmware update status (D58): state idle|receiving|verifying|restarting|failed, progress, error, running {version, board, chip, slot, confirmed, confirm_in_s}, max_image_bytes, available, rollback, signature_check (false), web {embedded, files, bytes, hash}, last {result ok|rolled_back|failed|pending, version, from}, online {url, settings {check, beta, auto_install, auto_hour}, state idle|checking|downloading, result up_to_date|available|beta_only|no_build|null, update_available, latest {version, prerelease, release_url, size, rolled_back_here}|null, checked_ago_s, error {during check|install, message}|null, next_check_in_s, time_synced, device_fetch (enough internal RAM for HTTPS, otherwise the web interface uses the browser), ram_free, ram_needed} (D59)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    post:
+      summary: "Install a firmware file (wmbusscope-<version>-<board>-firmware.bin, includes the web interface). Body: the file as application/octet-stream, or multipart/form-data. Checks app image, chip, board and the image descriptor while receiving, then length/checksum/SHA-256; on success the device restarts and keeps the new firmware once it has run 60 s with a working radio, otherwise the bootloader returns to the previous one. Reception is paused during the upload. No signature check. Same access rule as /system/restart."
+      requestBody:
+        content:
+          application/octet-stream: {schema: {type: string, format: binary}}
+          multipart/form-data: {schema: {type: object, properties: {file: {type: string, format: binary}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /system/update/online:
+    put:
+      summary: "Settings of the online update (D59): check (automatic check every 12 h, default on), beta (offer pre-releases, default on for a beta firmware), auto_install (install a new version at auto_hour local time, default off; needs a synchronised clock, never a version that was rolled back), auto_hour 0..23. Persisted. Answer: the online object."
+      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {check: {type: boolean}, beta: {type: boolean}, auto_install: {type: boolean}, auto_hour: {type: integer, minimum: 0, maximum: 23}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /system/update/check:
+    post: {summary: "Look for a new version now: reads update.json from the installer page (HTTPS, certificate check). 202, result in GET /system/update (online). Needs WLAN with internet access and ~64 KB free internal RAM (low_memory otherwise).", responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /system/update/install:
+    post: {summary: "Download and install the newest version for this board (online update, D59): reads update.json again, refuses if there is no newer version or it is a pre-release while beta is off, downloads the firmware, checks size and SHA-256 against update.json, then installs it like POST /system/update (pause of the radio, restart, rollback). 202, progress in GET /system/update. Same access rule as /system/restart. No signature check.", responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /ws/ticket:
     post: {summary: "Single-use ticket (30 s) for the WebSocket /ws/live?ticket=...", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /access:

@@ -6,7 +6,6 @@
 // docs/DECISIONS.md and docs/TEST_REPORT.md for the current status.
 
 #include <Arduino.h>
-#include <LittleFS.h>
 #include <Wire.h>
 
 #include "core/heap_watch.h"
@@ -26,6 +25,8 @@
 #include "board/boot_button.h"
 #include "board/custom_hw.h"
 #include "board/frontend.h"
+#include "core/ota.h"
+#include "core/ota_online.h"
 #include "board/power.h"
 #include "radio/driver.h"
 #include "scanner/discovery.h"
@@ -117,6 +118,8 @@ void setup() {
     api::serialLog("warn", "radio not configured: enter the radio chip and its pins (hardware_set)");
   api::serialLog("info", "oled %s", c.hw.oled_present ? "found" : "not found");
 
+  ota::begin();  // new firmware after an update: confirm later or roll back
+  ota_online::begin();
   scanner::metersBegin();
   scanner::discoveryBegin();
   {
@@ -166,9 +169,6 @@ void setup() {
   }
   // ---- secondary services: never block reception ----------------------
   core::authBegin();  // before WiFi: secrets need the bootloader RNG source
-  // Mount without formatting: a missing/corrupt web image disables only the UI.
-  const bool fs_ok = LittleFS.begin(false);
-  api::serialLog(fs_ok ? "info" : "warn", "littlefs %s", fs_ok ? "mounted" : "not mounted (web UI unavailable)");
   net::begin(api::httpBegin);  // HTTP server starts once the TCP/IP stack is up
   mqtt::begin();               // waits for the WLAN station itself
   display::begin();  // also without display: settings can be changed live
@@ -187,6 +187,8 @@ void loop() {
   board::customLoop(millis());
   board::bootButtonLoop(millis());
   led::loopOnce();
+  ota::loopOnce(millis());
+  ota_online::loopOnce(millis());
   storage::loopOnce();
   mail::loopOnce();
   vTaskDelay(pdMS_TO_TICKS(200));

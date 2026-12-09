@@ -362,6 +362,7 @@ bool startRadioTask(radio::Driver* r, QueueHandle_t out_queue) {
 
 bool requestStart(uint32_t w) { return enqueue({CmdType::Start, nullptr}, w); }
 bool requestStop(uint32_t w) { return enqueue({CmdType::Stop, nullptr}, w); }
+void noteGap(const char* reason, uint32_t dur_ms) { recordGap(reason, dur_ms); }
 bool requestProfile(const radio::ProfileParams* p, uint32_t w) {
   if (p == nullptr || !p->implemented || (g_radio && !g_radio->supports(*p))) return false;
   return enqueue({CmdType::Profile, p}, w);

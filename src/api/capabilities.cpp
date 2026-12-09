@@ -1,6 +1,5 @@
 #include "capabilities.h"
 
-#include <LittleFS.h>
 #include <esp_heap_caps.h>
 #include <stdio.h>
 #include <string.h>
@@ -136,8 +135,7 @@ void fillCapabilityFeatures(JsonObject f) {
     feat(f, "wifi", "available");
     feat(f, "http_api", "available");
     feat(f, "websocket", "available");
-    if (LittleFS.totalBytes() > 0) feat(f, "web_ui", "available");
-    else feat(f, "web_ui", "not_built", "Web-Dateien nicht auf das Gerät geladen (LittleFS-Abbild fehlt)");
+    feat(f, "web_ui", "available");  // part of the firmware (D58)
   }
 
   // ---- display ----
@@ -200,7 +198,10 @@ void fillCapabilityFeatures(JsonObject f) {
   }
 
   // ---- misc ----
-  feat(f, "ota", "not_built", "OTA-Update folgt in einer späteren Version; Update per USB");
+  if (safe) feat(f, "ota", "disabled", kSafeMode);
+  else feat(f, "ota", "available", "Firmware-Datei über die Weboberfläche, ohne Signaturprüfung, mit Rückfall bei Fehlstart");
+  if (safe) feat(f, "ota_online", "disabled", kSafeMode);
+  else feat(f, "ota_online", "available", "Neue Version von der Installationsseite (GitHub Pages) per HTTPS mit Prüfsumme, Installation auf Klick oder nachts automatisch");
   switch (power::source()) {
     case power::Source::Axp192:
     case power::Source::Axp2101: feat(f, "battery", "available"); break;

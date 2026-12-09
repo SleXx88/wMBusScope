@@ -68,6 +68,8 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 **Netzwerk und Betrieb**
 * WLAN als Client, als eigener Access Point oder beides, mit DHCP oder fester IPv4 Adresse
 * Neue Netzwerkeinstellungen werden zuerst getestet und müssen bestätigt werden. Klappt die Verbindung nicht, kehrt das Gerät von selbst zur letzten funktionierenden Einstellung zurück. Aussperren kann man sich damit nicht.
+* Firmware-Update über die Weboberfläche mit Prüfung der Datei und automatischer Rückkehr zur vorherigen Version, falls die neue nicht sauber startet
+* Online-Update: sucht selbst nach neuen Versionen, Installation per Klick, aus Home Assistant oder nachts automatisch
 * Wiederherstellung jederzeit über USB, abgesicherter Modus nach wiederholten Abstürzen, Watchdog bleibt aktiv
 
 ## Was es nicht kann
@@ -75,7 +77,6 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 * Es sendet nicht. Zähler lassen sich damit weder auslesen noch umstellen, und das ist Absicht.
 * Verschlüsselte Zähler bleiben ohne den passenden Schlüssel verschlüsselt. Es gibt keine Schlüsselsuche und keinen Umweg.
 * Der Modus S1 (868,30 MHz) ist noch nicht eingebaut.
-* Updates gehen derzeit nur über USB, nicht über das Netzwerk.
 * Es ist kein geeichtes Messgerät. Für die Abrechnung zählt weiterhin der Zähler selbst.
 
 ## Unterstützte Hardware
@@ -205,20 +206,44 @@ Updates gehen genauso, deine Einstellungen und Zähler bleiben dabei erhalten. D
 
 Mit Safari sowie auf iPhone und iPad geht die Installation nicht. Auf Android soll sie mit aktuellem Chrome möglich sein, das haben wir nicht getestet. Für die Weboberfläche des fertigen Geräts gilt das alles nicht, die läuft auch auf dem Handy.
 
+### Update über die Weboberfläche
+
+Ab 1.0.0-beta.7 geht ein Update auch ohne USB: Unter **System > Firmware-Update** die Datei `…-firmware.bin` für dein Board aus den [Releases](https://github.com/SleXx88/wMBusScope/releases) wählen und installieren. Die Seite prüft vorher, ob die Datei passt. Der Funkempfang ruht dabei etwa eine Minute, danach startet das Gerät neu. Startet die neue Version nicht sauber, kehrt das Gerät von selbst zur vorherigen zurück. Mit dem Kommandozeilenwerkzeug geht es auch:
+```
+python tools/wmbusscope.py update --host 192.168.x.y --file wmbusscope-<version>-heltec-v4-firmware.bin
+```
+Die Datei wird nicht auf eine Signatur geprüft. Nimm deshalb nur Dateien aus den Releases oder eigene Builds.
+
+### Online-Update
+
+Ab 1.0.0-beta.7 sucht das Gerät alle 12 Stunden selbst nach einer neuen Version. Es fragt dazu die Datei `update.json` auf der [Installationsseite](https://slexx88.github.io/wMBusScope/) ab. Eine neue Version erscheint unter **System > Firmware-Update**, auf der Systemseite des Displays und in Home Assistant als Update-Entität „Firmware“. Installiert wird sie mit einem Klick, in der Weboberfläche oder in Home Assistant. Wer möchte, lässt das Gerät neue Versionen zu einer festen Stunde in der Nacht selbst installieren. Das passiert nur mit gültiger Uhrzeit und nie mit einer Version, die schon einmal zurückgenommen wurde.
+
+* Der Download läuft über HTTPS mit Prüfung des Zertifikats. Das Gerät vergleicht Größe und SHA-256 mit `update.json` und prüft danach dasselbe wie beim Update aus einer Datei.
+* Eine Signatur gibt es auch hier nicht. Wer das GitHub-Konto übernähme, könnte eine eigene Firmware verteilen.
+* „Auch Beta-Versionen“ bietet Vorabversionen an. Auf einer Beta-Firmware ist das von Anfang an eingeschaltet.
+* Die Suche lässt sich ausschalten. Ohne Internetzugang läuft alles andere normal weiter. Bei jeder Suche sieht GitHub die IP-Adresse deines Internetanschlusses.
+* Für HTTPS braucht das Gerät rund 64 KB freien Arbeitsspeicher. Boards mit klassischem ESP32 ohne PSRAM haben das oft nicht. Dann suchen und laden nicht das Gerät, sondern dein Browser („Über diesen Browser suchen“). Das geht auch, wenn das Gerät selbst keinen Internetzugang hat. Automatik und Anzeige in Home Assistant gibt es auf diesem Weg nicht.
+
+```
+python tools/wmbusscope.py update --host 192.168.x.y --check
+python tools/wmbusscope.py update --host 192.168.x.y --online
+python tools/wmbusscope.py update --host 192.168.x.y --set '{"auto_install":true,"auto_hour":3}'
+```
+
 ### Von Hand flashen
 
-Wer die Seite nicht nutzen kann oder will, nimmt die Dateien aus den [Releases](https://github.com/SleXx88/wMBusScope/releases). Für jedes Board gibt es drei, für selbst gebaute Geräte heißen sie `eigenbau-esp32` und `eigenbau-esp32s3`:
+Wer die Seite nicht nutzen kann oder will, nimmt die Dateien aus den [Releases](https://github.com/SleXx88/wMBusScope/releases). Für jedes Board gibt es zwei, für selbst gebaute Geräte heißen sie `eigenbau-esp32` und `eigenbau-esp32s3`. Die Weboberfläche steckt seit 1.0.0-beta.7 in der Firmware:
 
 | Datei | Adresse | Wofür |
 |---|---|---|
 | `…-komplett.bin` | `0x0` | Erstinstallation, setzt alle Einstellungen zurück |
-| `…-firmware.bin` | `0x10000` | Update, Einstellungen und Zähler bleiben erhalten |
-| `…-web.bin` | siehe `FLASHEN.txt` | Weboberfläche, gehört zu jeder Installation und jedem Update dazu |
+| `…-firmware.bin` | `0x10000` | Update über USB oder die Weboberfläche, Einstellungen und Zähler bleiben erhalten |
 
 Geflasht wird mit esptool (`python -m pip install esptool`). Die genauen Befehle je Board stehen in der Datei `FLASHEN.txt` im Release, für den Heltec V4 sieht die Erstinstallation zum Beispiel so aus:
 ```
-python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-1.0.0-beta.6-heltec-v4-komplett.bin 0xef0000 wmbusscope-1.0.0-beta.6-heltec-v4-web.bin
+python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-<version>-heltec-v4-komplett.bin
 ```
+Für ein Update über USB vorher den Bereich `0xe000` löschen (`erase_region 0xe000 0x2000`), sonst startet ein Gerät, das schon einmal über die Weboberfläche aktualisiert wurde, weiter die alte Firmware. `FLASHEN.txt` enthält beide Befehle.
 
 ### Selbst bauen
 
@@ -245,11 +270,7 @@ Dann Firmware bauen und flashen, hier für den Heltec V4 an COM8 (für den T3 V1
 pio run -e heltec_v4_sx1262 -t upload --upload-port COM8
 ```
 
-Danach die Weboberfläche bauen und ins Dateisystem des Boards laden:
-```
-python tools/build_web.py
-pio run -e heltec_v4_sx1262 -t uploadfs --upload-port COM8
-```
+Die Weboberfläche wird dabei automatisch aus `web/` gebaut und in die Firmware gelegt, ein eigener Schritt dafür entfällt.
 
 Die Namen aller Umgebungen stehen in der Tabelle unter [Unterstützte Hardware](#unterstützte-hardware). Für selbst gebaute Geräte sind es `custom_esp32` und `custom_esp32s3`.
 
@@ -295,7 +316,7 @@ Mehr zur Einrichtung und zur Wiederherstellung, falls etwas schiefgeht: [docs/NE
 2. In Home Assistant muss die MQTT Integration mit demselben Broker verbunden sein. Das Gerät wMBusScope und je eigenem Zähler ein weiteres Gerät erscheinen dann von selbst, sobald der Zähler nach dem Start sein erstes Telegramm geschickt hat.
 3. Der Zählerstand kommt in m³ als `total_increasing` und lässt sich im Energie Dashboard als Wasserzähler eintragen. Tages und Monatsverbrauch bekommst du über den Helfer „Verbrauchszähler“ (Utility Meter).
 
-Neben dem Zählerstand gibt es Signalstärke, letzten Empfang, Empfangszähler und den Onlinezustand. Bei einem Decoderfehler meldet das Gerät den Fehler, statt eine Null zu schicken. Über MQTT gehen nur eigene Zähler, nie Geräte aus der Nachbarschaft. MQTT läuft ohne TLS und ist deshalb für das lokale Netz gedacht.
+Neben dem Zählerstand gibt es Signalstärke, letzten Empfang, Empfangszähler und den Onlinezustand. Beim Gerät selbst zeigt die Entität „Firmware“ an, ob es eine neue Version gibt, und installiert sie auf Knopfdruck (siehe Online-Update). Bei einem Decoderfehler meldet das Gerät den Fehler, statt eine Null zu schicken. Über MQTT gehen nur eigene Zähler, nie Geräte aus der Nachbarschaft. MQTT läuft ohne TLS und ist deshalb für das lokale Netz gedacht.
 
 ## Verschlüsselte Zähler
 
@@ -370,7 +391,7 @@ Tests laufen auf dem Board selbst:
 pio test -e t3_v1_6_sx1276 --upload-port COM7 --test-port COM7
 ```
 
-Release-Dateien für alle Boards baut `tools/make_release.py` nach `dist/`. Daraus erzeugt `tools/make_installer.py` die Installationsseite, bei einem Release macht das GitHub von selbst. `tools/build_web.py` komprimiert die Weboberfläche und prüft dabei, ob jede Route der Firmware in `docs/openapi.yaml` beschrieben ist. Für Netzlasttests gegen den laufenden Empfang gibt es `tools/load_test.py`, für Abstürze `tools/crash_capture.py`, das den Backtrace gleich dekodiert. Die Bilder in diesem README entstehen mit `tools/doc_screenshots.py`, das persönliche Daten vor der Aufnahme ausblendet.
+Release-Dateien für alle Boards baut `tools/make_release.py` nach `dist/`. Daraus erzeugt `tools/make_installer.py` die Installationsseite, bei einem Release macht das GitHub von selbst. `tools/build_web.py` komprimiert die Weboberfläche für die Firmware und prüft dabei, ob jede Route der Firmware in `docs/openapi.yaml` beschrieben ist. Für Netzlasttests gegen den laufenden Empfang gibt es `tools/load_test.py`, für Abstürze `tools/crash_capture.py`, das den Backtrace gleich dekodiert. Die Bilder in diesem README entstehen mit `tools/doc_screenshots.py`, das persönliche Daten vor der Aufnahme ausblendet.
 
 Fehler und Ideen gerne als [Issue](https://github.com/SleXx88/wMBusScope/issues). Wer einen Zähler hat, der noch nicht richtig erkannt wird, hilft am meisten mit Hersteller, Modell und einem Telegramm aus der Detailansicht. Bitte vorher prüfen, dass es wirklich der eigene Zähler ist.
 

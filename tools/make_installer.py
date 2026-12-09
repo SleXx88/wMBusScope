@@ -12,6 +12,8 @@ import urllib.request
 
 from make_release import BOARDS, ROOT, version
 
+# Repository of the releases (link in update.json); GitHub Actions sets GITHUB_REPOSITORY.
+REPO = os.environ.get("GITHUB_REPOSITORY", "SleXx88/wMBusScope")
 # Name in the manifests. Must be the firmware name the device reports over Improv
 # (src/api/improv_serial.cpp), otherwise ESP Web Tools treats an update as a new installation.
 NAME = "wMBusScope"
@@ -60,7 +62,6 @@ def trim(data):
 def split(base, files):
     """Family and parts [(suffix, offset, data)] of one board."""
     full = open(os.path.join(files, base + "-komplett.bin"), "rb").read()
-    web = open(os.path.join(files, base + "-web.bin"), "rb").read()
     fw = open(os.path.join(files, base + "-firmware.bin"), "rb").read()
     for chip, (family, boot) in CHIPS.items():
         if full[boot] == 0xE9 and struct.unpack_from("<H", full, boot + 12)[0] == chip:
@@ -69,14 +70,12 @@ def split(base, files):
         sys.exit(f"{base}: unknown chip")
     table = full[0x8000:0x8C00]
     parts = {name: (ptype, sub, off, size) for name, ptype, sub, off, size in partitions(table)}
-    # The web interface lies in the last spiffs partition, like uploadfs and make_release.py do it.
-    fs = [(off, size) for ptype, sub, off, size in parts.values() if (ptype, sub) == (1, 0x82)][-1]
-    if parts["nvs"][2] != NVS or NVS + parts["nvs"][3] != NVS_END or parts["app0"][2] != APP or len(web) != fs[1]:
+    if parts["nvs"][2] != NVS or NVS + parts["nvs"][3] != NVS_END or parts["app0"][2] != APP:
         sys.exit(f"{base}: unexpected partition table {parts}")
     if full[APP:APP + len(fw)] != fw or full[NVS:NVS_END].strip(b"\xff"):
         sys.exit(f"{base}: complete image and firmware do not belong together")
     return family, [("bootloader", boot, trim(full[boot:0x8000])), ("partitions", 0x8000, trim(table)),
-                    ("boot", NVS_END, full[NVS_END:APP]), ("firmware", APP, fw), ("web", fs[0], web)]
+                    ("boot", NVS_END, full[NVS_END:APP]), ("firmware", APP, fw)]
 
 
 def check_sums(files):
@@ -103,6 +102,7 @@ def main():
     os.makedirs(a.out)
     tools = web_tools(a.out)
     groups = {}  # page entry -> [description, status, builds]; both self-built images share one entry
+    updates = {}  # env (= board id in the image descriptor) -> firmware file for the online update
     for env, (name, desc, status) in BOARDS.items():
         base = f"wmbusscope-{ver}-{name}"
         if not os.path.exists(os.path.join(files, base + "-komplett.bin")):
@@ -113,6 +113,9 @@ def main():
         for suffix, off, data in parts:
             open(os.path.join(a.out, f"{base}-{suffix}.bin"), "wb").write(data)
             build["parts"].append({"path": f"{base}-{suffix}.bin", "offset": off})
+            if suffix == "firmware":
+                updates[env] = {"file": f"{base}-{suffix}.bin", "size": len(data),
+                                "sha256": hashlib.sha256(data).hexdigest()}
         key = "eigenbau" if env.startswith("custom_") else name
         g = groups.setdefault(key, ["Selbstgebautes Gerät (ESP32 oder ESP32-S3 mit Funkmodul)" if key == "eigenbau"
                                     else desc, status, []])
@@ -124,6 +127,10 @@ def main():
         json.dump({"name": NAME, "version": ver, "new_install_prompt_erase": True, "new_install_improv_wait_time": 15,
                    "builds": builds}, open(os.path.join(a.out, f"manifest-{key}.json"), "w", newline="\n"), indent=1)
         options.append(f'    <option value="{key}" data-status="{html.escape(status)}">{html.escape(desc)}</option>')
+    # Read by the devices for the online update (D59). Field names are the firmware's contract.
+    json.dump({"schema": 1, "name": NAME, "version": ver, "prerelease": "-" in ver,
+               "release_url": f"https://github.com/{REPO}/releases/tag/v{ver}", "boards": updates},
+              open(os.path.join(a.out, "update.json"), "w", newline="\n"), indent=1)
     page = open(os.path.join(ROOT, "installer", "index.html"), encoding="utf-8").read()
     for k, v in {"VERSION": ver, "TOOLS_VERSION": TOOLS_VERSION, "TOOLS": tools, "OPTIONS": "\n".join(options)}.items():
         page = page.replace("{{" + k + "}}", v)

@@ -1,20 +1,20 @@
 """Builds the release files for all boards into dist/<version>/.
 
-Per board three files:
+Per board two files (the web interface is part of the firmware since D58):
   wmbusscope-<version>-<board>-komplett.bin  at 0x0       first install (bootloader, partitions,
                                                           firmware; erases the settings in NVS)
-  wmbusscope-<version>-<board>-firmware.bin  at 0x10000   update, settings are kept
-  wmbusscope-<version>-<board>-web.bin       at the web   web interface (LittleFS)
-                                             partition
-plus SHA256SUMS.txt and FLASHEN.txt with the esptool commands.
+  wmbusscope-<version>-<board>-firmware.bin  at 0x10000   update over the web interface or USB,
+                                                          settings are kept
+plus SHA256SUMS.txt and FLASHEN.txt with the esptool commands. A USB update first erases
+otadata (0xe000): after an update over the network the device may run from app1, and the
+bootloader only returns to app0 when otadata is empty.
 
 Flash mode, frequency and size are taken from PlatformIO's own upload command, so the files
 behave exactly like `pio run -t upload`.
 
-    python tools/build_web.py
     python tools/make_release.py [--env heltec_v4_sx1262 ...]
 """
-import argparse, hashlib, os, re, shutil, struct, subprocess, sys
+import argparse, hashlib, os, re, shutil, subprocess, sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 PIO = os.path.expanduser(r"~\.platformio\penv\Scripts\pio.exe") if os.name == "nt" else "pio"
@@ -96,19 +96,6 @@ def flash_args(env):
     return chip, mode, freq, size, images
 
 
-def fs_offset(env):
-    """Offset of the last spiffs-type data partition (where uploadfs writes the web interface)."""
-    data = open(os.path.join(ROOT, ".pio", "build", env, "partitions.bin"), "rb").read()
-    off = None
-    for i in range(0, len(data), 32):
-        magic, ptype, sub, o, _size = struct.unpack_from("<HBBII", data, i)
-        if magic != 0x50AA:
-            break
-        if ptype == 1 and sub == 0x82:
-            off = o
-    return off
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--env", nargs="*", default=list(BOARDS))
@@ -125,9 +112,6 @@ def main():
         print(f"== {env}")
         run([PIO, "run", "-e", env])
         chip, mode, freq, size, images = flash_args(env)
-        # after flash_args: a changed configuration makes PlatformIO clear the build folder
-        run([PIO, "run", "-e", env, "-t", "buildfs"])
-        build = os.path.join(ROOT, ".pio", "build", env)
         app = next(p for o, p in images if int(o, 16) == 0x10000)
         base = f"wmbusscope-{ver}-{name}"
         full = os.path.join(out, base + "-komplett.bin")
@@ -139,12 +123,14 @@ def main():
             if f.read(1) != b"\xe9":  # ESP image magic: the bootloader must be in the merged file
                 sys.exit(f"{env}: no bootloader at 0x{boot:x} in {full}")
         shutil.copy(app, os.path.join(out, base + "-firmware.bin"))
-        shutil.copy(os.path.join(build, "littlefs.bin"), os.path.join(out, base + "-web.bin"))
-        fs = fs_offset(env)
+        if open(app, "rb").read().count(b"WMBSIMG1") != 1:  # image descriptor for the update check (D58)
+            sys.exit(f"{env}: image descriptor missing in {app}")
         howto += [f"{desc}, {status}", f"  Erstinstallation (setzt alle Einstellungen zurück):",
-                  f"    python -m esptool --chip {chip} --baud 921600 write_flash 0x0 {base}-komplett.bin 0x{fs:x} {base}-web.bin",
-                  f"  Update (Einstellungen und Zähler bleiben):",
-                  f"    python -m esptool --chip {chip} --baud 921600 write_flash 0x10000 {base}-firmware.bin 0x{fs:x} {base}-web.bin", ""]
+                  f"    python -m esptool --chip {chip} --baud 921600 write_flash 0x0 {base}-komplett.bin",
+                  f"  Update über USB (Einstellungen und Zähler bleiben):",
+                  f"    python -m esptool --chip {chip} erase_region 0xe000 0x2000",
+                  f"    python -m esptool --chip {chip} --baud 921600 write_flash 0x10000 {base}-firmware.bin",
+                  f"  Update über die Weboberfläche: System > Firmware-Update, Datei {base}-firmware.bin", ""]
     open(os.path.join(out, "FLASHEN.txt"), "w", encoding="utf-8", newline="\n").write("\n".join(howto))
     sums = []
     for f in sorted(os.listdir(out)):

@@ -88,7 +88,9 @@ HTTP_ROUTES = {
     "network_set": ("PUT", "/network"), "network_scan": ("POST", "/network/scan"),
     "network_confirm": ("POST", "/network/confirm"), "network_rollback": ("POST", "/network/rollback"),
     "network_reset": ("POST", "/network/reset"), "job": ("GET", "/jobs/{id}"), "storage": ("GET", "/storage"),
-    "restart": ("POST", "/system/restart"), "devices": ("GET", "/devices"), "devices_clear": ("DELETE", "/devices"),
+    "restart": ("POST", "/system/restart"), "ota_status": ("GET", "/system/update"),
+    "ota_check": ("POST", "/system/update/check"), "ota_install": ("POST", "/system/update/install"),
+    "ota_online_set": ("PUT", "/system/update/online"), "devices": ("GET", "/devices"), "devices_clear": ("DELETE", "/devices"),
     "discovery_set": ("PUT", "/discovery"), "access": ("GET", "/access"), "access_set": ("PUT", "/access"),
     "mqtt": ("GET", "/mqtt"), "mqtt_set": ("PUT", "/mqtt"), "mqtt_test": ("POST", "/mqtt/test"),
     "display": ("GET", "/display"), "display_set": ("PUT", "/display"),
@@ -716,6 +718,135 @@ def cmd_sd(args) -> int:
     return EXIT_OK
 
 
+def update_online(args) -> int:
+    """Online update (D59): --check, --online or --set '<json>'."""
+    if args.set:
+        try:
+            cargs = json.loads(args.set)
+        except ValueError as e:
+            emit({"error": {"code": "usage", "message": f"--set needs JSON: {e}"}}, args.json)
+            return EXIT_USAGE
+        return device_call(args, "ota_online_set", cargs)
+    client = make_client(args)
+    try:
+        before = client.request("system").get("data", {})
+        resp = client.request("ota_install" if args.online else "ota_check")
+        if not resp.get("ok"):
+            emit({"error": resp.get("error")}, args.json)
+            return EXIT_DEVICE
+        t0 = time.monotonic()
+        st = {}
+        while time.monotonic() - t0 < 240:
+            time.sleep(1)
+            try:
+                r = client.request("ota_status")
+            except TransportError:
+                break  # device restarts
+            st = r.get("data", {})
+            if st.get("state") == "restarting":
+                break
+            if st.get("online", {}).get("state") == "idle" and st.get("state") not in ("receiving", "verifying"):
+                emit(st.get("online"), args.json)
+                err = st["online"].get("error")
+                return EXIT_DEVICE if err and (args.online or err.get("during") == "check") else EXIT_OK
+    finally:
+        client.close()
+    if not args.online:
+        emit({"error": {"code": "timeout", "message": "no result within 4 minutes"}}, args.json)
+        return EXIT_TRANSPORT
+    new_version = (st.get("online", {}).get("latest") or {}).get("version")
+    if args.no_wait:
+        emit({"result": "restarting", "version": new_version}, args.json)
+        return EXIT_OK
+    time.sleep(4)
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        try:
+            c = make_client(args)
+            try:
+                s = c.request("system")
+            finally:
+                c.close()
+            d = s.get("data", {})
+            if s.get("ok") and d.get("boot_id") and d.get("boot_id") != before.get("boot_id"):
+                ok = d.get("firmware") == new_version
+                emit({"result": "ok" if ok else "rolled_back", "running": d.get("firmware"), "expected": new_version,
+                      "total_s": round(time.monotonic() - t0, 1)}, args.json)
+                return EXIT_OK if ok else EXIT_DEVICE
+        except TransportError:
+            pass
+        time.sleep(2)
+    emit({"error": {"code": "timeout", "message": "device did not come back within 2 minutes"}}, args.json)
+    return EXIT_TRANSPORT
+
+
+def cmd_update(args) -> int:
+    """Firmware update over the network (D58/D59): status, a firmware file, or online."""
+    if args.check or args.online or args.set:
+        if args.file:
+            print("--file cannot be combined with --check/--online/--set", file=sys.stderr)
+            return EXIT_USAGE
+        return update_online(args)
+    if not args.file:
+        return device_call(args, "ota_status")
+    if not args.host:
+        print("update needs --host (HTTP)", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        data = open(args.file, "rb").read()
+    except OSError as e:
+        emit({"error": {"code": "file", "message": str(e)}}, args.json)
+        return EXIT_USAGE
+    i = data.find(b"WMBSIMG1")
+    if data[:1] != b"\xe9" or i < 0:
+        emit({"error": {"code": "invalid_image", "message": "not a wMBusScope firmware file (use ...-firmware.bin)"}}, args.json)
+        return EXIT_USAGE
+    new_version = data[i + 44:i + 76].split(b"\0")[0].decode(errors="replace")
+    base = (args.host if args.host.startswith("http") else "http://" + args.host).rstrip("/") + "/api/v1"
+    client = HttpClient(args.host, timeout=max(args.timeout, 5))
+    before = client.request("system").get("data", {})
+    req = urllib.request.Request(base + "/system/update", data=data, method="POST")
+    req.add_header("Content-Type", "application/octet-stream")
+    tok = load_token()
+    if tok:
+        req.add_header("Authorization", "Bearer " + tok)
+    t0 = time.monotonic()
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            body = json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read() or b"{}").get("error", {})
+        except ValueError:
+            err = {"code": f"http_{e.code}"}
+        emit({"error": err}, args.json)
+        return EXIT_DEVICE
+    except (urllib.error.URLError, OSError) as e:
+        emit({"error": {"code": "upload_failed", "message": str(e)}}, args.json)
+        return EXIT_TRANSPORT
+    upload_s = round(time.monotonic() - t0, 1)
+    if args.no_wait:
+        emit({"uploaded": len(data), "upload_s": upload_s, "status": body}, args.json)
+        return EXIT_OK
+    # Wait for the new boot.
+    time.sleep(4)
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        try:
+            s = HttpClient(args.host, timeout=3).request("system")
+            d = s.get("data", {})
+            if s.get("ok") and d.get("boot_id") and d.get("boot_id") != before.get("boot_id"):
+                ok = d.get("firmware") == new_version
+                emit({"result": "ok" if ok else "rolled_back", "running": d.get("firmware"), "expected": new_version,
+                      "bytes": len(data), "upload_s": upload_s, "total_s": round(time.monotonic() - t0, 1)}, args.json)
+                return EXIT_OK if ok else EXIT_DEVICE
+        except TransportError:
+            pass
+        time.sleep(2)
+    emit({"error": {"code": "timeout", "message": "device did not come back within 2 minutes"}}, args.json)
+    return EXIT_TRANSPORT
+
+
 def cmd_mail(args) -> int:
     """E-mail reports: status, settings (JSON; password only interactively),
     test mail, report preview."""
@@ -964,6 +1095,13 @@ def main(argv=None) -> int:
     sd.add_argument("--output", help="target file for download")
     sd.add_argument("--yes", action="store_true", help="format without the interactive question")
 
+    up = add("update", "firmware update: status, --file ...-firmware.bin --host IP, or online: --check / --online / --set JSON")
+    up.add_argument("--file", help="firmware file (wmbusscope-<version>-<board>-firmware.bin)")
+    up.add_argument("--check", action="store_true", help="online: look for a new version now")
+    up.add_argument("--online", action="store_true", help="online: download and install the newest version")
+    up.add_argument("--set", metavar="JSON", help="""online settings, e.g. '{"check":true,"beta":true,"auto_install":false,"auto_hour":3}'""")
+    up.add_argument("--no-wait", action="store_true", help="do not wait for the restart")
+
     hi = add("history", "consumption history of an own meter from the SD card")
     hi.add_argument("meter_id")
     hi.add_argument("--month", action="store_true", help="per month instead of per day")
@@ -1065,6 +1203,8 @@ def main(argv=None) -> int:
             return cmd_sd(args)
         if c == "mail":
             return cmd_mail(args)
+        if c == "update":
+            return cmd_update(args)
         if c == "history":
             a = {"meter_id": args.meter_id, "resolution": "month" if args.month else "day"}
             if args.count:

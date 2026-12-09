@@ -4,12 +4,14 @@
 
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
-#include <LittleFS.h>
 #include <esp_heap_caps.h>
 #include <esp_random.h>
 #include <esp_timer.h>
 
 #include "commands.h"
+#include "api/web_assets.h"
+#include "core/ota.h"
+#include "core/ota_online.h"
 #include "board/power.h"
 #include "core/auth.h"
 #include "core/system_info.h"
@@ -39,6 +41,10 @@ constexpr size_t kMaxBody = 2048;
 // Thresholds from the memory plan (no PSRAM: 4 KB block / 12 KB free).
 // Internal RAM only: with PSRAM, MALLOC_CAP_8BIT would include it.
 inline uint32_t heap8Free() { return core::internalFree(); }
+// A TLS session (mail, online update) allocates ~45 KB in bursts: refuse
+// heavy web work meanwhile. The online update keeps its session open during
+// the download, so it only counts while the heap is actually tight.
+inline bool tlsPressure() { return mail::busy() || (ota_online::busy() && heap8Free() < 32 * 1024); }
 inline uint32_t heap8Block() { return core::internalLargestBlock(); }
 // JSON response bodies waiting to be sent (0.9.2). Several browser views
 // loading at once held up to ~6 bodies plus their connections and pushed the
@@ -106,7 +112,8 @@ int statusFor(const char* code) {
       {"validation_failed", 422}, {"confirmation_required", 428}, {"conflict", 409}, {"limit", 409},
       {"busy", 503}, {"hardware_error", 503}, {"storage_error", 500}, {"not_supported", 422},
       {"not_implemented", 501}, {"forbidden", 403}, {"unauthorized", 401}, {"rate_limited", 429},
-      {"too_large", 413}, {"method_not_allowed", 405}, {"low_memory", 503}, {"unavailable", 503}};
+      {"too_large", 413}, {"method_not_allowed", 405}, {"low_memory", 503}, {"unavailable", 503},
+      {"invalid_image", 422}, {"io_error", 500}};
   for (const auto& m : map)
     if (!strcmp(m.c, code)) return m.s;
   return 500;
@@ -202,6 +209,24 @@ bool allowedInSetup(const char* cmd) {
   return net::setupRequired() && (!strcmp(cmd, "network_set") || !strcmp(cmd, "network_scan"));
 }
 
+// Embedded web file (gzip), D58. With etag: answered with 304 while unchanged.
+void sendAsset(AsyncWebServerRequest* req, const WebAsset* a, const char* cache, bool etag) {
+  char tag[24];
+  snprintf(tag, sizeof(tag), "\"%s\"", webAssetsHash());
+  if (etag && req->hasHeader("If-None-Match") && req->getHeader("If-None-Match")->value() == tag) {
+    AsyncWebServerResponse* res = req->beginResponse(304);
+    res->addHeader("Cache-Control", cache);
+    res->addHeader("ETag", tag);
+    req->send(res);
+    return;
+  }
+  AsyncWebServerResponse* res = req->beginResponse(200, a->type, a->gz, a->len);
+  res->addHeader("Content-Encoding", "gzip");
+  res->addHeader("Cache-Control", cache);
+  if (etag) res->addHeader("ETag", tag);
+  req->send(res);
+}
+
 struct Route {
   WebRequestMethodComposite method;
   const char* path;   // relative to /api/v1, "{id}" = one path segment
@@ -256,6 +281,11 @@ const Route kRoutes[] = {
     {HTTP_POST, "/mail/send", "mail_send"},
     {HTTP_GET, "/jobs/{id}", "job"},
     {HTTP_POST, "/system/restart", "restart"},
+    {HTTP_GET, "/system/update", "ota_status"},
+    {HTTP_POST, "/system/update", "!ota_upload"},
+    {HTTP_PUT, "/system/update/online", "ota_online_set"},
+    {HTTP_POST, "/system/update/check", "ota_check"},
+    {HTTP_POST, "/system/update/install", "ota_install"},  // own handler (otaBegin), listed for the route check
     {HTTP_GET, "/access", "access"},
     {HTTP_PUT, "/access", "access_set"},
     {HTTP_GET, "/devices", "devices"},
@@ -343,7 +373,7 @@ class ApiHandler : public AsyncWebHandler {
     const uint32_t rid = ++g_request_id;
     apiCounters().http_requests++;
     // Memory guard: refuse work instead of risking bad_alloc -> abort.
-    if (mail::busy() || heap8Block() < core::resources().web_min_block ||
+    if (tlsPressure() || heap8Block() < core::resources().web_min_block ||
         heap8Free() < core::resources().web_min_free) {
       apiCounters().low_memory_rejects++;
       req->send(503, "application/json", "{\"error\":{\"code\":\"low_memory\",\"message\":\"device is low on memory, retry later\"}}");
@@ -358,10 +388,8 @@ class ApiHandler : public AsyncWebHandler {
     const char* path = req->url().c_str() + 7;  // strip "/api/v1"
     if (!setup && !strcmp(path, "/openapi.json") && req->method() == HTTP_GET) {
       // API description contains no secrets: served without authentication.
-      if (LittleFS.exists("/www/openapi.json.gz") || LittleFS.exists("/www/openapi.json"))
-        req->send(LittleFS, "/www/openapi.json", "application/json");
-      else
-        sendError(req, "not_found", "openapi.json missing in filesystem image", rid);
+      if (const WebAsset* a = findWebAsset("/openapi.json")) sendAsset(req, a, "no-cache", true);
+      else sendError(req, "not_found", "openapi.json missing", rid);
       return;
     }
     char seg[24];
@@ -388,7 +416,7 @@ class ApiHandler : public AsyncWebHandler {
     // Critical actions always need the token; in "open" access mode everything
     // else is available without it (docs/DECISIONS.md D11).
     static const char* const kProtected[] = {"network_set", "network_confirm", "network_rollback", "network_reset",
-                                             "restart",     "access_set",      "meter_key_set",    "meter_key_clear",
+                                             "restart",     "ota_install",     "access_set",      "meter_key_set",    "meter_key_clear",
                                              "hardware_set", "hardware_test",  "hardware_discard", "hardware_reset",
                                              "hardware_sd_set"};
     bool is_protected = false;
@@ -410,6 +438,10 @@ class ApiHandler : public AsyncWebHandler {
       }
     }
 
+    if (!strcmp(route->cmd, "!ota_upload")) {  // reaches here only without a file
+      sendError(req, "invalid_argument", "send the firmware file as multipart/form-data or application/octet-stream", rid);
+      return;
+    }
     if (!strcmp(route->cmd, "!not_implemented")) {
       sendError(req, "not_implemented", "use the continuous SD logging: /storage/files and /storage/download", rid);
       return;
@@ -512,11 +544,8 @@ class SetupHandler : public AsyncWebHandler {
   void handleRequest(AsyncWebServerRequest* req) override {
     const IPAddress ap(net::apAddress());
     if (req->method() == HTTP_GET && req->url() == "/" && req->host() == ap.toString()) {
-      AsyncWebServerResponse* res = LittleFS.exists("/www/setup.html.gz")
-                                        ? req->beginResponse(LittleFS, "/www/setup.html", "text/html")
-                                        : req->beginResponse(500, "text/plain", "setup page missing: flash the web image");
-      res->addHeader("Cache-Control", "no-store");
-      req->send(res);
+      if (const WebAsset* a = findWebAsset("/setup.html")) sendAsset(req, a, "no-store", false);
+      else req->send(500, "text/plain", "setup page missing");
       return;
     }
     // Phones ask for a known address after joining and open the page they are
@@ -528,6 +557,130 @@ class SetupHandler : public AsyncWebHandler {
   }
 };
 #endif
+
+// ---- web interface ---------------------------------------------------------
+// Pages and assets from the firmware. Refused while memory is short or a mail
+// is being sent: onNotFound() then answers 503 "retry" (0.9.15).
+class AssetHandler : public AsyncWebHandler {
+ public:
+  bool canHandle(AsyncWebServerRequest* r) const override {
+    if (r->method() != HTTP_GET) return false;
+    const String& u = r->url();
+    if (u.startsWith("/api/") || u.startsWith("/ws")) return false;
+    if (!findWebAsset(u.c_str())) return false;
+    return !tlsPressure() && heap8Free() >= 12 * 1024;
+  }
+  bool isRequestHandlerTrivial() const override { return true; }
+  void handleRequest(AsyncWebServerRequest* req) override {
+    const WebAsset* a = findWebAsset(req->url().c_str());
+    if (!a) {
+      req->send(404);
+      return;
+    }
+    const bool versioned = strncmp(a->path, "/a/", 3) == 0;
+    heapwatch::note(versioned ? "static:/a/" : "static:/");
+    sendAsset(req, a, versioned ? "public, max-age=31536000, immutable" : "no-cache", !versioned);
+  }
+};
+
+// ---- firmware update (POST /api/v1/system/update, D58) -----------------------
+// The file arrives as multipart/form-data (browser) or as the raw body
+// (application/octet-stream, tools/wmbusscope.py). Same access rule as a
+// restart.
+struct OtaReq {
+  bool started;
+  const char* code;   // refusal or error code, nullptr = fine so far
+  char msg[128];
+};
+
+OtaReq* otaReq(AsyncWebServerRequest* req) {
+  if (!req->_tempObject) {
+    OtaReq* t = static_cast<OtaReq*>(malloc(sizeof(OtaReq)));
+    if (!t) return nullptr;
+    t->started = false;
+    t->code = nullptr;
+    t->msg[0] = 0;
+    req->_tempObject = t;
+  }
+  return static_cast<OtaReq*>(req->_tempObject);
+}
+
+void otaFail(OtaReq* t, const char* code, const char* msg) {
+  t->code = code;
+  strlcpy(t->msg, msg ? msg : code, sizeof(t->msg));
+}
+
+// Data of the upload, in order. `last` after the final byte.
+void otaData(AsyncWebServerRequest* req, const uint8_t* data, size_t len, bool first, bool last) {
+  OtaReq* t = otaReq(req);
+  if (!t || t->code) return;
+  if (first && !t->started) {
+    const char* refuse = nullptr;
+    if (viaSetupWlan(req)) refuse = "forbidden";
+    else if (core::kTokenAuthEnabled && core::authLockedOut()) refuse = "rate_limited";
+    else if (core::kTokenAuthEnabled && !authorized(req)) {
+      core::authRecordFailure();
+      refuse = "unauthorized";
+    } else if (mail::busy()) refuse = "busy";
+    if (refuse) {
+      otaFail(t, refuse, !strcmp(refuse, "busy") ? "E-Mail wird gerade gesendet, bitte gleich noch einmal versuchen."
+                                                 : "Update nicht erlaubt.");
+      return;
+    }
+    const ota::Result r = ota::start(req, req->contentLength());
+    if (r.code) {
+      otaFail(t, r.code, r.message);
+      return;
+    }
+    t->started = true;
+    req->onDisconnect([req]() { ota::abort(req, "Verbindung zum Browser abgebrochen."); });
+  }
+  if (!t->started) return;
+  if (len) {
+    const ota::Result r = ota::write(req, data, len);
+    if (r.code) {
+      otaFail(t, r.code, r.message);
+      return;
+    }
+  }
+  if (last) {
+    const ota::Result r = ota::finish(req);
+    if (r.code) otaFail(t, r.code, r.message);
+  }
+}
+
+void otaBegin() {
+  g_server.on(
+      AsyncURIMatcher::exact("/api/v1/system/update"), HTTP_POST,
+      [](AsyncWebServerRequest* req) {
+        const uint32_t rid = ++g_request_id;
+        apiCounters().http_requests++;
+        OtaReq* t = static_cast<OtaReq*>(req->_tempObject);
+        if (!t) {
+          sendError(req, "invalid_argument", "no firmware file in the request", rid);
+          return;
+        }
+        if (t->code) {
+          sendError(req, t->code, t->msg, rid);
+          return;
+        }
+        if (!ota::restarting()) {  // ended without finish(): incomplete upload
+          if (t->started) ota::abort(req, "Übertragung unvollständig.");
+          sendError(req, "invalid_image", ota::lastError()[0] ? ota::lastError() : "upload incomplete", rid);
+          return;
+        }
+        JsonDocument d;
+        ota::fill(d.to<JsonObject>());
+        d["restarting"] = true;
+        sendJson(req, 200, d);
+      },
+      [](AsyncWebServerRequest* req, const String&, size_t index, uint8_t* data, size_t len, bool final) {
+        otaData(req, data, len, index == 0, final);
+      },
+      [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+        otaData(req, data, len, index == 0, index + len >= total);
+      });
+}
 
 // ---- WebSocket ------------------------------------------------------------
 uint32_t g_ws_seq = 0;
@@ -590,7 +743,7 @@ void wsBroadcast(JsonDocument& d) {
   if (g_ws.count() == 0) return;
   // Allocation failures abort inside the web server: skip UI events while a
   // mail is sent (TLS) or the heap is low; counted as dropped.
-  if (mail::busy() || heap8Free() < 12 * 1024 || d.overflowed()) {
+  if (tlsPressure() || heap8Free() < 12 * 1024 || d.overflowed()) {
     apiCounters().ws_events_dropped++;
     return;
   }
@@ -734,33 +887,21 @@ void httpBegin() {
   });
   g_server.addHandler(&g_ws);
 
+  otaBegin();  // before the API handler: it takes /api/v1/system/update with its body
   g_api = new ApiHandler();
   g_server.addHandler(g_api);
 
-  // Versioned assets (name contains the content hash, tools/build_web.py):
-  // cached by the browser for a year, a reload costs no request at all
-  // (PLAN_HARDWARE 0.6). Must be registered before the "/" handler.
-  g_server.serveStatic("/a/", LittleFS, "/www/a/")
-      .setCacheControl("public, max-age=31536000, immutable")
-      .setFilter([](AsyncWebServerRequest* r) {
-        const bool ok = !mail::busy() && heap8Free() >= 12 * 1024;
-        if (ok && r->url().startsWith("/a/")) heapwatch::note("static:/a/");
-        return ok;
-      });
-  g_server.serveStatic("/", LittleFS, "/www/").setDefaultFile("index.html").setCacheControl("no-cache").setFilter(
-      [](AsyncWebServerRequest* r) {
-        const bool ok = !mail::busy() && heap8Free() >= 12 * 1024;
-        const String& u = r->url();
-        if (ok && !u.startsWith("/api/") && !u.startsWith("/ws") && !u.startsWith("/a/")) heapwatch::note("static:/");
-        return ok;
-      });
+  // Web interface from the firmware (D58). Versioned assets (name contains the
+  // content hash, tools/build_web.py) are cached for a year, index.html is
+  // revalidated by its ETag.
+  g_server.addHandler(new AssetHandler());
   g_server.onNotFound([](AsyncWebServerRequest* r) {
     // Page and assets refused by the memory filter above: "retry", not "not
     // found" (0.9.15: a 404 left the page without its script; index.html
     // reloads itself after a short pause on a failed asset).
     const String& u = r->url();
     if (r->method() == HTTP_GET && (u == "/" || u == "/index.html" || u.startsWith("/a/")) &&
-        (mail::busy() || heap8Free() < 12 * 1024)) {
+        (tlsPressure() || heap8Free() < 12 * 1024)) {
       apiCounters().low_memory_rejects++;
       heapwatch::note("reject_static_503");
       AsyncWebServerResponse* res = r->beginResponse(503, "text/plain", "busy, retry");

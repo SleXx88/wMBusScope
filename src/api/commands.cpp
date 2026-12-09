@@ -7,7 +7,6 @@
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 
-#include <LittleFS.h>
 #include <time.h>
 
 #include "app_context.h"
@@ -18,7 +17,10 @@
 #include "core/system_info.h"
 #include "display/oled.h"
 #include "board/custom_hw.h"
+#include "api/web_assets.h"
 #include "board/power.h"
+#include "core/ota.h"
+#include "core/ota_online.h"
 #include "board/status_led.h"
 #include "mail/mail_service.h"
 #include "mqtt/mqtt_service.h"
@@ -667,7 +669,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     data["token_auth"] = core::kTokenAuthEnabled;
     JsonArray p = data["token_required_for"].to<JsonArray>();
     if (core::kTokenAuthEnabled)
-      for (const char* c : {"network_set", "network_confirm", "network_rollback", "network_reset", "restart", "access_set",
+      for (const char* c : {"network_set", "network_confirm", "network_rollback", "network_reset", "restart", "ota_install", "access_set",
                             "meter_key_set", "meter_key_clear", "hardware_set", "hardware_test", "hardware_discard",
                             "hardware_reset", "hardware_sd_set"})
         p.add(c);
@@ -1014,7 +1016,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     const bool radio_ok = scanner::requestRegDump(d) && d.snap.alive;
     data["radio_task_responds"] = radio_ok;
     data["radio_opmode"] = d.valid ? d.snap.mode : -1;
-    data["littlefs_mounted"] = LittleFS.totalBytes() > 0;
+    data["web_ui_embedded"] = webAssetsCount() > 0;
     data["heap_free"] = ESP.getFreeHeap();
     data["heap_min_free"] = ESP.getMinFreeHeap();
     data["result"] = radio_ok ? "pass" : "fail";
@@ -1179,9 +1181,6 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     return {};
   }
   if (!strcmp(cmd, "storage")) {
-    JsonObject f = data["littlefs"].to<JsonObject>();
-    f["total_bytes"] = LittleFS.totalBytes();
-    f["used_bytes"] = LittleFS.usedBytes();
     storage::fillStatus(data["sd"].to<JsonObject>());
     data["ram_ring"]["capacity"] = scanner::storeCapacity();
     uint32_t o, n;
@@ -1497,6 +1496,21 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     data["stream"] = g_stream;
     return {};
   }
+  if (!strcmp(cmd, "ota_status")) {
+    ota::fill(data);
+    ota_online::fill(data["online"].to<JsonObject>());
+    return {};
+  }
+  if (!strcmp(cmd, "ota_online_set") || !strcmp(cmd, "ota_check") || !strcmp(cmd, "ota_install")) {
+    if (app.safe_mode) return err("unavailable", "safe mode: updates are disabled");
+    ota_online::Result r = !strcmp(cmd, "ota_online_set") ? ota_online::applySettings(args)
+                           : !strcmp(cmd, "ota_check")    ? ota_online::requestCheck()
+                                                          : ota_online::requestInstall();
+    if (r.code) return err(r.code, r.message);
+    if (strcmp(cmd, "ota_online_set") != 0 && accepted) *accepted = true;
+    ota_online::fill(data);
+    return {};
+  }
   if (!strcmp(cmd, "restart")) {
     data["restarting"] = true;
     scheduleRestart(500);  // after the response has been sent
@@ -1506,7 +1520,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     JsonArray a = data["commands"].to<JsonArray>();
     for (const char* c : {"ping", "system", "status", "diagnostics", "stats", "scan_start", "scan_stop", "scan_status",
                           "radio", "radio_profiles", "radio_set", "radio_defaults", "radio_save", "radio_regs", "meters_list",
-                          "meters_add", "meters_remove", "meters_rename", "telegrams", "telegram_get", "stream", "restart",
+                          "meters_add", "meters_remove", "meters_rename", "telegrams", "telegram_get", "stream", "restart", "ota_status", "ota_online_set", "ota_check", "ota_install",
                           "health", "capabilities", "selftest", "logs", "network", "network_set", "network_confirm",
                           "network_rollback", "network_reset", "network_scan", "job", "storage", "auth_show",
                           "auth_rotate_token", "auth_rotate_ap_password", "access", "access_set", "devices",

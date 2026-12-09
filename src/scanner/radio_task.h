@@ -45,6 +45,10 @@ bool requestProfile(const radio::ProfileParams* p, uint32_t wait_ms = 500);
 
 RadioStatus radioStatus();
 
+// Interruption caused outside the radio task (firmware update), counted with
+// the other receive gaps.
+void noteGap(const char* reason, uint32_t dur_ms);
+
 // Processor: carrier offset of a frame with valid CRC, passed on to the driver.
 void noteValidOffset(int32_t hz);
 

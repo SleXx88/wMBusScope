@@ -1444,3 +1444,87 @@ nicht), Ladeeinstellungen per Weboberfläche, Abschalten über die PWR-Taste des
 
 **Status:** `build passed`. Die Pinbelegung des SX1276-Profils deckt sich mit dem Bericht aus Issue 6, das Profil selbst
 lief noch nicht auf einem T-Beam.
+
+## D58 – Firmware-Update über die Weboberfläche, Weboberfläche in der Firmware (2026-12-09, Nutzerwunsch)
+
+**Anlass:** Updates gingen nur über USB („Was es nicht kann“ in der README). Für ein Gerät im Keller oder im
+Zählerschrank ist das umständlich. Der Nutzer hat das Update über das Netzwerk als nächsten Schritt gewählt.
+
+**Entscheidung:**
+
+* Die Weboberfläche ist jetzt Teil der Firmware. `tools/pio_web_embed.py` baut sie bei jedem Build aus `web/` und
+  `docs/openapi.yaml` (über `tools/build_web.py`) und legt sie als gzip-Arrays in die Firmware (Boards etwa 97 KB,
+  Eigenbau mit Einrichtungsseiten etwa 108 KB). Damit gibt es nur noch eine Datei für ein Update, Firmware und
+  Oberfläche passen immer zusammen, und der Rückfall auf die vorherige Version nimmt beides mit zurück. Die
+  LittleFS-Partition bleibt in der Tabelle, damit sich die Speicheraufteilung nicht ändert, wird aber nicht mehr
+  benutzt. `…-web.bin` und `uploadfs` entfallen. `index.html` hat ein ETag (Hash aller Dateien), die versionierten
+  Dateien unter `/a/` bleiben ein Jahr im Browser-Cache.
+* `POST /api/v1/system/update` nimmt die Datei `…-firmware.bin` als Rohdaten (CLI) oder als Formular-Upload an und
+  schreibt sie mit der Arduino-Update-Bibliothek in den freien App-Bereich. Vor dem ersten Schreibzugriff prüft die
+  Firmware den Kopf (ESP-Abbild, Chiptyp, Anwendungsbeschreibung), während des Empfangs sucht sie die Abbildkennung
+  `WMBSIMG1` mit Board (= PlatformIO-Umgebung), Version, Chip und Speicheraufteilung. Erst wenn Kennung und Board
+  passen und ESP-IDF Länge, Prüfsumme und SHA-256 bestätigt hat, wird der Startbereich umgestellt. Dieselben
+  Prüfungen laufen schon im Browser, bevor etwas gesendet wird.
+* Während des Uploads ruht der Funkempfang (Zustand MAINTENANCE, Lücke `firmware_update` in der Statistik). Flash
+  löschen und schreiben blockiert den Cache, ein Empfang daneben wäre ohnehin lückenhaft. Bricht die Übertragung ab
+  oder passt die Datei nicht, läuft der Empfang sofort weiter. Die Displayseite zeigt den Fortschritt.
+* Rückfall: Der Bootloader des Arduino-Kerns kann zurückrollen (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). Die neue
+  Firmware bleibt „in Prüfung“, bis sie 60 s mit funktionierendem Funkchip gelaufen ist. Stürzt sie vorher ab oder
+  wird neu gestartet, startet der Bootloader die vorherige. Findet sie den Funkchip nicht, den die vorherige gefunden
+  hat, geht sie selbst zurück. Das Ergebnis steht in NVS (`ms_ota`) und auf der Systemseite.
+* Zugriff wie beim Neustart: Mit Token-Prüfung (D11) braucht das Update das Token, in dieser Firmware ist sie nach D24
+  abgeschaltet. Über das offene Einrichtungs-WLAN des Eigenbaus geht kein Update.
+* USB-Update nach einem Netzwerk-Update: Das Gerät kann dann aus `app1` laufen. `pio run -t upload` und die
+  Installationsseite schreiben `otadata` mit, von Hand muss vor `write_flash 0x10000` der Bereich `0xe000` gelöscht
+  werden (steht in `FLASHEN.txt`).
+
+**Bewusst nicht:** Signaturprüfung (bräuchte Secure Boot oder eigene Schlüsselverwaltung; ohne sie wäre eine
+„Signatur“ nur eine Prüfsumme), Update von einer URL oder automatische Suche nach neuen Versionen (die Firmware soll
+ohne Internet auskommen), Update älterer Versionen als 1.0.0-beta.7 über das Netzwerk (ihnen fehlt die Kennung).
+
+**Grenze:** Wer im LAN das Gerät neu starten darf, darf auch eine Firmware einspielen. Bei abgeschalteter
+Token-Prüfung ist das jeder im lokalen Netz. Für den Betrieb heißt das wie bisher: nur in einem vertrauenswürdigen
+Netz, kein Portforwarding.
+
+## D59 – Online-Update von der Installationsseite (2026-12-09, Nutzerwunsch)
+
+**Entscheidung:** Das Gerät sucht selbst nach neuen Versionen und installiert sie auf Wunsch.
+
+- **Quelle:** `update.json` auf der Installationsseite (GitHub Pages), geschrieben von `tools/make_installer.py` beim
+  Release: Version, Vorabversion ja/nein, Link zu den Release-Notizen und je PlatformIO-Environment (= Kennung im
+  Abbild) Dateiname, Größe und SHA-256 der `…-firmware.bin`, die auf derselben Seite liegt. Kein Zugriff auf die
+  GitHub-API (Ratenlimit, Weiterleitungen auf andere Hosts), kein zusätzlicher Dienst. Adresse fest in der Firmware
+  (`MS_UPDATE_URL`, für Tests per Build-Flag änderbar), nicht über die API einstellbar.
+- **Wann:** erste Suche 2–10 Minuten nach dem Verbinden mit dem WLAN, danach alle 12 Stunden plus bis zu 30 Minuten
+  Zufall je Gerät; nach einem Fehler nach einer Stunde. Abschaltbar, eine Suche von Hand geht immer.
+- **Installieren:** nur auf Klick (Weboberfläche, CLI, Home-Assistant-Update-Entität über `<base>/update/install`).
+  Automatisch nur, wenn eingeschaltet: zur gewählten Stunde, nur mit synchronisierter Uhr, je Version höchstens
+  einmal am Tag, nie eine Version, die auf diesem Gerät zurückgenommen wurde. Ein Update unterbricht den Empfang und
+  soll bei einem Messgerät nicht unbemerkt passieren, deshalb ist das aus.
+- **Beta-Versionen:** Schalter „Auch Beta-Versionen“. Standard: eingeschaltet, wenn die laufende Firmware selbst eine
+  Beta ist, sonst aus. Vergleich nach Semantic Versioning (eine Version ist neuer als ihre Vorabversionen).
+- **Prüfungen:** HTTPS mit Zertifikatsprüfung gegen das eingebaute CA-Paket (dasselbe wie für E-Mail, die
+  TLS-Verbindung liegt jetzt gemeinsam in `src/core/tls_conn.h`); Größe und SHA-256 müssen zu `update.json` passen,
+  die Version im Abbild zur Version in `update.json` (sonst würde das Gerät nach jedem Neustart erneut
+  installieren). Danach derselbe Weg wie beim Datei-Update (D58): Board, Chip, Abbild, Rückfall bei Fehlstart.
+- **Ablauf im Gerät:** im Arduino-Loop-Task (Kern 1, vorhandener 8-KB-Stack) wie der E-Mail-Versand, also nie
+  gleichzeitig mit ihm. Eine erste Fassung lief in einem eigenen Task auf Kern 0 und löste im schnellen LAN einmal
+  einen Watchdog-Neustart aus: Die Daten kamen lückenlos, die Leerlauf-Task auf Kern 0 lief über 5 s nicht (Test
+  2026-12-09). Zusätzlich gibt der Download nach jedem Block kurz ab. Der Webserver lehnt aufwendige Anfragen ab,
+  solange die TLS-Sitzung offen ist und weniger als 32 KB frei sind.
+- **Arbeitsspeicher:** mbedTLS ist in diesem Arduino-Build mit je 16 KB Empfangs- und Sendepuffer übersetzt und nutzt
+  nur internen RAM; mit Handshake braucht eine Sitzung rund 45 KB. Unter 64 KB freiem internem RAM (oder unter 20 KB am
+  Stück) versucht das Gerät es nicht: Auf dem Eigenbau mit klassischem ESP32 ohne PSRAM (49 KB frei) blieben beim
+  Handshake 304 Bytes übrig. Dann meldet die API `device_fetch: false`, und die Weboberfläche sucht und lädt über den
+  Browser (GitHub Pages erlaubt den Abruf mit `Access-Control-Allow-Origin: *`) und schickt die Datei wie beim
+  Datei-Update. Derselbe Weg hilft, wenn das Gerät selbst keinen Internetzugang hat. Eine eigene SHA-256-Prüfung im
+  Browser gibt es nicht (`crypto.subtle` fehlt auf einer http-Seite); es bleiben HTTPS zum Browser, die Prüfungen im
+  Browser (Größe, Board, Version) und im Gerät (Abbild mit eigener SHA-256).
+- **Speicher:** etwa 16 KB mehr Firmware, da TLS und CA-Paket schon für E-Mail vorhanden waren.
+
+**Bewusst nicht:** Signaturprüfung (bleibt offen, siehe D58), Downgrade auf ältere Versionen, Auswahl einer
+bestimmten Version, eigene Update-Server über die Weboberfläche.
+
+**Datenschutz:** Bei jeder Suche erfährt GitHub die öffentliche IP-Adresse und die Firmwareversion (User-Agent). Die
+Firmware funktioniert ohne Internet unverändert; die Suche ist abschaltbar. Damit bleibt es bei „kein Cloud-Zwang“
+aus der Spezifikation.

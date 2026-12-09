@@ -1,3 +1,4 @@
+#include "core/ota_online.h"
 #include "mail_service.h"
 
 #include <Arduino.h>
@@ -1145,6 +1146,7 @@ void begin() {
 
 void loopOnce() {
   if (!g_started) return;
+  if (ota_online::busy()) return;  // one TLS session at a time (heap); mails wait a few seconds
   const uint32_t now = nowMs();
   if (now - g_last_tick < 2000) return;
   g_last_tick = now;
