@@ -18,6 +18,7 @@
 #include "core/system_info.h"
 #include "display/oled.h"
 #include "board/custom_hw.h"
+#include "board/power.h"
 #include "board/status_led.h"
 #include "mail/mail_service.h"
 #include "mqtt/mqtt_service.h"
@@ -1142,6 +1143,10 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     if (restart) scheduleRestart(500);  // after the response has been sent
     return {};
   }
+  if (!strcmp(cmd, "power")) {
+    power::fill(data, false);
+    return {};
+  }
   if (!strcmp(cmd, "led")) {
     led::fillStatus(data);
     return {};
@@ -1266,6 +1271,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     n["transaction_state"] = net::transactionState();
     data["board_name"] = board::profile().name;
     data["mqtt"]["state"] = mqtt::stateString();
+    power::fill(data["power"].to<JsonObject>(), true);  // 1.0.0-beta.7: battery of the device
     data["heap_free"] = ESP.getFreeHeap();
     data["heap_min_free"] = ESP.getMinFreeHeap();
     // Byte-addressable heap (without IRAM): the limit that matters for buffers.
@@ -1505,7 +1511,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
                           "network_rollback", "network_reset", "network_scan", "job", "storage", "auth_show",
                           "auth_rotate_token", "auth_rotate_ap_password", "access", "access_set", "devices",
                           "devices_clear", "discovery_set", "mqtt", "mqtt_set", "mqtt_test", "display", "display_set",
-                          "display_action", "display_scan", "led", "led_set", "led_action", "hardware",
+                          "display_action", "display_scan", "led", "led_set", "led_action", "power", "hardware",
                           "hardware_set", "hardware_test", "hardware_discard", "hardware_reset", "hardware_sd_set",
                           "storage_set", "storage_action",
                           "storage_format", "storage_files", "history", "mail", "mail_set", "mail_test", "mail_send",

@@ -15,6 +15,7 @@
 
 #include "board_profile.h"
 #include "core/auth.h"
+#include "board/power.h"
 #include "core/gpio_check.h"
 #include "mqtt/mqtt_service.h"
 #include "network/net_manager.h"
@@ -33,11 +34,14 @@ namespace {
 constexpr const char* kNs = "ms_disp";
 // 2 (0.9.14): pages "consumption" and "chart"; version-1 settings get both
 // switched on (same struct layout, see loadConfig).
-constexpr uint8_t kCfgVersion = 2;
+// 3 (1.0.0-beta.7): page "power"; older settings get it switched on. It is
+// only shown on boards with a battery reading.
+constexpr uint8_t kCfgVersion = 3;
 
 enum class Power : uint8_t { AlwaysOn = 0, Timeout = 1, OnDemand = 2 };
-enum Page : uint8_t { PgOverview = 0, PgMeters, PgRadio, PgNetwork, PgSystem, PgConsumption, PgChart, PgCount };
-const char* const kPageKeys[PgCount] = {"overview", "meters", "radio", "network", "system", "consumption", "chart"};
+enum Page : uint8_t { PgOverview = 0, PgMeters, PgRadio, PgNetwork, PgSystem, PgConsumption, PgChart, PgPower, PgCount };
+const char* const kPageKeys[PgCount] = {"overview", "meters", "radio", "network", "system", "consumption", "chart", "power"};
+static_assert(PgCount <= 8, "pages are a uint8_t bit mask");
 constexpr uint8_t kAllPages = (1u << PgCount) - 1;
 // Shown only during the first WLAN setup (no client network configured, AP
 // with the generated password) and then exclusively (D39): logo with name and
@@ -124,7 +128,12 @@ inline uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 10
 bool isPico() { return strstr(ESP.getChipModel(), "PICO") != nullptr; }
 
 // Pin validation: chip-aware rules in core/gpio_check (0.9.14).
-inline const char* pinProblem(int pin, bool need_output) { return core::gpioProblem(pin, need_output); }
+// The display may share the I2C bus of the board's PMU (T-Beam): SDA/SCL there are allowed.
+inline const char* pinProblem(int pin, bool need_output) {
+  const auto& p = board::profile();
+  if (need_output && power::pmuPin(pin) && (pin == p.i2c_sda || pin == p.i2c_scl)) return nullptr;
+  return core::gpioProblem(pin, need_output);
+}
 inline const char* pinWarning(int pin) { return core::gpioWarning(pin); }
 
 // Effective hardware (board profile or custom).
@@ -158,6 +167,10 @@ void loadConfig(Config& c) {
   if (n != sizeof(t)) return;
   if (t.version == 1) {  // 0.9.13 and older: the consumption pages are new
     t.pages |= (1u << PgConsumption) | (1u << PgChart);
+    t.version = 2;
+  }
+  if (t.version == 2) {  // 1.0.0-beta.6 and older: the power page is new
+    t.pages |= 1u << PgPower;
     t.version = kCfgVersion;
   }
   if (t.version == kCfgVersion) c = t;
@@ -312,6 +325,8 @@ void buildPages() {
           if ((g_tc.pages & per_meter & (1u << k)) && g_list_n < sizeof(g_list) / sizeof(g_list[0]))
             g_list[g_list_n++] = {k, static_cast<uint8_t>(i)};
       }
+    } else if (t == PgPower) {
+      if (power::available()) g_list[g_list_n++] = {t, 0};
     } else if (t != PgConsumption && t != PgChart) {
       g_list[g_list_n++] = {t, 0};
     }
@@ -587,6 +602,65 @@ void pageSystem() {
   txt(0, 44, board::profile().id);
 }
 
+// Battery and supply (1.0.0-beta.7): only values the board measures. PMU:
+// voltage with two decimals, ADC: one decimal and "ca." (about ±3 %).
+// Millivolts as German decimal text with 1 or 2 decimals, rounded.
+void fmtMv(uint16_t mv, int dec, char* out, size_t n) {
+  const unsigned div = dec == 1 ? 100 : 10, u = (mv + div / 2) / div, base = dec == 1 ? 10 : 100;
+  snprintf(out, n, dec == 1 ? "%u,%01u" : "%u,%02u", u / base, u % base);
+}
+
+void pagePower() {
+  char line[64], v[16];
+  const power::Reading r = power::read();
+  const bool adc = r.source == power::Source::Adc;
+  // ADC: without a battery the charger output is measured, hence "Akkuanschluss".
+  if (r.bat_percent >= 0) snprintf(line, sizeof(line), "Akku  %d %%", r.bat_percent);
+  else snprintf(line, sizeof(line), "%s", adc ? "Akkuanschluss" : "Akku");
+  header(line);
+  if (!r.valid) {
+    txt(0, 11, r.read_errors ? "Messung fehlgeschlagen" : "Messung läuft ...");
+    return;
+  }
+  const char* st = r.charge == power::Charge::Charging      ? "lädt"
+                   : r.charge == power::Charge::Full        ? "voll"
+                   : r.charge == power::Charge::Discharging ? "Akkubetrieb"
+                   : r.charge == power::Charge::NotCharging ? "lädt nicht"
+                                                            : "";
+  if (r.bat_present == 0) {
+    snprintf(line, sizeof(line), "kein Akku angeschlossen");
+  } else if (r.bat_mv) {
+    fmtMv(r.bat_mv, adc ? 1 : 2, v, sizeof(v));
+    snprintf(line, sizeof(line), "%s%s V  %s", adc ? "ca. " : "", v, st);
+  } else {
+    snprintf(line, sizeof(line), "-");
+  }
+  txt(0, 11, line);
+  if (r.bat_ma_valid && r.bat_present == 1)
+    snprintf(line, sizeof(line), "%s %d mA", r.bat_ma >= 0 ? "Ladestrom" : "Entnahme", r.bat_ma >= 0 ? r.bat_ma : -r.bat_ma);
+  else if (adc)
+    snprintf(line, sizeof(line), "ohne Akku: Ladespannung");
+  else
+    line[0] = 0;
+  txt(0, 22, line);
+  if (g_h <= 32) return;
+  if (r.usb_present == 1 && r.usb_mv) {
+    fmtMv(r.usb_mv, 2, v, sizeof(v));
+    if (r.usb_ma >= 0) snprintf(line, sizeof(line), "USB %s V  %d mA", v, r.usb_ma);
+    else snprintf(line, sizeof(line), "USB %s V", v);
+  } else if (r.usb_present == 0) {
+    snprintf(line, sizeof(line), "USB nicht angeschlossen");
+  } else {
+    line[0] = 0;
+  }
+  txt(0, 33, line);
+  if (r.temp_c10 != INT16_MIN)
+    snprintf(line, sizeof(line), "%s %d °C", power::toString(r.source), (r.temp_c10 + (r.temp_c10 >= 0 ? 5 : -5)) / 10);
+  else
+    snprintf(line, sizeof(line), "ohne Ladechip, nur Spannung");
+  txt(0, 44, line);
+}
+
 // ---- consumption pages (0.9.14) -------------------------------------------------------
 // From the daily values of the log (storage::readDays: last value per local
 // day, today's running aggregate included). Consumption of a period = newest
@@ -857,6 +931,7 @@ void draw() {
     case PgRadio: pageRadio(); break;
     case PgNetwork: pageNetwork(); break;
     case PgSystem: pageSystem(); break;
+    case PgPower: pagePower(); break;
     case kPgSetup: pageSetup(); break;
     case kPgSetupLogo: pageSetupLogo(); break;
     case kPgSetupQr: pageSetupQr(); break;
@@ -1021,6 +1096,8 @@ void displayTask(void*) {
       g_last_draw = 0;
     }
     runScan();
+    // Battery readings: the PMU shares this task's I2C bus (board/power.h).
+    power::poll(now, g_present ? g_hwt.sda : -1, g_present ? g_hwt.scl : -1);
     switch (g_req_action) {
       case 1: wake(now); nextPage(1, now); break;
       case 2: wake(now); nextPage(-1, now); break;

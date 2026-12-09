@@ -28,7 +28,7 @@ struct Config {
   uint8_t version = kCfgVersion;
   bool enabled = true;
   int8_t gpio = kBoardPin;   // kBoardPin, -1 (none) or a GPIO
-  bool active_low = false;   // custom pin only; the board LEDs are on = HIGH
+  bool active_low = false;   // custom pin only; board LEDs: profile led_active_low
   uint8_t brightness = 40;   // percent 1..100
   bool own_telegram = true;
   bool activity = false;
@@ -79,7 +79,7 @@ bool saveConfig(const Config& c) {
 }
 
 int8_t effectivePin(const Config& c) { return c.gpio == kBoardPin ? board::profile().led : c.gpio; }
-bool effectiveActiveLow(const Config& c) { return c.gpio == kBoardPin ? false : c.active_low; }
+bool effectiveActiveLow(const Config& c) { return c.gpio == kBoardPin ? board::profile().led_active_low : c.active_low; }
 
 bool nightNow(const Config& c) {
   if (!c.night_off || c.night_from == c.night_to) return false;

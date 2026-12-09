@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "board/custom_hw.h"
+#include "board/power.h"
 #include "board_profile.h"
 #if defined(MS_BOARD_CUSTOM) && CONFIG_IDF_TARGET_ESP32S3
 #include <soc/efuse_reg.h>
@@ -28,6 +29,9 @@ const char* boardUse(int pin) {
   for (int8_t r : sd)
     if (r == pin) return "für die SD-Karte des Boards reserviert";
   if (p.bat_adc == pin) return "für die Akkumessung reserviert";
+  if (p.bat_ctrl == pin) return "schaltet die Akkumessung ein";
+  if (power::pmuPin(pin)) return "vom Ladechip (PMU) belegt";
+  if (p.pmu != board::Pmu::None && pin == 34) return "vom GPS-Modul des Boards belegt";
   if (p.vext == pin) return "schaltet die Versorgung von Display und Peripherie (Vext)";
   if (p.frontend == board::Frontend::HeltecV4 && (pin == 2 || pin == 5 || pin == 7 || pin == 46))
     return "steuert den HF-Verstärker (FEM) vor der Antenne";

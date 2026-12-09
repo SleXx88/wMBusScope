@@ -105,16 +105,20 @@ Sollten laufen, der Empfang ist aber mangels Hardware nicht getestet. Die Pinbel
 | Heltec WiFi LoRa 32 V3 / V3.1 / V3.2 | SX1262 | `heltec_v3_sx1262` | wie der V4, aber ohne Empfangsverstärker, Aufzeichnung im Flash |
 | Heltec WiFi LoRa 32 V2 / V2.1 | SX1276 | `heltec_v2_sx1276` | Aufzeichnung im Flash |
 | Heltec WiFi LoRa 32 V1 | SX1276 | `heltec_v1_sx1276` | 4 MB Flash, kein Verlauf |
+| LILYGO T-Beam V1.0 / V1.1 / V1.2 | SX1276 | `tbeam_sx1276` | Akkuwerte über den Ladechip, GPS wird abgeschaltet, Display optional, kein SD Slot |
+| LILYGO T-Beam V1.x | SX1262 | `tbeam_sx1262` | wie oben |
 
 Wer eines davon ausprobiert, hilft dem Projekt sehr mit einer kurzen Rückmeldung als Issue: Startet es, zeigt das Display etwas, kommen Telegramme an?
 
-Wichtig ist die 868 MHz Ausführung. Boards mit SX1278 (433 MHz) oder reine 2,4 GHz Varianten funktionieren nicht. Kein Profil haben Boards mit anderem oder ohne Display, etwa der Heltec Wireless Stick, der LILYGO T-Beam oder der T-Beam Supreme.
+Wichtig ist die 868 MHz Ausführung. Boards mit SX1278 (433 MHz) oder reine 2,4 GHz Varianten funktionieren nicht. Kein Profil haben Boards mit anderem oder ohne Display, etwa der Heltec Wireless Stick oder der T-Beam Supreme.
 
 Ein paar Unterschiede aus der Praxis:
 
 * **T3 V1.6** hat einen SD Kartenslot, aber keinen PSRAM. Der Arbeitsspeicher ist knapp, deshalb geht dort kein verschlüsselter Mailversand (TLS).
 * **Heltec V4** hat mehr Speicher (PSRAM, 16 MB Flash) und einen besseren Empfänger, aber keinen SD Slot. Aufgezeichnet wird dort im internen Flash, der Platz reicht für einige Wochen. Mit der kleinen mitgelieferten Antenne empfängt er spürbar weniger als mit einer ordentlichen 868 MHz Antenne.
 * **Heltec V2 und V3** zeichnen ebenfalls im internen Flash auf, mit 8 MB ist dort etwa halb so viel Platz wie beim V4.
+* **T-Beam** hat einen Ladechip. Er liefert Akkuspannung, Ladestatus und USB-Spannung, je nach Version auch Strom oder Ladestand in Prozent. Das Display ist beim T-Beam nur gesteckt oder fehlt ganz. Die Pins hat ein Nutzer auf einem T22 V1.1 mit eigenem Build bestätigt, das fertige Profil ist noch nicht auf Hardware getestet.
+* **Akku:** T3 V1.x, T3-S3 und Heltec V4 messen die Akkuspannung über einen Spannungsteiler, ohne Prozentangabe. Zu sehen ist sie auf dem Dashboard, unter System und auf der Displayseite „Akku“, per MQTT auch in Home Assistant.
 
 ### Selbst gebaute Geräte
 

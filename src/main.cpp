@@ -26,6 +26,7 @@
 #include "board/boot_button.h"
 #include "board/custom_hw.h"
 #include "board/frontend.h"
+#include "board/power.h"
 #include "radio/driver.h"
 #include "scanner/discovery.h"
 #include "scanner/meters.h"
@@ -87,6 +88,7 @@ void setup() {
   core::planResources(c.inv);  // before any module sizes its buffers
   board::customBegin();         // self-built hardware: radio chip and pins from the settings
   board::powerOnPeripherals();  // Vext: OLED supply
+  power::begin();               // PMU: radio supply on (T-Beam), battery reading
   board::initFrontend();        // RF front end in its receive path before the radio starts
   radio::Driver& drv = radio::boardDriver();
   const bool configured = board::radioConfigured();

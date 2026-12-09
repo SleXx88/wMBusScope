@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "board/frontend.h"
+#include "board/power.h"
 
 #include <esp_chip_info.h>
 #include <esp_heap_caps.h>
@@ -186,7 +187,14 @@ void fillHardware(JsonObject o, const HwDiag& d) {
 
   JsonObject bat = o["battery"].to<JsonObject>();
   bat["adc_pin"] = p.bat_adc;
-  bat["status"] = p.bat_adc >= 0 ? "not_calibrated" : "not_available";
+  bat["source"] = power::toString(power::source());
+  // available: PMU or ADC reading; pmu_not_found: profile has a PMU that did not answer
+  bat["status"] = power::available() ? "available" : p.pmu != board::Pmu::None ? "pmu_not_found" : "not_available";
+  if (p.pmu != board::Pmu::None) {
+    char id[5];
+    snprintf(id, sizeof(id), "0x%02X", power::pmuChipId());
+    bat["pmu_chip_id"] = id;
+  }
 }
 
 }  // namespace core

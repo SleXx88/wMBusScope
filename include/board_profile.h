@@ -19,10 +19,15 @@
 //    - LILYGO T3-S3 V1.x and T3 V1.6.1 TCXO: LilyGo-LoRa-Series utilities.h
 //      (2025-07-07) and meshtastic/firmware variant tlora_t3s3_v1
 //
+//  * LILYGO T-Beam V1.x (1.0.0-beta.7, no hardware at hand): LilyGo-LoRa-Series
+//    utilities.h and LoRaBoards.cpp (2026-08) and meshtastic/firmware
+//    variants/esp32/tbeam/variant.h (checked 2026-12-09); PMU registers from
+//    the AXP192/AXP2101 datasheets as used by lewisxhe/XPowersLib (MIT)
+//
 // A pin value of -1 means "not present / not connected in this profile".
 // No GPIO in this file is driven as an output except the documented radio
 // RESET / CS lines, the SX1276 TCXO enable line, the OLED reset line, the
-// Vext power switch, the RF
+// Vext power switch, the battery divider switch (bat_ctrl), the RF
 // front-end control pins (board/frontend.cpp) and the status LED
 // (board/status_led.cpp) where a profile names them.
 //
@@ -37,6 +42,12 @@ namespace board {
 enum class Frontend : uint8_t {
   None,      // direct antenna path (or switch driven by the radio itself)
   HeltecV4,  // GC1109 (V4.2) or KCT8103L (V4.3), detected at boot, see board/frontend.cpp
+};
+
+// Power management IC on the board's I2C bus (i2c_sda/i2c_scl), see board/power.cpp.
+enum class Pmu : uint8_t {
+  None,
+  Axp,  // X-Powers AXP192 or AXP2101, told apart by the chip ID at boot
 };
 
 struct Profile {
@@ -66,6 +77,11 @@ struct Profile {
   // ---- antenna switch lines of radio modules (self-built hardware) ----
   int8_t radio_rxen = -1;      // held HIGH (receive path on)
   int8_t radio_txen = -1;      // held LOW (transmit path always off)
+  // ---- power (1.0.0-beta.7, board/power.cpp) ----
+  Pmu pmu = Pmu::None;         // radio supply and battery readings through a PMU
+  int8_t bat_ctrl = -1;        // switches the battery divider on for a reading, -1 = always on
+  bool bat_ctrl_on_high = true;
+  bool led_active_low = false; // board LED lights with LOW
 };
 
 #if defined(MS_BOARD_T3_V1_6)
@@ -191,9 +207,10 @@ constexpr Profile kProfile = {
     false};
 #elif defined(MS_BOARD_HELTEC_V4)
 // ESP32-S3R2, 2 MB PSRAM, 16 MB flash, native USB, SX1262 with 1.8 V TCXO on
-// DIO3, DIO2 switches the FEM path. No SD slot. Battery ADC (GPIO1) needs
-// ADC_CTRL (GPIO37) and is left out until it is measured. White LED on GPIO35
-// (Heltec V3/V4 pin map, LED_BUILTIN of the V3 variant), on = HIGH.
+// DIO3, DIO2 switches the FEM path. No SD slot. Battery divider on GPIO1,
+// switched on by ADC_CTRL (GPIO37, HIGH), factor 4.9 x 1.045 (meshtastic
+// heltec_v4 variant). White LED on GPIO35 (Heltec V3/V4 pin map, LED_BUILTIN
+// of the V3 variant), on = HIGH.
 constexpr Profile kProfile = {
     "heltec_v4_sx1262", "Heltec WiFi LoRa 32 V4 (SX1262)", "SX1262",
     9, 11, 10, 8, 12,
@@ -201,11 +218,51 @@ constexpr Profile kProfile = {
     13, -1,
     17, 18, 21,
     -1, -1, -1, -1,
-    35, -1, 0.0f,
+    35, 1, 4.9f * 1.045f,
     false,
     0x02, true,
     36, true,
-    Frontend::HeltecV4};
+    Frontend::HeltecV4,
+    -1, -1,
+    Pmu::None, 37, true};
+#elif defined(MS_BOARD_TBEAM_SX1276)
+// LILYGO T-Beam V1.0 / V1.1 (AXP192) and V1.2 (AXP2101): ESP32 with 4 MB flash
+// and 8 MB PSRAM, no SD slot. The PMU powers the radio (AXP192 LDO2 / AXP2101
+// ALDO2), the GPS (LDO3 / ALDO3) and on the AXP192 also the OLED header
+// (DCDC1); PMU and the optional OLED share I2C on GPIO21/22 (0x34, 0x3C). User
+// button GPIO38, LED GPIO4 (V1.1 and newer, on = LOW), PMU interrupt GPIO35
+// (unused), GPS UART GPIO34/12 (unused, GPS switched off).
+constexpr Profile kProfile = {
+    "tbeam_sx1276", "LILYGO T-Beam V1.x (SX1276)", "SX1276",
+    5, 19, 27, 18, 23,
+    26, 33, 32,
+    -1, -1,
+    21, 22, -1,
+    -1, -1, -1, -1,
+    4, -1, 0.0f,
+    false,
+    0, false,
+    -1, true,
+    Frontend::None,
+    -1, -1,
+    Pmu::Axp, -1, true, true};
+#elif defined(MS_BOARD_TBEAM_SX1262)
+// LILYGO T-Beam V1.x with SX1262: as above, BUSY on GPIO32, IRQ on DIO1
+// (GPIO33), 1.8 V TCXO on DIO3 and DIO2 as RF switch (meshtastic tbeam).
+constexpr Profile kProfile = {
+    "tbeam_sx1262", "LILYGO T-Beam V1.x (SX1262)", "SX1262",
+    5, 19, 27, 18, 23,
+    -1, 33, -1,
+    32, -1,
+    21, 22, -1,
+    -1, -1, -1, -1,
+    4, -1, 0.0f,
+    false,
+    0x02, true,
+    -1, true,
+    Frontend::None,
+    -1, -1,
+    Pmu::Axp, -1, true, true};
 #elif defined(MS_BOARD_CUSTOM)
 // no constant: see profile() below
 #else

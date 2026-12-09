@@ -33,6 +33,8 @@ BOARDS = {  # env -> (file name part, description, test status)
     "heltec_v3_sx1262": ("heltec-v3", "Heltec WiFi LoRa 32 V3 / V3.1 / V3.2 (SX1262)", "nicht auf Hardware getestet"),
     "heltec_v2_sx1276": ("heltec-v2", "Heltec WiFi LoRa 32 V2 / V2.1 (SX1276)", "nicht auf Hardware getestet"),
     "heltec_v1_sx1276": ("heltec-v1", "Heltec WiFi LoRa 32 V1 (SX1276)", "nicht auf Hardware getestet"),
+    "tbeam_sx1276": ("t-beam-sx1276", "LILYGO T-Beam V1.x (SX1276)", "nicht auf Hardware getestet"),
+    "tbeam_sx1262": ("t-beam-sx1262", "LILYGO T-Beam V1.x (SX1262)", "nicht auf Hardware getestet"),
     "custom_esp32": ("eigenbau-esp32", "Selbstgebautes Gerät mit ESP32", CUSTOM_STATUS),
     "custom_esp32s3": ("eigenbau-esp32s3", "Selbstgebautes Gerät mit ESP32-S3", CUSTOM_STATUS),
 }

@@ -1830,3 +1830,23 @@ Telegramme lag im Median bei +77 kHz (66 bis 85), über der Grenze von 58 kHz, d
 
 **Nicht geprüft:** Lasttest mit Weboberfläche und MQTT auf dem CC1101, Dauerbetrieb über Tage, `custom_esp32s3` mit
 CC1101, T1 mit dem CC1101.
+
+## 2026-12-09 – T-Beam-Profil und Akkuwerte (noch unveröffentlicht, D57)
+
+Firmwarestand nach 1.0.0-beta.6 (Versionsnummer noch unverändert). Testgeräte: Heltec V4 (zweites Board, COM9) und
+LILYGO T3 V1.6 (COM7), beide per USB als Update geflasht (Einstellungen blieben erhalten). Einen T-Beam gibt es hier nicht.
+
+| Test | Ergebnis |
+|---|---|
+| Build `tbeam_sx1276`, `tbeam_sx1262`, `heltec_v4_sx1262`, `t3_v1_6_sx1276`, `t3_s3_sx1276`, `custom_esp32` | bestanden, ohne neue Warnungen (T-Beam: Flash 82,3 %) |
+| T-Beam auf Hardware (AXP192/AXP2101 erkennen, Funkversorgung, Akkuwerte, OLED auf geteiltem I²C) | **nicht getestet**, keine Hardware |
+| `/power`, `power` in `/status`, Diagnose `hardware.battery` auf beiden Boards | bestanden: Quelle `adc`, `valid`, 3 Abfragen im Abstand von 4 s |
+| Heltec V4: Spannung am Akkuanschluss (GPIO1, ADC_CTRL 37) | 4,36 V, über 3 Abfragen gleich; Wert plausibel für die Ladeschaltung, ein Akku war nicht bewusst angeschlossen. Genauigkeit gegen ein Messgerät **nicht geprüft** |
+| T3 V1.6: Spannung am Akkuanschluss (GPIO35) | 4,14–4,17 V, ebenfalls ohne bewusst angeschlossenen Akku. Genauigkeit **nicht geprüft** |
+| Displayeinstellungen: Seite „Akku“ nach dem Update eingeschaltet (Migration Version 2 → 3) | bestanden auf beiden Boards |
+| Displayseite „Akku“ in der Rotation (V4, per `display_action next` bis `page.name = power`) | bestanden, 11 Seiten; Inhalt am Display selbst nicht angesehen |
+| Weboberfläche: Systemseite mit Abschnitt „Stromversorgung“, Dashboard mit Zeile „Akkuanschluss“ | bestanden (Screenshot Test-V4) |
+| MQTT-Diagnosewerte Akku | nicht geprüft (MQTT auf den Testboards aus) |
+| Unit-Tests auf dem T3: `test_hwcfg`, `test_netutil` | bestanden, danach normale Firmware wieder aufgespielt |
+
+Offen: Rückmeldung von einem T-Beam (Issue 6), Vergleich der ADC-Spannung mit einem Multimeter bei angeschlossenem Akku.

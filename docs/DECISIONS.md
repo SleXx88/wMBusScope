@@ -1074,7 +1074,7 @@ Quellen gleich beschreiben (Herstellerdatei bzw. Arduino-Variante und Meshtastic
 * Die adaptive WLAN-Sendeleistung (D27) bleibt auf den Heltec V4 beschränkt, weil nur dort gemessen.
 * Nicht aufgenommen: Heltec Wireless Stick (64 × 32-OLED), Wireless Stick Lite und Wireless Tracker (kein
   passendes Display), LILYGO T-Beam (Display nur optional, Funkversorgung über PMU AXP192/AXP2101, eigener
-  Treiber nötig), T-Beam Supreme (SH1106 1,3"), LILYGO T3 V3.0 (TCXO-Spannung und RF-Schalter des SX1262 nicht
+  Treiber nötig; seit 1.0.0-beta.7 mit Profil, D57), T-Beam Supreme (SH1106 1,3"), LILYGO T3 V3.0 (TCXO-Spannung und RF-Schalter des SX1262 nicht
   belegt).
 * Status aller neuen Envs: `build passed`. Erst mit einem Bericht von echter Hardware wird ein Profil höher
   eingestuft.
@@ -1407,3 +1407,40 @@ Funkempfang nicht, weil das WLAN getrennt davon läuft.
 **Bewusst nicht:** Wechsel während einer bestehenden Verbindung (802.11k/v oder eigener Suchlauf). Ein Suchlauf
 unterbricht die Verbindung kurz, und ein stationäres Gerät braucht das selten. Wer nach dem Umstellen von Router oder
 Repeatern eine neue Wahl will, startet das Gerät neu.
+
+## D57 – LILYGO T-Beam und Akkuwerte des Geräts (2026-12-09, Issue 6, Nutzerwunsch)
+
+**Anlass:** Ein Nutzer hat wMBusScope (beta.4, eigener Build) auf einem T-Beam T22 V1.1 mit SX1276 zum Laufen gebracht
+und die Pins genannt (Issue 6). Der Nutzer des Projekts wollte daraufhin ein eigenes Profil und die Akkudaten des
+Ladechips in Weboberfläche und Display, ebenso für andere Boards mit Akkumessung. Damit ist der T-Beam aus der Liste
+„nicht aufgenommen“ in D42 heraus.
+
+**Entscheidung:**
+
+* Zwei Profile `tbeam_sx1276` und `tbeam_sx1262` für T-Beam V1.0, V1.1 und V1.2. Den Ladechip (AXP192 bei V1.0/V1.1,
+  AXP2101 bei V1.2) erkennt die Firmware beim Start an der Kennung, statt je Revision ein Profil anzulegen.
+* Eigener kleiner Treiber in `board/power.cpp` statt XPowersLib als Bibliothek: Gebraucht werden ein Dutzend Register,
+  die Bibliothek wäre deutlich größer und brächte Interrupt- und Schlafmodus-Code mit, den die Firmware nicht nutzt.
+  Registeradressen und Faktoren stammen aus den Datenblättern, abgeglichen mit XPowersLib (MIT).
+* Beim Start: Versorgung des Funkchips auf 3,3 V und an, GPS aus (wird nicht genutzt, spart im Akkubetrieb Strom),
+  beim AXP192 den OLED-Anschluss an. Die Versorgung des ESP32 bleibt unberührt, ebenso Ladestrom und
+  Ladeschlussspannung: die bestimmt der Hersteller passend zum Board, und Änderungen daran könnten einen Akku schädigen.
+* Den I²C-Bus nutzt die Display-Task schon. Die Akkuwerte liest deshalb dieselbe Task alle 3 s (`power::poll`), kein
+  zweiter Besitzer und keine Sperre zwischen Tasks. Hängt das Display an anderen Pins, liest der Treiber über den zweiten
+  I²C-Controller. Funk- und Verarbeitungs-Task rufen das Modul nie auf.
+* Andere Boards: Akkuspannung über den ADC dort, wo zwei Quellen die Beschaltung gleich angeben (T3 V1.x und T3-S3
+  1:2, Heltec V4 ×4,9 × 1,045 mit ADC_CTRL GPIO37 HIGH). Heltec V2/V2.1 und V3 bleiben ohne, weil Pin bzw. Pegel je
+  Revision abweichen.
+* Angezeigt wird nur, was gemessen ist: Spannung immer, Prozent nur vom Ladestand-Schätzer des AXP2101. Aus der
+  ADC-Spannung keine Prozente (CLAUDE.md Abschnitt 10), und beim ADC auch kein „Akku vorhanden“, weil er das nicht
+  unterscheiden kann.
+* Ausgabe: `/api/v1/power` (ausführlich), `power` in `/status` und im WebSocket-Ereignis `status` (kurz), Dashboard,
+  System, neue Displayseite „Akku“ (bestehende Einstellungen bekommen sie eingeschaltet, sie erscheint nur bei
+  Boards mit Messung), MQTT-Diagnosewerte „Akkuspannung“, „Akku“ (nur AXP2101) und „Akku lädt“ (nur mit Ladechip).
+* Board-LED des T-Beam (GPIO4) leuchtet bei LOW; dafür hat das Profil jetzt `led_active_low`.
+
+**Bewusst nicht:** GPS (Uhrzeit ohne WLAN wäre denkbar, Positionsdaten zusammen mit Zählerdaten will das Projekt
+nicht), Ladeeinstellungen per Weboberfläche, Abschalten über die PWR-Taste des Ladechips, Laufzeitschätzung.
+
+**Status:** `build passed`. Die Pinbelegung des SX1276-Profils deckt sich mit dem Bericht aus Issue 6, das Profil selbst
+lief noch nicht auf einem T-Beam.

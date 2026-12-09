@@ -577,6 +577,7 @@ async function refreshDashboard() {
     <dt>WLAN</dt><dd>${st.network.sta_connected ? pill('verbunden', 'ok') : pill('nicht verbunden', 'warn')} ${st.network.ap_active ? pill('AP aktiv') : ''}</dd>
     <dt>MQTT</dt><dd>${pill(mt, mc)}</dd>
     <dt>Zeit</dt><dd>${st.network.time_synced ? pill('NTP', 'ok') : pill('nicht synchron', 'warn')}</dd>
+    ${st.power && st.power.source !== 'none' ? (st.power.source === 'adc' ? `<dt title="Spannung am Akkuanschluss. Ohne Akku zeigt sie die Ladespannung.">Akkuanschluss</dt>` : '<dt>Akku</dt>') + `<dd id="d-power">${powerShort(st.power)}</dd>` : ''}
     <dt>RAM min.</dt><dd>${fmtBytes(st.heap_8bit_min_free != null ? st.heap_8bit_min_free : st.heap_min_free)} <span class="muted small">(seit Start)</span></dd></dl>`;
   $('#d-meters').innerHTML = !m.meters.length ? '<p class="muted">Keine eigenen Zähler eingetragen. <a href="#/meters">Zähler hinzufügen</a></p>'
     : `<table><thead><tr><th>Zähler</th><th>Stand</th><th>Letzter Empfang</th><th class="hide-sm">Anzahl</th><th class="hide-sm">RSSI</th></tr></thead><tbody>${m.meters.map((x) => `<tr>
@@ -614,6 +615,8 @@ function dashboardScan(sc, uptimeMs, staConnected, mqttState) {
 function renderDashboardLive() {
   const s = S.status;
   if (s) dashboardScan(s, s.uptime_ms, s.sta_connected, s.mqtt_state);
+  const pe = $('#d-power');
+  if (s && s.power && pe) pe.innerHTML = powerShort(s.power);
 }
 
 /* ---------- Meters ---------- */
@@ -1857,10 +1860,44 @@ function resourcesPanel(cap) {
 
 const RESET_DE = { power_on: 'Einschalten', external: 'Reset-Taste', software: 'Neustart durch die Firmware', panic: 'Absturz', interrupt_watchdog: 'Watchdog (Interrupt)',
   task_watchdog: 'Watchdog (Task)', other_watchdog: 'Watchdog', deep_sleep: 'Aufwachen aus dem Tiefschlaf', brownout: 'Unterspannung', sdio: 'SDIO', unknown: 'unbekannt (z. B. Reset über USB)' };
-const BAT_DE = { not_available: 'keine Akkumessung auf diesem Board', not_calibrated: 'Messung vorhanden, nicht kalibriert' };
+const BAT_DE = { not_available: 'keine Akkumessung auf diesem Board', available: 'siehe Stromversorgung', pmu_not_found: 'Ladechip (PMU) antwortet nicht' };
+/* ---------- Power (1.0.0-beta.7): battery and supply of the device itself ---------- */
+const CHG_DE = { charging: ['lädt', 'ok'], full: ['voll', 'ok'], not_charging: ['lädt nicht', ''], discharging: ['Akkubetrieb', 'warn'], unknown: ['', ''] };
+const fmtV = (v, dec) => (v == null ? '–' : Number(v).toLocaleString('de-DE', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + ' V');
+// One line for the dashboard (also from the WebSocket status event).
+function powerShort(p) {
+  if (!p || p.source === 'none') return '';
+  const b = p.battery || {};
+  if (!p.valid) return '<span class="muted">wird gemessen</span>';
+  if (b.present === false) return 'kein Akku' + (p.usb && p.usb.present ? ', Versorgung über USB' : '');
+  const adc = b.measured_by === 'adc';
+  const [ct, cc] = CHG_DE[b.state] || ['', ''];
+  return `${b.percent != null ? b.percent + ' % · ' : ''}${adc ? 'ca. ' : ''}${fmtV(b.voltage_v, adc ? 1 : 2)}${ct ? ' ' + pill(ct, cc) : ''}`;
+}
+function powerPanel(p) {
+  if (!p || p.source === 'none') return '';
+  const b = p.battery || {}, u = p.usb || {};
+  const adc = p.source === 'adc';
+  const [ct, cc] = CHG_DE[b.state] || ['', ''];
+  const sup = p.supplies ? Object.entries(p.supplies).map(([k, v]) => `${{ radio: 'Funk', gps: 'GPS', oled: 'Display' }[k] || k} ${v ? 'an' : 'aus'}`).join(' · ') : '';
+  const rows = [
+    ['Messung', adc ? `ADC an GPIO ${esc(p.adc_gpio)}, nur Spannung (etwa ±3 %)` : `Ladechip ${esc(p.source)}`],
+    [adc ? 'Akkuanschluss' : 'Akku', !p.valid ? 'wird gemessen' : b.present === false ? 'nicht angeschlossen' : `${adc ? 'ca. ' : ''}${fmtV(b.voltage_v, adc ? 1 : 2)}${ct ? ' ' + pill(ct, cc) : ''}`],
+    b.percent != null ? ['Ladestand', `${b.percent} % <span class="muted small">(Schätzung des Ladechips)</span>`] : null,
+    b.current_ma != null && b.present ? ['Akkustrom', b.current_ma >= 0 ? `${fmtNum(b.current_ma)} mA Ladestrom` : `${fmtNum(-b.current_ma)} mA Entnahme`] : null,
+    u.present != null ? ['USB', u.present ? `angeschlossen${u.voltage_v != null ? ', ' + fmtV(u.voltage_v, 2) : ''}${u.current_ma != null ? ', ' + fmtNum(u.current_ma) + ' mA' : ''}` : 'nicht angeschlossen'] : null,
+    p.system_voltage_v != null ? ['Systemspannung', fmtV(p.system_voltage_v, 2)] : null,
+    p.pmu_temperature_c != null ? ['Temperatur Ladechip', Number(p.pmu_temperature_c).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' °C'] : null,
+    sup ? ['Versorgung', sup] : null,
+    p.read_errors ? ['Lesefehler', fmtNum(p.read_errors)] : null,
+  ].filter(Boolean);
+  return `<div class="panel"><h2>Stromversorgung</h2><dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <p class="small muted">${adc ? 'Gemessen wird die Spannung am Akkuanschluss. Ohne Akku zeigt sie die Ladespannung. Eine Prozentangabe fehlt bewusst, weil sie aus der Spannung allein zu ungenau wäre.'
+    : 'Messwerte des Ladechips. Ladestrom und Ladeschlussspannung bleiben wie vom Hersteller eingestellt. Das GPS-Modul wird abgeschaltet, weil wMBusScope es nicht nutzt.'}</p></div>`;
+}
 async function renderSystem() {
   // /diagnostics already contains the /system object (one request less).
-  const [d, logs, cap] = await Promise.all([api('GET', '/diagnostics'), api('GET', '/logs?limit=24'), api('GET', '/capabilities').catch(() => null)]);
+  const [d, logs, cap, pw] = await Promise.all([api('GET', '/diagnostics'), api('GET', '/logs?limit=24'), api('GET', '/capabilities').catch(() => null), api('GET', '/power').catch(() => null)]);
   const sys = d.system;
   const hw = d.hardware;
   const inv = hw.inventory || {};
@@ -1872,6 +1909,7 @@ async function renderSystem() {
       <dt>RAM nach dem Start</dt><dd>${inv.heap_8bit_free_after_start == null ? 'wird 30 s nach dem Start gemessen' : `${fmtBytes(inv.heap_8bit_free_after_start)} frei, größter Block ${fmtBytes(inv.heap_8bit_max_block_after_start)}`}</dd>
       <dt>Funkchip</dt><dd>${esc(hw.radio.family_detected)} (${esc(hw.radio.status)}${hw.radio.reg_version ? ', RegVersion ' + esc(hw.radio.reg_version) : ''})</dd><dt>OLED</dt><dd>${esc(hw.oled.status)}</dd>
       <dt>SD</dt><dd>${hw.sd.present_in_profile ? esc(hw.sd.status) : 'kein Slot im Boardprofil'}</dd><dt>Akku</dt><dd>${esc(BAT_DE[hw.battery.status] || hw.battery.status)}</dd></dl></div>
+    ${powerPanel(pw)}
     <div class="panel"><h2>Speicher und Tasks</h2><dl class="kv"><dt title="byte-adressierbarer Heap: die Grenze für Puffer, Webserver und TLS">RAM frei</dt><dd>${fmtNum(sys.memory.heap_8bit_free)} B (größter Block ${fmtNum(sys.memory.heap_8bit_max_block)} B)</dd>
       <dt>RAM min. seit Start</dt><dd>${fmtNum(sys.memory.heap_8bit_min_free)} B</dd><dt title="inkl. IRAM, nur für Code/32-Bit-Zugriffe nutzbar">Heap gesamt frei / min.</dt><dd>${fmtNum(sys.memory.heap_free)} / ${fmtNum(sys.memory.heap_min_free)} B</dd>
       ${Object.entries(d.task_stack_free_bytes).map(([k, v]) => `<dt>Stack ${esc(k)}</dt><dd>${fmtNum(v)} B frei</dd>`).join('')}
@@ -2130,9 +2168,10 @@ python tools/wmbusscope.py network reset --port COM7   # Geräte-WLAN, Zähler b
 python tools/wmbusscope.py auth show --port COM7       # AP-Passwort anzeigen</pre>
     <p>Updates laufen über USB, am einfachsten im Browser auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a>. Einstellungen und Zähler bleiben dabei erhalten. Von Hand geht es mit den Dateien aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a>, dort steht in <code>FLASHEN.txt</code>, wie. Ein Update über WLAN (OTA) gibt es noch nicht.</p>
     <p class="small muted">Nicht bestätigte Netzwerkänderungen werden nach Ablauf des Bestätigungsfensters und nach jedem Neustart automatisch zurückgenommen. Nur HTTP ohne TLS: ausschließlich in vertrauenswürdigen lokalen Netzen betreiben, kein Portforwarding.</p>`)}
-  ${sec('h-boards', 'Unterstützte Boards', `<p>Alle Boards brauchen die 868-MHz-Ausführung und haben das gleiche 0,96-Zoll-OLED (SSD1306, 128 × 64). Im Alltag getestet: LILYGO T3 V1.6/V1.6.1 (SX1276) und Heltec WiFi LoRa 32 V4 (SX1262). Auf echter Hardware gestartet, Empfang noch nicht geprüft: TTGO LoRa32 V2.0.</p>
-    <p>Gebaut, aber ohne Hardware geprüft: LILYGO T3 V1.3, T3 V1.6.1 mit TCXO, T3-S3 V1.x mit SX1262 oder SX1276, TTGO LoRa32 V1.0, Heltec WiFi LoRa 32 V1, V2 und V3. Für jedes Board gibt es eine eigene Firmware-Datei; welches Profil läuft, steht unter <a href="#/info">Info</a>.</p>
-    <p class="small muted">Nicht geeignet: Varianten mit SX1278 (433 MHz) oder SX1280 (2,4 GHz). Boards ohne dieses Display (z. B. Heltec Wireless Stick, LILYGO T-Beam) haben kein Profil. Für selbst verdrahtete Geräte mit ESP32 oder ESP32-S3 und SX1276, SX1262 oder CC1101 gibt es eine eigene Firmware. Den CC1101 gibt es oft als günstiges Modul mit ungenauem Quarz. Die Firmware gleicht die Abweichung selbst aus, sie lernt sie nach jedem Neustart aus den ersten gültigen Telegrammen.</p>`)}`;
+  ${sec('h-boards', 'Unterstützte Boards', `<p>Alle Boards brauchen die 868-MHz-Ausführung. Fast alle haben das gleiche 0,96-Zoll-OLED (SSD1306, 128 × 64), beim LILYGO T-Beam ist es nur gesteckt oder fehlt. Im Alltag getestet: LILYGO T3 V1.6/V1.6.1 (SX1276) und Heltec WiFi LoRa 32 V4 (SX1262). Auf echter Hardware gestartet, Empfang noch nicht geprüft: TTGO LoRa32 V2.0.</p>
+    <p>Gebaut, aber ohne Hardware geprüft: LILYGO T3 V1.3, T3 V1.6.1 mit TCXO, T3-S3 V1.x mit SX1262 oder SX1276, T-Beam V1.x mit SX1276 oder SX1262, TTGO LoRa32 V1.0, Heltec WiFi LoRa 32 V1, V2 und V3. Für jedes Board gibt es eine eigene Firmware-Datei; welches Profil läuft, steht unter <a href="#/info">Info</a>.</p>
+    <p class="small muted">Nicht geeignet: Varianten mit SX1278 (433 MHz) oder SX1280 (2,4 GHz). Boards mit anderem oder ohne Display (z. B. Heltec Wireless Stick, T-Beam Supreme) haben kein Profil. Für selbst verdrahtete Geräte mit ESP32 oder ESP32-S3 und SX1276, SX1262 oder CC1101 gibt es eine eigene Firmware. Den CC1101 gibt es oft als günstiges Modul mit ungenauem Quarz. Die Firmware gleicht die Abweichung selbst aus, sie lernt sie nach jedem Neustart aus den ersten gültigen Telegrammen.</p>
+    <p><b>Akku:</b> Der T-Beam hat einen Ladechip (AXP192 oder AXP2101). Er liefert Akkuspannung, Ladezustand, USB-Spannung und beim AXP192 auch den Strom, beim AXP2101 einen geschätzten Ladestand in Prozent. Beim T-Beam schaltet die Firmware das GPS ab, sie nutzt es nicht. LILYGO T3 V1.x, T3-S3 und Heltec V4 messen die Akkuspannung über einen Spannungsteiler, das ist auf etwa ±3 % genau. Eine Prozentangabe gibt es dort nicht. Die Werte stehen auf dem Dashboard, unter System und auf der Displayseite „Akku“.</p>`)}`;
   document.querySelectorAll('.toc [data-to]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
 
@@ -2202,13 +2241,13 @@ async function renderInfo() {
     <div class="panel"><h2>Verwendete Komponenten</h2>
       <div class="tablewrap"><table><thead><tr><th>Komponente</th><th>Version</th><th>Lizenz</th><th class="hide-sm">Quelle</th></tr></thead><tbody>
         ${THIRD_PARTY.map(([n, v, l, u]) => `<tr><td>${esc(n)}</td><td class="mono small">${esc(v)}</td><td class="small">${esc(l)}</td><td class="hide-sm small">${ext(u)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="small muted">Funktreiber, wM-Bus-Protokoll, Decoder, Verschlüsselung und Weboberfläche sind Eigenentwicklungen. Aus wmbusmeters (GPL-3.0) wurden nur Fakten wie Gerätekennungen, Feldpositionen und die Namen von Statusflags übernommen, kein Code. Ebenso stammen aus SzczepanLeon/esphome-components, Kustonium/esphome-wmbus-bridge-rawonly und RadioLib nur Funkparameter und Erkenntnisse zum Empfang. Grundlagen: EN 13757-2/-3/-4/-7, OMS-Spezifikation, Datenblätter von Semtech, LILYGO und Heltec.</p></div>`;
+      <p class="small muted">Funktreiber, wM-Bus-Protokoll, Decoder, Verschlüsselung und Weboberfläche sind Eigenentwicklungen. Aus wmbusmeters (GPL-3.0) wurden nur Fakten wie Gerätekennungen, Feldpositionen und die Namen von Statusflags übernommen, kein Code. Ebenso stammen aus SzczepanLeon/esphome-components, Kustonium/esphome-wmbus-bridge-rawonly und RadioLib nur Funkparameter und Erkenntnisse zum Empfang. Die Register der Ladechips AXP192 und AXP2101 stammen aus den Datenblättern von X-Powers, wie sie lewisxhe/XPowersLib (MIT) nutzt, ebenfalls ohne Code. Grundlagen: EN 13757-2/-3/-4/-7, OMS-Spezifikation, Datenblätter von Semtech, LILYGO, Heltec und X-Powers.</p></div>`;
 }
 
 /* ---------- Display ---------- */
 const DISP_STATE = { on: ['an', 'ok'], off: ['aus (Energiespar-/Nachtmodus)', ''], disabled: ['deaktiviert', ''], not_found: ['nicht gefunden', 'err'], no_hardware: ['keine Hardware eingestellt', 'warn'], starting: ['startet', 'warn'] };
 const DISP_PAGES = [['overview', 'Übersicht (Funk, eigene Telegramme, Netzwerk)'], ['meters', 'Zählerstände – je eigenem Zähler eine Seite'], ['radio', 'Funkstatistik'], ['network', 'Netzwerk und MQTT'], ['system', 'System (Laufzeit, Speicher, Uhrzeit)'],
-  ['consumption', 'Verbrauch je Zähler: heute, gestern, Woche, Monat'], ['chart', 'Verbrauch je Zähler: Balkendiagramm der letzten 7 Tage']];
+  ['consumption', 'Verbrauch je Zähler: heute, gestern, Woche, Monat'], ['chart', 'Verbrauch je Zähler: Balkendiagramm der letzten 7 Tage'], ['power', 'Akku und Stromversorgung (nur bei Boards mit Akkumessung)']];
 const LED_PATTERN = { idle: 'Ruhe', locate: 'Gerät finden (blinkt schnell)', safe_mode: 'abgesicherter Modus (3× Blitz)', radio_error: 'Funkfehler (blinkt schnell)',
   setup: 'Einrichtung (blinkt langsam)', wlan_lost: 'kein WLAN (2× Blitz)', stopped: 'Empfang gestoppt (langer Puls)', night: 'Nachtpause', off: 'aus' };
 function gpioOptions(list, cur, needOut, allowNone) {
@@ -2423,7 +2462,7 @@ async function refreshDisplayState() {
   const hw = d.hardware;
   const pn = d.page.name, colon = pn.indexOf(':');
   const pageName = colon > 0 ? ({ meter: 'Zählerstand', consumption: 'Verbrauch', chart: '7-Tage-Diagramm' }[pn.slice(0, colon)] || pn.slice(0, colon)) + ' ' + pn.slice(colon + 1)
-    : ({ overview: 'Übersicht', radio: 'Funk', network: 'Netzwerk', system: 'System',
+    : ({ overview: 'Übersicht', radio: 'Funk', network: 'Netzwerk', system: 'System', power: 'Akku',
       setup_logo: 'Ersteinrichtung: Logo', setup: 'Ersteinrichtung: WLAN-Name und Passwort', setup_qr: 'Ersteinrichtung: QR-Code' }[pn] || pn);
   $('#dp-state').innerHTML = `<dl class="kv">
     <dt>Hardware</dt><dd>${hw.present ? `${esc(hw.driver.toUpperCase())} ${esc(hw.geometry)} an ${esc(hw.i2c_addr)}` : 'kein Display erkannt'} <span class="small muted">SDA ${esc(hw.sda)} · SCL ${esc(hw.scl)}${hw.rst >= 0 ? ' · RST ' + esc(hw.rst) : ''}</span></dd>

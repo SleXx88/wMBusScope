@@ -9,6 +9,7 @@
 #include "board_profile.h"
 #include "display/oled.h"
 #include "board/status_led.h"
+#include "board/power.h"
 #include "mail/mail_service.h"
 #include "mail/smtp_client.h"
 #include "mqtt/mqtt_service.h"
@@ -200,8 +201,14 @@ void fillCapabilityFeatures(JsonObject f) {
 
   // ---- misc ----
   feat(f, "ota", "not_built", "OTA-Update folgt in einer späteren Version; Update per USB");
-  if (p.bat_adc < 0) feat(f, "battery", "no_hardware", "Board hat laut Profil keine Akkumessung");
-  else feat(f, "battery", "not_built", "Akkumessung ist noch nicht kalibriert und wird nicht angezeigt");
+  switch (power::source()) {
+    case power::Source::Axp192:
+    case power::Source::Axp2101: feat(f, "battery", "available"); break;
+    case power::Source::Adc: feat(f, "battery", "available", "nur Spannung über den ADC, etwa ±3 %"); break;
+    default:
+      if (p.pmu != board::Pmu::None) feat(f, "battery", "not_detected", "Ladechip (PMU) antwortet nicht");
+      else feat(f, "battery", "no_hardware", "Board hat laut Profil keine Akkumessung");
+  }
 }
 
 void fillCapabilityResources(JsonObject o) {
@@ -248,6 +255,8 @@ void fillCapabilityHardware(JsonObject o) {
   sd["state"] = storage::stateString();
   sd["log_medium"] = storage::medium();
   o["battery_adc_in_profile"] = p.bat_adc >= 0;
+  o["pmu_in_profile"] = p.pmu != board::Pmu::None;
+  o["power_source"] = power::toString(power::source());
 }
 
 }  // namespace api

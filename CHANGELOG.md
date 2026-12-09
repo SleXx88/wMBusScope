@@ -2,6 +2,19 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## Noch nicht veröffentlicht
+
+* Neu: Profile für den LILYGO T-Beam V1.0, V1.1 und V1.2 mit SX1276 (`tbeam_sx1276`) oder SX1262 (`tbeam_sx1262`). Die
+  Firmware schaltet über den Ladechip den Funkchip ein und das ungenutzte GPS aus. Ob AXP192 oder AXP2101 verbaut ist,
+  erkennt sie selbst. Die Pins hat ein Nutzer auf einem T22 V1.1 bestätigt (Issue 6), das Profil selbst ist noch nicht
+  auf Hardware getestet.
+* Neu: Akku und Stromversorgung des Geräts. Beim T-Beam kommen Akkuspannung, Ladestatus, USB-Spannung, Chiptemperatur
+  und je nach Ladechip Strom oder Ladestand in Prozent direkt vom Chip. LILYGO T3 V1.x, T3-S3 und Heltec V4 messen die
+  Akkuspannung über einen Spannungsteiler, auf etwa ±3 % genau und ohne Prozentangabe. Zu sehen auf dem Dashboard,
+  unter System, auf der neuen Displayseite „Akku“ und in `/api/v1/power`. Per MQTT kommen Akkuspannung, beim AXP2101
+  der Ladestand und mit Ladechip „Akku lädt“ als Diagnosewerte nach Home Assistant.
+* Boards, deren LED bei LOW leuchtet, schalten die Status-LED jetzt richtig herum (T-Beam).
+
 ## 1.0.0-beta.6 (2026-12-09)
 
 Schwerpunkt ist der CC1101, der jetzt auf echter Hardware läuft.

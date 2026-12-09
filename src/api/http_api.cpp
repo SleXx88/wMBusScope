@@ -10,6 +10,7 @@
 #include <esp_timer.h>
 
 #include "commands.h"
+#include "board/power.h"
 #include "core/auth.h"
 #include "core/system_info.h"
 #include "mail/mail_service.h"
@@ -274,6 +275,7 @@ const Route kRoutes[] = {
     {HTTP_POST, "/hardware/reset", "hardware_reset"},
     {HTTP_PUT, "/hardware/sd", "hardware_sd_set"},
     {HTTP_GET, "/led", "led"},
+    {HTTP_GET, "/power", "power"},
     {HTTP_PUT, "/led", "led_set"},
     {HTTP_POST, "/led/action", "led_action"},
     // Recordings: the SD log files (continuous logging, no separate captures)
@@ -686,6 +688,7 @@ void publisherTask(void*) {
         ev["data"]["sta_connected"] = net::staConnected();
         ev["data"]["time_synced"] = net::timeSynced();
         ev["data"]["mqtt_state"] = mqtt::stateString();
+        if (power::available()) power::fill(ev["data"]["power"].to<JsonObject>(), true);
         wsBroadcast(ev);
       }
       if (now - last_stats >= 10000) {

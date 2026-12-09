@@ -10,6 +10,7 @@
 #include <sys/time.h>
 
 #include "api/serial_api.h"
+#include "board/power.h"
 #include "board_profile.h"
 #include "core/lazy_mutex.h"
 #include "network/net_manager.h"
@@ -455,6 +456,10 @@ constexpr SensorSpec kGatewaySensors[] = {
     {"profile", "Funkprofil", "{{ value_json.profile }}", nullptr, nullptr, nullptr, true},
 };
 
+// Battery of the device itself (1.0.0-beta.7), only on boards with a reading.
+constexpr SensorSpec kGatewayBatteryVoltage = {"battery_voltage", "Akkuspannung", "{{ value_json.battery_voltage }}", "V", "voltage", "measurement", true};
+constexpr SensorSpec kGatewayBatteryPercent = {"battery", "Akku", "{{ value_json.battery_percent }}", "%", "battery", "measurement", true};
+
 constexpr SensorSpec kMeterSensors[] = {
     {"rssi", "Signalstärke", "{{ value_json.rssi_dbm }}", "dBm", "signal_strength", "measurement", true},
     {"last_seen", "Letzter Empfang", "{{ value_json.last_seen }}", nullptr, "timestamp", nullptr, true},
@@ -490,6 +495,37 @@ void announceGateway() {
     topicCfg(topic, sizeof(topic), "sensor", g_node, s.key);
     pubDiscovery(topic, d);
   }
+  if (power::available()) {
+    const bool pmu = power::source() != power::Source::Adc;
+    for (const SensorSpec* s : {&kGatewayBatteryVoltage, &kGatewayBatteryPercent}) {
+      if (s == &kGatewayBatteryPercent && power::source() != power::Source::Axp2101) continue;  // fuel gauge only
+      JsonDocument d;
+      fillSensor(d, *s, g_node, st);
+      char avail[96];
+      snprintf(avail, sizeof(avail), "%s/status", g_base);
+      d["availability_topic"] = avail;
+      addGatewayDevice(d["device"].to<JsonObject>());
+      topicCfg(topic, sizeof(topic), "sensor", g_node, s->key);
+      pubDiscovery(topic, d);
+    }
+    if (pmu) {  // charge state from the PMU
+      JsonDocument d;
+      char uid[48], avail[96];
+      snprintf(uid, sizeof(uid), "%s_battery_charging", g_node);
+      snprintf(avail, sizeof(avail), "%s/status", g_base);
+      d["name"] = "Akku lädt";
+      d["unique_id"] = uid;
+      d["state_topic"] = st;
+      d["value_template"] = "{{ 'ON' if value_json.battery_charging else 'OFF' }}";
+      d["device_class"] = "battery_charging";
+      d["entity_category"] = "diagnostic";
+      d["availability_topic"] = avail;
+      addOrigin(d);
+      addGatewayDevice(d["device"].to<JsonObject>());
+      topicCfg(topic, sizeof(topic), "binary_sensor", g_node, "battery_charging");
+      pubDiscovery(topic, d);
+    }
+  }
   // Connectivity: reads the availability topic itself, so it has no availability.
   JsonDocument d;
   char uid[48], avail[96];
@@ -514,6 +550,12 @@ void removeGateway(const char* disc_prefix) {
     snprintf(topic, sizeof(topic), "%s/sensor/%s/%s/config", disc_prefix, g_node, s.key);
     pub(topic, "", 0, true);
   }
+  for (const char* k : {kGatewayBatteryVoltage.key, kGatewayBatteryPercent.key}) {
+    snprintf(topic, sizeof(topic), "%s/sensor/%s/%s/config", disc_prefix, g_node, k);
+    pub(topic, "", 0, true);
+  }
+  snprintf(topic, sizeof(topic), "%s/binary_sensor/%s/battery_charging/config", disc_prefix, g_node);
+  pub(topic, "", 0, true);
   snprintf(topic, sizeof(topic), "%s/binary_sensor/%s/online/config", disc_prefix, g_node);
   pub(topic, "", 0, true);
 }
@@ -833,6 +875,13 @@ void publishGatewayState() {
   const scanner::RadioStatus rs = scanner::radioStatus();
   d["profile"] = rs.profile ? rs.profile->id : "-";
   d["radio_state"] = scanner::toString(rs.state);
+  const power::Reading pw = power::read();
+  if (pw.valid && pw.bat_present != 0 && pw.bat_mv) {
+    d["battery_voltage"] = serialized(String(pw.bat_mv / 1000.0f, pw.source == power::Source::Adc ? 2 : 3));
+    if (pw.bat_percent >= 0) d["battery_percent"] = pw.bat_percent;
+  }
+  if (pw.valid && pw.source != power::Source::Adc && pw.source != power::Source::None)
+    d["battery_charging"] = pw.charge == power::Charge::Charging;
   char t[96];
   snprintf(t, sizeof(t), "%s/state", g_base);
   pubJson(t, d, true);
