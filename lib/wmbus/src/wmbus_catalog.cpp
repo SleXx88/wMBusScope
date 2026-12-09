@@ -33,6 +33,7 @@ const char* toString(Driver d) {
     case Driver::TechemMkRadio4: return "techem_mkradio4";
     case Driver::TechemFhkv3: return "techem_fhkv3";
     case Driver::EiSmoke: return "ei_smoke";
+    case Driver::DiehlIzar: return "diehl_izar";
     default: return "none";
   }
 }
@@ -46,6 +47,7 @@ const char* driverDescription(Driver d) {
     case Driver::TechemMkRadio4: return "Techem MK Radio 4 (CI A2)";
     case Driver::TechemFhkv3: return "Techem FHKV data III (CI A0/A2)";
     case Driver::EiSmoke: return "Ei Electronics Rauchwarnmelder (OMS-Felder)";
+    case Driver::DiehlIzar: return "Diehl IZAR PRIOS (nur eigene Zähler)";
     default: return "";
   }
 }

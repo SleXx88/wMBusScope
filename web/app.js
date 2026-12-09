@@ -852,7 +852,7 @@ const MEDIUM_DE = { water: 'Wasser', cold_water: 'Kaltwasser', warm_water: 'Warm
   waste_water: 'Abwasser', garbage: 'Abfall', bus_system_component: 'Systemkomponente', steam: 'Dampf', compressed_air: 'Druckluft' };
 const mediumDe = (m) => MEDIUM_DE[m] || m;
 const VALUE_STATUS = { decoded: 'dekodiert', key_required: 'verschlüsselt – Schlüssel nötig', unsupported_format: 'Format nicht unterstützt',
-  no_value: 'kein Zählwert im Telegramm', no_data: 'keine Nutzdaten', truncated: 'Telegramm unvollständig', not_decoded: 'noch nicht dekodiert' };
+  no_value: 'kein Zählwert im Telegramm', own_meter_only: 'nur für eigene Zähler', no_data: 'keine Nutzdaten', truncated: 'Telegramm unvollständig', not_decoded: 'noch nicht dekodiert' };
 function valueCell(x) {
   if (x.value != null) {
     const tip = [x.quantity, x.meter_time ? 'Zähleruhr ' + x.meter_time : '', x.value_age_ms != null ? 'empfangen vor ' + fmtMs(x.value_age_ms) : '',
@@ -868,7 +868,9 @@ const ENC_DE = { none: ['unverschlüsselt', 'ok', 'Inhalt ohne Schlüssel lesbar
   decrypted: ['entschlüsselt', 'ok', 'Mit dem hinterlegten Schlüssel entschlüsselt und plausibel (2F 2F bzw. bekanntes Format)'],
   decryption_failed: ['Entschlüsselung fehlgeschlagen', 'err', 'Schlüssel hinterlegt, aber die Prüfung des entschlüsselten Inhalts schlug fehl – falscher Schlüssel?'],
   method_not_supported: ['verschlüsselt · Verfahren nicht unterstützt', 'warn', 'Verschlüsselt mit einem Verfahren, das wMBusScope nicht entschlüsselt (z. B. Mode 7)'],
-  unknown: ['unbekannt', '', 'Herstellerspezifisches oder unbekanntes Format: Verschlüsselung aus dem Kopf nicht erkennbar'] };
+  unknown: ['unbekannt', '', 'Herstellerspezifisches oder unbekanntes Format: Verschlüsselung aus dem Kopf nicht erkennbar'],
+  scrambled: ['herstellereigen verschlüsselt', '', 'Diehl IZAR (PRIOS): Werte liest wMBusScope nur für eigene, eingetragene Zähler'],
+  descrambled: ['IZAR gelesen', 'ok', 'Diehl IZAR (PRIOS): herstellereigene Verschlüsselung mit dem Standardschlüssel des Herstellers aufgehoben, Prüfbyte stimmt'] };
 function encPill(d) {
   if (d.encryption && ENC_DE[d.encryption]) {
     const [t, cls, tip] = ENC_DE[d.encryption];
@@ -887,8 +889,8 @@ function drawDevices() {
   const q = S.devFilter.q.toLowerCase();
   const k = S.devSort.key, dir = S.devSort.dir;
   const f = S.devFilter;
-  const encOf = (d) => (d.encryption === 'none' || d.encryption === 'decrypted') ? 'plain'
-    : (d.encryption === 'key_missing' || d.encryption === 'method_not_supported' || d.encryption === 'decryption_failed') ? 'enc' : 'unknown';
+  const encOf = (d) => (d.encryption === 'none' || d.encryption === 'decrypted' || d.encryption === 'descrambled') ? 'plain'
+    : (d.encryption === 'key_missing' || d.encryption === 'method_not_supported' || d.encryption === 'decryption_failed' || d.encryption === 'scrambled') ? 'enc' : 'unknown';
   const list = S.devices.filter((d) => (!q || [d.id, d.manufacturer, d.manufacturer_name, d.model, classDe(d.device_class)].join(' ').toLowerCase().includes(q))
       && (!f.medium || (d.device_class || d.device_type_name) === f.medium)
       && (!f.man || (d.manufacturer || d.manufacturer_code || '?') === f.man)
@@ -1124,13 +1126,15 @@ async function renderNetwork() {
       <div class="panel"><h2>Aktueller Zustand</h2><dl class="kv">
         <dt>Heim-WLAN</dt><dd>${pill(...(STA_DE[act.sta.state] || [act.sta.state, '']))}</dd>${act.sta.ip ? `<dt>SSID</dt><dd>${esc(act.sta.ssid)}</dd><dt>IP</dt><dd>${esc(act.sta.ip)} <span class="small muted">(${act.sta.dhcp ? 'DHCP' : 'statisch'})</span></dd>
         <dt>Maske</dt><dd>${esc(act.sta.mask)}</dd><dt>Gateway</dt><dd>${esc(act.sta.gateway)}</dd><dt>DNS</dt><dd>${[act.sta.dns1, act.sta.dns2].filter((x) => x && x !== '0.0.0.0').map(esc).join(', ') || '–'}</dd>
-        <dt>Signal</dt><dd>${fmtDbm(act.sta.rssi_dbm)} · Kanal ${esc(act.sta.channel)}${act.sta.tx_power_dbm != null ? ` <span class="small muted">· Sendeleistung ${esc(String(act.sta.tx_power_dbm).replace('.', ','))} dBm</span>` : ''}</dd>` : ''}
+        <dt>Signal</dt><dd>${fmtDbm(act.sta.rssi_dbm)} · Kanal ${esc(act.sta.channel)}${act.sta.tx_power_dbm != null ? ` <span class="small muted">· Sendeleistung ${esc(String(act.sta.tx_power_dbm).replace('.', ','))} dBm</span>` : ''}</dd>
+        ${act.sta.bssid ? `<dt title="Hardware-Adresse (BSSID) des Routers oder Repeaters, mit dem das Gerät verbunden ist">Zugangspunkt</dt><dd class="mono">${esc(act.sta.bssid)}</dd>` : ''}` : ''}
         <dt>MAC</dt><dd class="mono">${esc(act.sta.mac)}</dd><dt>Hostname</dt><dd>${esc(act.sta.hostname)}${act.mdns ? '.local' : ''}</dd>
         <dt>Reconnects</dt><dd>${esc(act.sta.reconnects)}</dd>
         <dt>Access Point</dt><dd>${act.ap.active ? `${esc(act.ap.ssid)} · ${esc(act.ap.ip)} · ${esc(act.ap.clients)} verbunden${act.ap.fallback ? ' (Ersatz für fehlendes WLAN)' : ''}` : 'aus'}</dd>
         <dt>Uhrzeit</dt><dd>${act.time.synced ? pill('per NTP gestellt', 'ok') : pill('nicht gestellt', 'warn')}</dd></dl></div>
       <div class="panel"><h2>WLAN-Netze in der Nähe</h2><button id="n-scan">Netzwerke suchen</button><div id="n-scanres" class="tablewrap" style="margin-top:8px"></div></div>
     </div>
+    ${n.roaming ? `<div class="panel" id="n-roam">${roamPanel(n)}</div>` : ''}
     <form class="panel" id="n-form" novalidate><h2>Einstellungen ändern</h2>
       <p class="hint">Änderungen werden zuerst getestet. Steht die neue Verbindung, muss sie innerhalb des Bestätigungsfensters mit „Übernehmen“ bestätigt werden – sonst kehrt das Gerät automatisch zur letzten funktionierenden Einstellung zurück (auch nach einem Neustart).</p>
       <fieldset class="group"><legend>Heim-WLAN</legend>
@@ -1190,6 +1194,7 @@ async function renderNetwork() {
     });
   }
   $('#n-scan').onclick = scanWifi;
+  bindRoam();
   // Typing an SSID by hand switches the WLAN client on (2026-12-03: the SSID
   // was entered without the checkbox, the device tested "STA off").
   $('#f-ssid').oninput = () => { if ($('#f-ssid').value.trim()) $('#f-sta-en').checked = true; };
@@ -1254,16 +1259,86 @@ async function scanWifi() {
       try { s = await api('GET', '/jobs/' + j.job_id); errors = 0; } catch (e) { if (++errors >= 6) throw e; continue; }
       if (s.state === 'running') continue;
       if (s.state === 'failed') { out.textContent = 'Suche fehlgeschlagen.'; return; }
+      // Mesh networks and repeaters send one name from several access points:
+      // one row per name, the access points below it (1.0.0-beta.7).
       const list = (s.result || []).sort((a, b) => b.rssi_dbm - a.rssi_dbm);
-      out.innerHTML = `<table><thead><tr><th>SSID</th><th>RSSI</th><th>Kanal</th><th>Verschl.</th></tr></thead><tbody>${list.map((x, i) =>
-        `<tr class="click" data-i="${i}" tabindex="0"><td>${x.hidden ? '<i>versteckt</i>' : esc(x.ssid)}</td><td>${esc(x.rssi_dbm)} dBm</td><td>${esc(x.channel)}</td><td>${esc(x.encryption)}</td></tr>`).join('')}</tbody></table>
-        <p class="small muted">Eintrag anklicken übernimmt die SSID. Versteckte Netze manuell eintragen.</p>`;
-      out.querySelectorAll('tr[data-i]').forEach((tr) => { tr.onclick = () => { const x = list[+tr.dataset.i]; if (!x.hidden) { $('#f-ssid').value = x.ssid; $('#f-sta-en').checked = true; $('#f-pass').focus(); } }; });
+      const groups = [];
+      const byName = new Map();
+      list.forEach((x) => {
+        const k = x.hidden ? '\u0000' + x.bssid : x.ssid;
+        if (!byName.has(k)) { const g = { x, aps: [] }; byName.set(k, g); groups.push(g); }
+        byName.get(k).aps.push(x);
+      });
+      const conn = '<span class="pill ok">verbunden</span>';
+      out.innerHTML = `<table><thead><tr><th>SSID</th><th>RSSI</th><th>Kanal</th><th>Verschl.</th></tr></thead><tbody>${groups.map((g, i) => {
+        const n = g.aps.length, x = g.x, on = g.aps.some((a) => a.connected);
+        const chans = [...new Set(g.aps.map((a) => a.channel))].join(', ');
+        const main = `<tr class="click" data-g="${i}" tabindex="0"><td>${x.hidden ? '<i>versteckt</i>' : esc(x.ssid)}${on ? ' ' + conn : ''}${n > 1 ? `<br><button type="button" class="small apt" data-g="${i}" aria-expanded="false">${n} Zugangspunkte ▸</button>` : ''}</td><td>${esc(x.rssi_dbm)} dBm${n > 1 ? ' <span class="small muted">bester</span>' : ''}</td><td>${esc(chans)}</td><td>${esc(x.encryption)}</td></tr>`;
+        const subs = n > 1 ? g.aps.map((a) => `<tr class="apsub" data-of="${i}" hidden><td><span class="mono small">${esc(a.bssid)}</span>${a.connected ? ' ' + conn : ''}</td><td>${esc(a.rssi_dbm)} dBm</td><td>${esc(a.channel)}</td><td></td></tr>`).join('') : '';
+        return main + subs;
+      }).join('')}</tbody></table>
+        <p class="small muted">Eintrag anklicken übernimmt die SSID. Versteckte Netze manuell eintragen.${groups.some((g) => g.aps.length > 1) ? ' Mehrere Zugangspunkte mit demselben Namen sind normal bei Mesh-WLAN und Repeatern. Das Gerät verbindet sich mit dem stärksten.' : ''}</p>`;
+      out.querySelectorAll('tr[data-g]').forEach((tr) => { tr.onclick = () => { const x = groups[+tr.dataset.g].x; if (!x.hidden) { $('#f-ssid').value = x.ssid; $('#f-sta-en').checked = true; $('#f-pass').focus(); } }; });
+      out.querySelectorAll('button.apt').forEach((b) => { b.onclick = (ev) => {
+        ev.stopPropagation();
+        const open = b.getAttribute('aria-expanded') !== 'true';
+        b.setAttribute('aria-expanded', String(open));
+        b.textContent = `${groups[+b.dataset.g].aps.length} Zugangspunkte ${open ? '▾' : '▸'}`;
+        out.querySelectorAll(`tr[data-of="${b.dataset.g}"]`).forEach((r) => { r.hidden = !open; });
+      }; });
       return;
     }
     out.textContent = 'Zeitüberschreitung bei der Suche.';
   } catch (e) { out.textContent = 'Fehler: ' + e.message + ' – bitte erneut suchen oder die SSID von Hand eintragen.'; }
   finally { btn.disabled = false; }
+}
+/* ---------- Mesh: move to a stronger access point (1.0.0-beta.7, D60) ---------- */
+const ROAM_DE = { none: 'noch nicht gesucht', searching: 'sucht gerade', no_better_ap: 'kein deutlich besserer Zugangspunkt', switching: 'wechselt gerade',
+  switched: 'gewechselt', failed: 'Wechsel nicht geklappt, mit dem stärksten verbunden', scan_failed: 'Suche fehlgeschlagen', busy: 'gerade nicht möglich', day_limit: 'besserer Zugangspunkt gefunden, aber Tageslimit erreicht' };
+const fmtAgo = (s) => (s < 90 ? `vor ${s} s` : s < 5400 ? `vor ${Math.round(s / 60)} min` : `vor ${Math.round(s / 3600)} h`);
+function roamPanel(n) {
+  const r = n.roaming, connected = n.actual.sta.state === 'connected';
+  const last = r.state !== 'none' ? `${ROAM_DE[r.state] || r.state}${r.last_check_s_ago != null ? ', ' + fmtAgo(r.last_check_s_ago) : ''}${r.last_from_dbm ? ` (${r.last_from_dbm} dBm${r.last_to_dbm && r.last_to_dbm !== r.last_from_dbm ? ` → ${r.last_to_dbm} dBm` : ''})` : ''}` : ROAM_DE.none;
+  return `<h2>Mesh und Repeater</h2>
+    <label class="check"><input type="checkbox" id="n-roam-en" ${r.enabled ? 'checked' : ''}> Bei schwachem Signal zu einem besseren Zugangspunkt wechseln</label>
+    <p class="small muted">Gedacht für Mesh-WLAN und Repeater mit demselben Netzwerknamen. Bleibt das Signal ${r.weak_for_min_s / 60} Minuten unter ${r.weak_below_dbm} dBm, sucht das Gerät nach den anderen Zugangspunkten (höchstens alle ${r.min_interval_s / 60} Minuten) und wechselt, wenn einer mindestens ${r.margin_db} dB stärker ist, höchstens ${r.max_per_day}-mal am Tag. Beim Wechsel ist das WLAN ein paar Sekunden weg, der Funkempfang läuft weiter. Standardmäßig aus, weil manche Mesh-Systeme Geräte selbst verschieben und sich das mit dem Wechsel des Geräts stören kann.</p>
+    ${r.enabled ? `<dl class="kv"><dt>Letzte Suche</dt><dd>${esc(last)}</dd><dt>Wechsel</dt><dd>${esc(r.switches)}${r.failed ? ` <span class="small muted">· ${esc(r.failed)} nicht geklappt</span>` : ''}</dd>
+      ${r.rssi_avg_dbm != null ? `<dt>Signal (gemittelt)</dt><dd>${fmtDbm(r.rssi_avg_dbm)}${r.weak_for_s != null ? ` <span class="small muted">· seit ${Math.round(r.weak_for_s / 60)} min schwach</span>` : ''}</dd>` : ''}</dl>
+      <div class="actions"><button type="button" id="n-roam-check" class="small" ${connected ? '' : 'disabled'}>Jetzt nach besserem Zugangspunkt suchen</button></div>` : ''}`;
+}
+function bindRoam() {
+  const en = $('#n-roam-en');
+  if (!en) return;
+  en.onchange = async () => {
+    en.disabled = true;
+    try {
+      const n = await api('PUT', '/network/roaming', { enabled: en.checked });
+      $('#n-roam').innerHTML = roamPanel(n);
+      bindRoam();
+      toast(en.checked ? 'Wechsel zu besserem Zugangspunkt eingeschaltet' : 'Wechsel ausgeschaltet');
+    } catch (e) { en.checked = !en.checked; en.disabled = false; toast('Fehler: ' + e.message); }
+  };
+  const chk = $('#n-roam-check');
+  if (chk) chk.onclick = async () => {
+    chk.disabled = true;
+    try {
+      await api('POST', '/network/roaming/check');
+      toast('Suche läuft, dauert einige Sekunden…');
+      // The search takes a few seconds; a move drops the connection briefly.
+      for (let i = 0; i < 20; i++) {
+        await sleep(1500);
+        let n;
+        try { n = await api('GET', '/network'); } catch (e) { continue; }
+        if (n.roaming.state === 'searching' || n.roaming.state === 'switching') continue;
+        if (!$('#n-roam')) return;
+        $('#n-roam').innerHTML = roamPanel(n);
+        bindRoam();
+        toast(ROAM_DE[n.roaming.state] || n.roaming.state);
+        return;
+      }
+    } catch (e) { toast('Fehler: ' + e.message); }
+    if ($('#n-roam-check')) $('#n-roam-check').disabled = false;
+  };
 }
 async function submitNetwork(e) {
   e.preventDefault();
@@ -2272,7 +2347,8 @@ const VALUE_DE = { total: 'Zählerstand', due_value: 'Stichtagswert', due_date: 
   alarm_counter: 'Rauchalarme', last_alarm_date: 'Letzter Rauchalarm', removed_counter: 'Demontagen', last_remove_date: 'Letzte Demontage', duration_removed: 'Dauer demontiert',
   test_button_counter: 'Testknopf betätigt', test_button_last_date: 'Letzter Test', installation_date: 'Installationsdatum', last_sound_check_date: 'Letzter Signaltest',
   message_datetime: 'Zeitstempel des Melders', battery_change_date: 'Batteriewechsel', qds_walk_by: 'QUNDIS-Kurztelegramm',
-  battery_percent: 'Batterie', battery_days: 'Batterie-Restlaufzeit' };
+  battery_percent: 'Batterie', battery_days: 'Batterie-Restlaufzeit', remaining_battery_life: 'Batterie-Restlaufzeit', transmit_period: 'Sendeintervall',
+  alarms: 'Alarme' };
 const QTY_DE = { volume: 'Volumen', energy: 'Energie', mass: 'Masse', power: 'Leistung', volume_flow: 'Durchfluss', mass_flow: 'Massenstrom',
   flow_temperature: 'Vorlauftemperatur', return_temperature: 'Rücklauftemperatur', temperature_difference: 'Temperaturdifferenz', external_temperature: 'Außen-/Raumtemperatur',
   pressure: 'Druck', date: 'Datum', datetime: 'Datum/Uhrzeit', hca_units: 'Heizkosten-Einheiten', on_time: 'Einschaltdauer', operating_time: 'Betriebsdauer',
@@ -2288,7 +2364,7 @@ function valueLabel(v) {
   if (m) return `Volumendifferenz Speicher ${m[1]}`;
   const me = /^energy_delta_s(\d+)$/.exec(v.key);
   if (me) return `Energiedifferenz Speicher ${me[1]}`;
-  if (v.kind === 'flags' && v.key !== 'status' && v.key !== 'head_status') return `Status „${v.key}“`;
+  if (v.kind === 'flags' && v.key !== 'status' && v.key !== 'head_status' && v.key !== 'alarms') return `Status „${v.key}“`;
   let l = QTY_DE[v.quantity] || v.key;
   const sfx = [];
   if (/_forward/.test(v.key)) sfx.push('vorwärts');
@@ -2427,7 +2503,7 @@ async function renderHelp() {
     <p>Bei Wärme- und Kältezählern ist die Energie der Hauptwert. Gaszähler senden ihren Stand oft als „unkorrigiert“ oder „im Normzustand“; beides gilt als Hauptwert. Sitzt ein Zähler hinter einem Funkaufsatz, trägt der äußere Kopf die Kennung des Aufsatzes. Dann wird das Modell wie bei wmbusmeters über die Kennung im Transportkopf erkannt; Adresse und Zählernummer bleiben die des Funktelegramms.</p>
     <p><b>Batterie:</b> Angezeigt wird nur, was das Gerät selbst sendet. Eine Prozentangabe kommt nur von wenigen Geräten (z. B. Axioma), andere senden die Restlaufzeit oder die Spannung, die meisten nur eine Warnung. „Kein Batteriealarm“ heißt deshalb nur, dass das Gerät keine Warnung meldet, nicht dass die Batterie voll ist. Gewarnt wird über das Statusbyte und über die Statusflags der Hersteller, deren Bedeutung aus den Treiberbeschreibungen von wmbusmeters stammt. Die gesetzten Flags stehen unter „Herstellerstatus“.</p>
     <p class="small muted">Die Werte dienen der Information und ersetzen keine Abrechnung. Maßgeblich ist die Anzeige des Zählers.</p>`)}
-  ${sec('h-crypt', 'Verschlüsselung', `<p>„Security Mode 0“ bedeutet unverschlüsselt. Bei Mode 5 ist ein gerätespezifischer AES-Schlüssel vom Messdienstleister nötig; ohne ihn zeigt wMBusScope „Schlüssel nötig“ (API: <code>key_required</code>). Kamstrup und einige andere verschlüsseln stattdessen im erweiterten Kopf (ELL, AES-CTR); auch das wird mit dem Schlüssel entschlüsselt. Mode 7 wird erkannt, aber noch nicht entschlüsselt. Kompakte Telegramme (CI 79, 7B, 73) werden noch nicht ausgewertet, Werte kommen dann nur aus den vollständigen Telegrammen. Es gibt keine Schlüsselsuche.</p>
+  ${sec('h-crypt', 'Verschlüsselung', `<p>„Security Mode 0“ bedeutet unverschlüsselt. Bei Mode 5 ist ein gerätespezifischer AES-Schlüssel vom Messdienstleister nötig; ohne ihn zeigt wMBusScope „Schlüssel nötig“ (API: <code>key_required</code>). Kamstrup und einige andere verschlüsseln stattdessen im erweiterten Kopf (ELL, AES-CTR); auch das wird mit dem Schlüssel entschlüsselt. Mode 7 wird erkannt, aber noch nicht entschlüsselt. Diehl/Sappel IZAR verschleiert seine Werte herstellereigen (PRIOS); wMBusScope liest sie nur für eigene, eingetragene Zähler, dafür ist kein Schlüssel nötig. Fremde IZAR-Zähler stehen in der Geräteliste mit „herstellereigen verschlüsselt“ ohne Werte. Kompakte Telegramme (CI 79, 7B, 73) werden noch nicht ausgewertet, Werte kommen dann nur aus den vollständigen Telegrammen. Es gibt keine Schlüsselsuche.</p>
     <p>Den Schlüssel unter „Eigene Zähler“ beim jeweiligen Zähler hinterlegen (32 Hexadezimalzeichen). Er lässt sich danach nur ersetzen oder löschen, nicht mehr anzeigen, und erscheint in keinem Log, Export oder MQTT-Topic.</p>
     <p class="small muted">Gespeichert wird er im internen Speicher (NVS) ohne Flash-Verschlüsselung: Wer das Gerät in die Hand bekommt, kann ihn auslesen.</p>`)}
   ${sec('h-store', 'Aufzeichnung und Verlauf', `<p>Telegramme eigener Zähler und daraus berechnete Tageswerte werden auf der SD-Karte gespeichert oder – bei Boards ohne SD-Slot und mit 8 oder 16 MB Flash (Heltec V2, V3, V4) – im internen Flash. Geschrieben wird gesammelt (Standard alle 15 Minuten), um den Flash zu schonen; vor einem geplanten Neustart wird alles geschrieben. Ist der Speicher fast voll, werden die ältesten Telegrammdateien gelöscht, die Tageswerte bleiben.</p>
@@ -2449,7 +2525,7 @@ async function renderHelp() {
     <dt>Eigener Zähler ganz nah, trotzdem fehlen Telegramme</dt><dd>Beim SX1276 kann „C1T1 breit“ helfen, siehe „Welches Profil?“. Auch etwas mehr Abstand oder eine andere Ausrichtung der Antenne kann helfen, ein sehr starkes Signal kann den Empfänger übersteuern.</dd>
     <dt>„Schlüssel nötig“</dt><dd>Der Zähler ist verschlüsselt; Schlüssel beim Messdienstleister oder Vermieter erfragen.</dd>
     <dt>Weboberfläche nicht erreichbar</dt><dd>IP-Adresse steht auf dem Display und im Router. Nach 60 s ohne Heim-WLAN erscheint das Geräte-WLAN. Sonst über USB zurücksetzen.</dd>
-    <dt>Schwaches WLAN trotz Repeater oder Mesh</dt><dd>Beim Verbinden wählt das Gerät den stärksten Zugangspunkt mit dem eingestellten Namen. Danach bleibt es dort, auch wenn später ein anderer stärker ist. Ein Neustart unter „System“ löst eine neue Auswahl aus.</dd>
+    <dt>Schwaches WLAN trotz Repeater oder Mesh</dt><dd>Beim Verbinden wählt das Gerät den stärksten Zugangspunkt mit dem eingestellten Namen. Danach bleibt es dort, auch wenn später ein anderer stärker ist. Unter <a href="#/network">Netzwerk</a> im Abschnitt „Mesh und Repeater“ lässt sich einschalten, dass es bei dauerhaft schwachem Signal zu einem mindestens 10 dB stärkeren Zugangspunkt wechselt; dort gibt es auch eine Suche von Hand. Standardmäßig ist das aus, weil manche Mesh-Systeme Geräte selbst verschieben. Die WLAN-Suche fasst Zugangspunkte gleichen Namens zu einer Zeile zusammen, aufgeklappt mit Signal und Kanal je Zugangspunkt.</dd>
     <dt>Keine Uhrzeit, kein Verlauf</dt><dd>Zeitserver (NTP) unter „Netzwerk“ prüfen; das Gerät braucht dafür Zugang zum Zeitserver im LAN oder Internet.</dd>
     <dt>LED blitzt dreifach, Gerät nicht erreichbar</dt><dd>Abgesicherter Modus nach drei Abstürzen in Folge: Der Funkempfang und USB laufen weiter, Netzwerk, Weboberfläche und Display sind aus. Strom kurz trennen startet normal; das Protokoll lässt sich per USB lesen (<code>wmbusscope.py logs --port COM7</code>).</dd></dl>`)}
   ${sec('h-terms', 'Begriffe', `<dl class="kv hkv small">

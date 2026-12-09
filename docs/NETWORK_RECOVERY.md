@@ -82,8 +82,12 @@ Neustart mit pending=1 ──► Kandidat verworfen, last-known-good aktiv
   verlieren dann kurz die Verbindung und müssen sich ggf. neu verbinden.
 * Gibt es mehrere Zugangspunkte mit demselben Namen (Mesh, Repeater), sucht das
   Gerät seit 1.0.0-beta.6 bei jedem Verbindungsversuch alle Kanäle ab und nimmt
-  den stärksten. Solange die Verbindung steht, wechselt es nicht. Ein Neustart
-  löst eine neue Auswahl aus.
+  den stärksten. Solange die Verbindung steht, wechselt es von sich aus nicht.
+  Ein Neustart löst eine neue Auswahl aus. Optional (Netzwerk > „Mesh und
+  Repeater“, Standard aus) wechselt es bei dauerhaft schwachem Signal zu einem
+  mindestens 10 dB stärkeren Zugangspunkt (D60). Klappt der Wechsel nicht,
+  verbindet es sich wie nach jedem Abbruch neu und meidet diesen Zugangspunkt
+  eine Stunde lang.
 * Validierung gibt es im Browser **und** auf dem ESP32 (`lib/netutil`,
   Unit-Tests `test_netutil`). Geprüft werden:
   * IPv4-Syntax und zusammenhängende Maske /1–/30

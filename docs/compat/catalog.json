@@ -75,6 +75,10 @@
   {
    "id": "ei_smoke",
    "name": "Ei Electronics Rauchwarnmelder (OMS-Felder)"
+  },
+  {
+   "id": "diehl_izar",
+   "name": "Diehl IZAR PRIOS (nur eigene Zähler)"
   }
  ],
  "families": [
@@ -2897,24 +2901,24 @@
    "model_name_curated": true,
    "manufacturer": "Diehl",
    "class": "water",
-   "driver": "none",
-   "level": 3,
+   "driver": "diehl_izar",
+   "level": 5,
    "proprietary_payload": true,
    "reference_tests": 6,
    "reftest": {
     "compact": 0,
-    "compared": 1,
-    "decoded": 0,
+    "compared": 6,
+    "decoded": 6,
     "decrypt_failed": 0,
     "decrypted": 0,
-    "ident": 1,
+    "ident": 6,
     "inner": 0,
     "other_quantity": 0,
-    "other_type": 5,
-    "passed": 0,
+    "other_type": 0,
+    "passed": 6,
     "simulated": 0,
     "skipped_encrypted": 0,
-    "values": 0,
+    "values": 36,
     "vectors": 6,
     "wired": 0
    },

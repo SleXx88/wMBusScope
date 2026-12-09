@@ -87,7 +87,8 @@ HTTP_ROUTES = {
     "telegram_get": ("GET", "/telegrams/{seq}"), "logs": ("GET", "/logs"), "network": ("GET", "/network"),
     "network_set": ("PUT", "/network"), "network_scan": ("POST", "/network/scan"),
     "network_confirm": ("POST", "/network/confirm"), "network_rollback": ("POST", "/network/rollback"),
-    "network_reset": ("POST", "/network/reset"), "job": ("GET", "/jobs/{id}"), "storage": ("GET", "/storage"),
+    "network_reset": ("POST", "/network/reset"),
+    "network_roaming_set": ("PUT", "/network/roaming"), "network_roaming_check": ("POST", "/network/roaming/check"), "job": ("GET", "/jobs/{id}"), "storage": ("GET", "/storage"),
     "restart": ("POST", "/system/restart"), "ota_status": ("GET", "/system/update"),
     "ota_check": ("POST", "/system/update/check"), "ota_install": ("POST", "/system/update/install"),
     "ota_online_set": ("PUT", "/system/update/online"), "devices": ("GET", "/devices"), "devices_clear": ("DELETE", "/devices"),
@@ -915,6 +916,14 @@ def cmd_network(args) -> int:
         return device_call(args, "network")
     if a == "confirm":
         return device_call(args, "network_confirm")
+    if a == "roaming":
+        # Move to a stronger access point of the same network (mesh, D60)
+        if args.roam == "check":
+            return device_call(args, "network_roaming_check")
+        if args.roam in ("on", "off"):
+            return device_call(args, "network_roaming_set", {"enabled": args.roam == "on"})
+        print("network roaming needs --roam on|off|check", file=sys.stderr)
+        return EXIT_USAGE
     if a == "rollback":
         return device_call(args, "network_rollback")
     if a == "reset":
@@ -1129,7 +1138,8 @@ def main(argv=None) -> int:
     mq.add_argument("--raw", choices=["on", "off"], help="forward own raw telegrams")
 
     nw = add("network", "network status and transactional configuration")
-    nw.add_argument("action", choices=["status", "scan", "set", "confirm", "rollback", "reset"])
+    nw.add_argument("action", choices=["status", "scan", "set", "confirm", "rollback", "reset", "roaming"])
+    nw.add_argument("--roam", choices=["on", "off", "check"], help="with action roaming: switch moving to a stronger access point on/off, or search now")
     nw.add_argument("--ssid")
     nw.add_argument("--ask-password", action="store_true", help="prompt for the WLAN password (never as argument)")
     nw.add_argument("--sta-off", action="store_true")

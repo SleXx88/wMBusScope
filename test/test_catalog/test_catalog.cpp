@@ -307,7 +307,9 @@ void test_reference_vectors() {
       }
     }
     if (simulated) st.simulated++;
-    const Security sec = decryptTelegram(buf, len, h, has_key ? key : nullptr);
+    Security sec = decryptTelegram(buf, len, h, has_key ? key : nullptr);
+    // Diehl PRIOS: the reference telegrams stand for own meters (D61).
+    if (h.diehl_prios && descramblePrios(buf, len, h)) sec = Security::Descrambled;
     // Identity triple (link layer, or the long TPL header behind a radio
     // converter); known only after an encrypted ELL has been removed.
     const Identification id = identify(h.ident_m, h.ident_version, h.ident_type);
@@ -554,6 +556,69 @@ void test_techem_mkradio3() {
   TEST_ASSERT_EQUAL(27, rd.datetime.day);
 }
 
+// Diehl IZAR PRIOS (wmbusmeters test telegrams IzarWater, IzarWater2):
+// address as wmbusmeters shows it, values only after descramblePrios (own
+// meters), nothing for a meter that is not descrambled (D61).
+void test_diehl_izar() {
+  static uint8_t buf[64];
+  size_t len = hexToBytes("1944304C72242421D401A2013D4013DD8B46A4999C1293E582CC", buf, sizeof(buf));
+  Header h;
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_TRUE(h.diehl_prios);
+  TEST_ASSERT_EQUAL_STRING("21242472", h.id);  // SAP: ID as on air, water meter
+  TEST_ASSERT_EQUAL(0x07, h.device_type);
+  // Not descrambled (another person's meter): no values.
+  TEST_ASSERT_EQUAL(Security::Scrambled, securityOf(buf, len, h));
+  Reading rd = decodeReading(buf, len, h);
+  TEST_ASSERT_EQUAL(DecodeResult::Scrambled, rd.result);
+  TEST_ASSERT_FALSE(rd.has_value);
+  // Own meter.
+  TEST_ASSERT_TRUE(descramblePrios(buf, len, h));
+  TEST_ASSERT_EQUAL(Security::Descrambled, securityOf(buf, len, h));
+  rd = decodeReading(buf, len, h);
+  TEST_ASSERT_EQUAL(DecodeResult::Ok, rd.result);
+  TEST_ASSERT_EQUAL(Driver::DiehlIzar, rd.driver);
+  TEST_ASSERT_TRUE(rd.has_value);
+  TEST_ASSERT_EQUAL_INT32(3488, static_cast<int32_t>(rd.value.mantissa));  // 3.488 m³
+  TEST_ASSERT_EQUAL(-3, rd.value.exp10);
+  const ExtraValue& due = rd.extras.v[static_cast<size_t>(Extra::DueValue)];
+  TEST_ASSERT_TRUE(due.present);
+  TEST_ASSERT_EQUAL_INT32(3486, due.mantissa);
+  const ExtraValue& dd = rd.extras.v[static_cast<size_t>(Extra::DueDate)];
+  TEST_ASSERT_TRUE(dd.date_valid);
+  TEST_ASSERT_EQUAL(2019, dd.year);
+  TEST_ASSERT_EQUAL(9, dd.month);
+  TEST_ASSERT_EQUAL(30, dd.day);
+  struct Seen { bool battery, period, alarms; } s{};
+  forEachValue(buf, len, h,
+               [](const Value& v, void* cp) {
+                 Seen& x = *static_cast<Seen*>(cp);
+                 if (!strcmp(v.key, "remaining_battery_life")) {
+                   x.battery = v.mantissa == 145 && v.exp10 == -1;
+                 } else if (!strcmp(v.key, "transmit_period")) {
+                   x.period = v.mantissa == 8;
+                 } else if (!strcmp(v.key, "alarms")) {
+                   x.alarms = !strcmp(v.text, "METER_BLOCKED UNDERFLOW");
+                   if (!x.alarms) printf("IZAR alarms: %s\n", v.text);
+                 }
+                 return true;
+               },
+               &s);
+  TEST_ASSERT_TRUE(s.battery);
+  TEST_ASSERT_TRUE(s.period);
+  TEST_ASSERT_TRUE(s.alarms);
+  // DME: address field swapped (ID from bytes 6..9).
+  len = hexToBytes("2944A511780729662366A20118001378D3B3DB8CEDD77731F25832AAF3DA8CADF9774EA673172E8C61F2", buf, sizeof(buf));
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_EQUAL_STRING("66236629", h.id);
+  TEST_ASSERT_EQUAL(0x78, h.version);
+  TEST_ASSERT_EQUAL(0x07, h.device_type);
+  TEST_ASSERT_TRUE(descramblePrios(buf, len, h));
+  rd = decodeReading(buf, len, h);
+  TEST_ASSERT_TRUE(rd.has_value);
+  TEST_ASSERT_EQUAL_INT32(16760, static_cast<int32_t>(rd.value.mantissa));
+}
+
 // Unknown manufacturer specific layout: unsupported, NOT "encrypted".
 void test_unknown_mfct_is_not_encrypted() {
   static uint8_t buf[40];
@@ -595,6 +660,7 @@ void setup() {
   RUN_TEST(test_catalog_all_triples);
   RUN_TEST(test_ei6500_named_values);
   RUN_TEST(test_techem_mkradio3);
+  RUN_TEST(test_diehl_izar);
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
   RUN_TEST(test_ell_aes_ctr);
@@ -612,6 +678,7 @@ int main() {
   RUN_TEST(test_catalog_all_triples);
   RUN_TEST(test_ei6500_named_values);
   RUN_TEST(test_techem_mkradio3);
+  RUN_TEST(test_diehl_izar);
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
   RUN_TEST(test_ell_aes_ctr);

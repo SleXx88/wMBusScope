@@ -1907,3 +1907,39 @@ App-Bereichs.
 **Nicht geprüft:** vollständiger Download über HTTPS von GitHub Pages (erst mit einem Release möglich), echtes Home
 Assistant, Umstellung der Uhr über die Stunde der automatischen Installation, T-Beam und Boards ohne Test-Hardware.
 
+
+## 2026-12-09 – Mesh: Zugangspunkte anzeigen und Wechsel zum stärkeren (noch unveröffentlicht, D60)
+
+Aufbau wie beim Test zu Issue 5: zwei ESP32 als Test-Zugangspunkte mit demselben Namen, einer auf Kanal 1 mit
+2 dBm Sendeleistung (LILYGO T3), einer auf Kanal 11 mit 19,5 dBm (Eigenbau-Board), der erst per USB-Befehl
+eingeschaltet wird. Testgerät: zweiter Heltec V4, Bedienung über USB. Einstellungen des V4 vorher gesichert und danach
+zurückgeschrieben.
+
+| Test | Ergebnis |
+|---|---|
+| Verbinden, nur schwacher Zugangspunkt an | Kanal 1, −58 dBm, nach 4 s verbunden, Änderung bestätigt |
+| Suche von Hand bei ausgeschaltetem Wechsel | abgelehnt mit `conflict` „roaming is switched off“ |
+| Wechsel eingeschaltet, Suche mit nur einem Zugangspunkt | nach 7 s „kein deutlich besserer Zugangspunkt“, Verbindung bleibt |
+| Starker Zugangspunkt an, WLAN-Suche | beide Einträge mit BSSID, Kanal 11 −25 dBm, Kanal 1 −57 dBm als verbunden markiert |
+| Suche von Hand mit starkem Zugangspunkt | nach 9 s gewechselt: Kanal 11, −26 dBm (vorher −58 dBm), Zähler 1 Wechsel, 0 Fehlschläge |
+| Erneute Suche am starken Zugangspunkt | „kein deutlich besserer Zugangspunkt“, bleibt auf Kanal 11 |
+| 60 s später | weiter verbunden auf Kanal 11 |
+| Ausschalten | gespeichert, Status `enabled: false` |
+
+**Nicht geprüft:** der automatische Auslöser (5 Minuten unter −75 dBm; der schwache Test-Zugangspunkt kam am Testplatz
+nicht unter −58 dBm), ein fehlgeschlagener Wechsel mit Sperre des Zugangspunkts, das Tageslimit, ein echtes
+Mesh-System mit eigenem Client Steering, die Anzeige in der Weboberfläche im Browser (nur Syntaxprüfung des
+JavaScripts und die Daten der API).
+
+## 2026-12-09 – Diehl IZAR (PRIOS) für eigene Zähler (noch unveröffentlicht, D61)
+
+Katalogtest `test_catalog` auf dem LILYGO T3 (`pio test -e t3_v1_6_sx1276 -f test_catalog`): 12 Tests, 0 Fehler.
+
+* `izarv2`: 6 von 6 öffentlichen Testtelegrammen von wmbusmeters liefern denselben Zählerstand, Adresse bei allen 6
+  erkannt (vorher 1). Alle übrigen 138 Familien unverändert gegenüber dem Lauf vom 2026-12-05.
+* Neuer Einzeltest `test_diehl_izar`: Sappel-Telegramm ohne Freigabe als eigener Zähler ergibt
+  `scrambled`/keine Werte; nach dem Entschlüsseln Zählerstand 3,488 m³, Stichtagswert 3,486 m³ am 30.09.2019,
+  Batterie 14,5 Jahre, Sendeintervall 8 s, Alarme „METER_BLOCKED UNDERFLOW“. Diehl-Telegramm (DME): Zählernummer aus
+  dem vertauschten Adressfeld wie bei wmbusmeters, Zählerstand 16,76 m³.
+
+**Nicht geprüft:** ein echter IZAR-Zähler über Funk, die Anzeige im Browser.

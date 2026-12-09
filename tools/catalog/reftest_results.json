@@ -1,10 +1,10 @@
 {
  "_meta": {
-  "date": "2026-12-05",
+  "date": "2026-12-09",
   "ident_fail": 0,
   "own_driver_fail": 0,
   "passed_all": true,
-  "values": 3237,
+  "values": 3273,
   "vectors": 471
  },
  "abbb23": {
@@ -1131,18 +1131,18 @@
  },
  "izarv2": {
   "compact": 0,
-  "compared": 1,
-  "decoded": 0,
+  "compared": 6,
+  "decoded": 6,
   "decrypt_failed": 0,
   "decrypted": 0,
-  "ident": 1,
+  "ident": 6,
   "inner": 0,
   "other_quantity": 0,
-  "other_type": 5,
-  "passed": 0,
+  "other_type": 0,
+  "passed": 6,
   "simulated": 0,
   "skipped_encrypted": 0,
-  "values": 0,
+  "values": 36,
   "vectors": 6,
   "wired": 0
  },

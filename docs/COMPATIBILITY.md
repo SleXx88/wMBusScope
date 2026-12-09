@@ -10,9 +10,9 @@ Quelle der Erkennungsdaten: wmbusmeters `f502bf0fca` (nur Fakten: Herstellerkenn
 |---|---|---|
 | 1 | Hersteller bekannt | – |
 | 2 | Gerätetyp erkannt | – |
-| 3 | Gerätemodell identifiziert | 18 |
+| 3 | Gerätemodell identifiziert | 17 |
 | 4 | Decoder implementiert | 50 |
-| 5 | Decoder mit Referenztelegrammen getestet | 71 |
+| 5 | Decoder mit Referenztelegrammen getestet | 72 |
 | 6 | Decoder mit realer Hardware verifiziert | 1 |
 
 Stufe 1 und 2 gelten für jedes empfangene Gerät mit bekannter Herstellerkennung bzw. bekanntem Medium; sie hängen nicht von einer Gerätefamilie ab.
@@ -90,7 +90,7 @@ Stufe 5 heißt: Alle vollständigen Referenztelegramme der Familie liefern dense
 | `itronhca` | Itron Heizkostenverteiler | heat_cost_allocator | ITW 00 08 | oms | 4 | 1 Telegramme, kein Vergleichswert |
 | `itronheat` | Itron Wärmezähler | heat | ITW 00 04, ITW 07 0D | oms | 5 | 3/3 Hauptwerte = wmbusmeters |
 | `iwmtx5` | BMeters IWM-TX5 (Wasserzähler-Funkmodul) | water | BMT 18 07, BMT 18 06 | oms | 5 | 3/3 Hauptwerte = wmbusmeters; 1 mit Testschlüssel entschlüsselt |
-| `izarv2` | Diehl/Sappel IZAR RC (Wasserzähler-Funkmodul, PRIOS) | water | HYD 85 07, SAP * 15, SAP * 04, SAP 00 07, DME 78 07, DME 78 06 … | none | 3 | 0/1 Hauptwerte = wmbusmeters |
+| `izarv2` | Diehl/Sappel IZAR RC (Wasserzähler-Funkmodul, PRIOS) | water | HYD 85 07, SAP * 15, SAP * 04, SAP 00 07, DME 78 07, DME 78 06 … | diehl_izar | 5 | 6/6 Hauptwerte = wmbusmeters; Einzelwerte geprüft |
 | `janzeregister` | Janz (WaterMeter) | water | JGF 10 07 | oms | 5 | 1/1 Hauptwerte = wmbusmeters |
 | `joyh100` | Joy Technology (HeatCostAllocationMeter) | heat_cost_allocator | JOY 0B 08, JOY 0C 08 | oms | 4 | 2 mit Testschlüssel entschlüsselt |
 | `kaden` | ? (HeatCostAllocationMeter) | heat_cost_allocator | VIP 1E 08 | oms | 4 | 2 mit Testschlüssel entschlüsselt |

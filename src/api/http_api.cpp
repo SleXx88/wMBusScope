@@ -268,6 +268,8 @@ const Route kRoutes[] = {
     {HTTP_POST, "/network/confirm", "network_confirm"},
     {HTTP_POST, "/network/rollback", "network_rollback"},
     {HTTP_POST, "/network/reset", "network_reset"},
+    {HTTP_PUT, "/network/roaming", "network_roaming_set"},
+    {HTTP_POST, "/network/roaming/check", "network_roaming_check"},
     {HTTP_GET, "/storage", "storage"},
     {HTTP_PUT, "/storage", "storage_set"},
     {HTTP_POST, "/storage/action", "storage_action"},
@@ -415,7 +417,7 @@ class ApiHandler : public AsyncWebHandler {
     }
     // Critical actions always need the token; in "open" access mode everything
     // else is available without it (docs/DECISIONS.md D11).
-    static const char* const kProtected[] = {"network_set", "network_confirm", "network_rollback", "network_reset",
+    static const char* const kProtected[] = {"network_set", "network_confirm", "network_rollback", "network_reset", "network_roaming_set",
                                              "restart",     "ota_install",     "access_set",      "meter_key_set",    "meter_key_clear",
                                              "hardware_set", "hardware_test",  "hardware_discard", "hardware_reset",
                                              "hardware_sd_set"};

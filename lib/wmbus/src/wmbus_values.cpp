@@ -93,6 +93,41 @@ bool expandMkRadio3(const uint8_t* p, size_t n, RecordCallback cb, void* ctx) {
   return true;
 }
 
+// Diehl/Sappel IZAR PRIOS after descramblePrios (field positions as
+// documented by wmbusmeters driver_izar). p starts after the CI byte:
+// p[0..2] header bytes (transmit period, battery, alarms), p[3] not used,
+// p[4] check byte 0x4B, then total and last month total in litres (LE32) and
+// the date of the last month value.
+bool expandIzar(const uint8_t* p, size_t n, RecordCallback cb, void* ctx) {
+  if (n < 9 || p[4] != 0x4B) return false;
+  const uint8_t* c = p + 4;  // descrambled content, c[0] = check byte
+  const size_t cn = n - 4;
+  auto le32 = [](const uint8_t* q) {
+    return static_cast<uint32_t>(q[0]) | (static_cast<uint32_t>(q[1]) << 8) | (static_cast<uint32_t>(q[2]) << 16) |
+           (static_cast<uint32_t>(q[3]) << 24);
+  };
+  if (!emit(cb, ctx, synthNumber(Quantity::Volume, "m³", -3, le32(c + 1), 0, "total"))) return true;
+  if (cn > 8 && !emit(cb, ctx, synthNumber(Quantity::Volume, "m³", -3, le32(c + 5), 1, "due_value"))) return true;
+  if (cn > 10) {
+    uint16_t y = static_cast<uint16_t>(((c[10] & 0xF0) >> 1) + ((c[9] & 0xE0) >> 5));
+    y = static_cast<uint16_t>(y > 80 ? y + 1900 : y + 2000);
+    if (!emit(cb, ctx, synthDate(1, y, c[10] & 0x0F, c[9] & 0x1F, "due_date", true))) return true;
+  }
+  // Remaining battery life in half years, transmit period 2^(n+2) s.
+  if (!emit(cb, ctx, synthNumber(Quantity::RemainingBattery, "a", -1, (p[1] & 0x1F) * 5, 0, "remaining_battery_life",
+                                 kRecNoPrimary)))
+    return true;
+  if (!emit(cb, ctx, synthNumber(Quantity::StorageInterval, "s", 0, 1LL << ((p[0] & 0x0F) + 2), 0, "transmit_period",
+                                 kRecNoPrimary)))
+    return true;
+  // Alarm bits: general (p[0] bit 7), leakage now/before and meter blocked
+  // (p[1] bits 7..5), p[2] back flow .. mechanical fraud before.
+  const uint32_t alarms = (p[0] & 0x80 ? 0x10000u : 0u) | (static_cast<uint32_t>(p[1] & 0xE0) << 8) | p[2];
+  Record a = synthNumber(Quantity::ErrorFlags, "", 0, alarms, 0, "alarms", kRecNoPrimary);
+  emit(cb, ctx, a);
+  return true;
+}
+
 // Techem MK Radio 4: 3 bytes, prev volume, 2 bytes, curr volume (0.1 m³).
 bool expandMkRadio4(const uint8_t* p, size_t n, RecordCallback cb, void* ctx) {
   if (n < 9) return false;
@@ -141,6 +176,18 @@ struct Flag {
   uint32_t bit;
   const char* name;
 };
+const Flag kIzarAlarms[] = {{0x10000, "GENERAL_ALARM"},
+                            {0x8000, "LEAKAGE"},
+                            {0x4000, "LEAKAGE_PREVIOUSLY"},
+                            {0x2000, "METER_BLOCKED"},
+                            {0x80, "BACK_FLOW"},
+                            {0x40, "UNDERFLOW"},
+                            {0x20, "OVERFLOW"},
+                            {0x10, "SUBMARINE"},
+                            {0x08, "SENSOR_FRAUD"},
+                            {0x04, "SENSOR_FRAUD_PREVIOUSLY"},
+                            {0x02, "MECHANICAL_FRAUD"},
+                            {0x01, "MECHANICAL_FRAUD_PREVIOUSLY"}};
 const Flag kEiErrorFlags[] = {{0x0200, "UNKNOWN_FIELD_C"}, {0x0400, "UNKNOWN_FIELD_CI"}, {0x0800, "UNKNOWN_RECORD"},
                               {0x1000, "ACCESS_RIGHT"},    {0x2000, "RECORD_SIZE"},      {0x4000, "RECORD_VALUE"},
                               {0x8000, "BAD_PASSWORD"}};
@@ -427,6 +474,9 @@ bool recordToValue(const Record& r, void* ctxp) {
     if (c.driver == Driver::EiSmoke && r.quantity == Quantity::ErrorFlags)
       flagsText(static_cast<uint64_t>(r.mantissa), kEiErrorFlags, sizeof(kEiErrorFlags) / sizeof(kEiErrorFlags[0]),
                 v.text, sizeof(v.text));
+    else if (c.driver == Driver::DiehlIzar && r.quantity == Quantity::ErrorFlags)
+      flagsText(static_cast<uint64_t>(r.mantissa), kIzarAlarms, sizeof(kIzarAlarms) / sizeof(kIzarAlarms[0]), v.text,
+                sizeof(v.text));
     else if (r.mantissa == 0)
       strlcpy(v.text, "OK", sizeof(v.text));
     else
@@ -470,6 +520,7 @@ const char* toString(ValueKind k) {
 
 Driver selectDriver(const Header& h, const uint8_t* data, size_t len) {
   if (!h.valid || !h.has_tpl_ci) return Driver::None;
+  if (h.diehl_prios) return Driver::DiehlIzar;
   if (h.tpl == TplType::Mfct) {
     if (h.m_field != kTCH || h.tpl_ci > 0xA2) return Driver::None;
     const size_t p = static_cast<size_t>(h.tpl_offset) + 1;
@@ -499,6 +550,7 @@ bool expandMfct(Driver d, const uint8_t* p, size_t n, const Header&, RecordCallb
     case Driver::TechemMkRadio3: return expandMkRadio3(p, n, cb, ctx);
     case Driver::TechemMkRadio4: return expandMkRadio4(p, n, cb, ctx);
     case Driver::TechemFhkv3: return expandFhkv3(p, n, cb, ctx);
+    case Driver::DiehlIzar: return expandIzar(p, n, cb, ctx);
     default: return false;
   }
 }
@@ -553,6 +605,10 @@ ValueResult forEachValue(const uint8_t* data, size_t len, const Header& h, Value
   DecodeResult why;
   if (!locateApl(data, len, h, apl, why)) {
     res.result = why;
+    return res;
+  }
+  if (res.driver == Driver::DiehlIzar && !h.prios_plain) {
+    res.result = DecodeResult::Scrambled;  // not read for other people's meters
     return res;
   }
   ValCtx c{cb, user, data + apl, &h, res.driver, 0, false, -1, false};

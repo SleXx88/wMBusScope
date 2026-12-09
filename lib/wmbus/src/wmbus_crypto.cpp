@@ -196,6 +196,8 @@ const char* toString(Security s) {
     case Security::DecryptFailed: return "decryption_failed";
     case Security::Unsupported: return "method_not_supported";
     case Security::Unknown: return "unknown";
+    case Security::Scrambled: return "scrambled";
+    case Security::Descrambled: return "descrambled";
   }
   return "unknown";
 }
@@ -203,6 +205,7 @@ const char* toString(Security s) {
 Security securityOf(const uint8_t* d, size_t len, const Header& h) {
   if (!h.valid) return Security::Unknown;
   if (h.decrypted) return Security::Decrypted;
+  if (h.diehl_prios) return h.prios_plain ? Security::Descrambled : Security::Scrambled;
   if (h.has_ell && h.ell_encrypted) return h.ell_enc == 1 ? Security::Encrypted : Security::Unsupported;
   switch (h.tpl) {
     case TplType::Short:
@@ -261,6 +264,47 @@ bool ellPayloadCrcOk(const uint8_t* d, size_t len, const Header& h) {
 Security decryptTpl(uint8_t* d, size_t len, Header& h, const uint8_t* key);
 
 }  // namespace
+
+bool descramblePrios(uint8_t* d, size_t len, Header& h) {
+  // Payload from byte 15 on (L C M A CI and 4 header bytes in front). The two
+  // default keys are 8 bytes each, used as the XOR of their halves.
+  static const uint32_t kKeys[] = {0x39BC8A10u ^ 0xE66D83F8u, 0x51728910u ^ 0xE66D83F8u};
+  if (!h.diehl_prios || h.prios_plain || d == nullptr || len < 16 || h.tpl_offset != 10) return false;
+  auto be32 = [](const uint8_t* p) {
+    return (static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) | p[3];
+  };
+  // Seed: key XOR (manufacturer + address 0..1) XOR (address 2..3 + version +
+  // type) XOR (CI + 3 header bytes), all as on air.
+  const uint32_t seed = be32(d + 2) ^ be32(d + 6) ^ be32(d + 10);
+  for (const uint32_t k : kKeys) {
+    uint32_t key = k ^ seed;
+    bool ok = true;
+    for (size_t i = 15; i < len; ++i) {
+      for (int j = 0; j < 8; ++j) {  // LFSR, taps 1, 2, 11, 31
+        const uint32_t bit = ((key >> 1) ^ (key >> 2) ^ (key >> 11) ^ (key >> 31)) & 1u;
+        key = (key << 1) | bit;
+      }
+      const uint8_t b = d[i] ^ static_cast<uint8_t>(key & 0xFF);
+      if (i == 15 && b != 0x4B) {  // check byte
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+    key = k ^ seed;  // second pass: write
+    for (size_t i = 15; i < len; ++i) {
+      for (int j = 0; j < 8; ++j) {
+        const uint32_t bit = ((key >> 1) ^ (key >> 2) ^ (key >> 11) ^ (key >> 31)) & 1u;
+        key = (key << 1) | bit;
+      }
+      d[i] ^= static_cast<uint8_t>(key & 0xFF);
+    }
+    h.prios_plain = true;
+    return true;
+  }
+  return false;
+}
 
 Security decryptTelegram(uint8_t* d, size_t len, Header& h, const uint8_t* key) {
   const Security s = securityOf(d, len, h);

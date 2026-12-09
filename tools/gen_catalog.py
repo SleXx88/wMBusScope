@@ -57,6 +57,7 @@ DRIVERS = [
     ("techem_mkradio4", "Techem MK Radio 4 (CI A2)"),
     ("techem_fhkv3", "Techem FHKV data III (CI A0/A2)"),
     ("ei_smoke", "Ei Electronics Rauchwarnmelder (OMS-Felder)"),
+    ("diehl_izar", "Diehl IZAR PRIOS (nur eigene Zähler)"),
 ]
 DRIVER_IDX = {d[0]: i for i, d in enumerate(DRIVERS)}
 
@@ -69,10 +70,11 @@ SPECIFIC = {
     "mkradio4": "techem_mkradio4",
     "fhkvdataiii": "techem_fhkv3",
     "ei6500": "ei_smoke",
+    "izarv2": "diehl_izar",  # PRIOS, own meters only (D61)
 }
 # Families with explicit decoder unit tests on reference telegrams (named
 # values, not only the primary value): test/test_catalog.
-EXPLICIT_TESTS = {"ei6500": "test_ei6500_named_values", "mkradio3": "test_techem_mkradio3"}
+EXPLICIT_TESTS = {"ei6500": "test_ei6500_named_values", "mkradio3": "test_techem_mkradio3", "izarv2": "test_diehl_izar"}
 # Families verified on real hardware with the owner's display (level 6).
 VERIFIED_REAL = {"qwaterv2": "QUNDIS Q water 5.5, eigener Zähler des Entwicklers (Display-Abgleich, docs/ANALYSIS.md)"}
 

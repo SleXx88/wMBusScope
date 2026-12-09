@@ -59,6 +59,36 @@ static void parseCfg(Header& h, const uint8_t* p) {
   }
 }
 
+// Diehl/Sappel PRIOS address field (facts from wmbusmeters
+// manufacturer_specificities: detectDiehlFrameInterpretation,
+// transformDiehlAddress). Only the PRIOS variants that wMBusScope reads are
+// transformed; Diehl OMS frames (CI 0x7A) and alarm frames (CI 0x71) keep the
+// standard interpretation, so meters entered with those IDs stay the same.
+static void diehlAddress(const uint8_t* d, Header& h) {
+  constexpr uint16_t kDME = 0x11A5, kEWT = 0x16F4, kHYD = 0x2324, kSAP = 0x4C30, kSPL = 0x4E0C;
+  const uint16_t m = h.m_field & 0x7FFF;
+  if (!h.c_field_known || !(m == kDME || m == kEWT || m == kHYD || m == kSAP || m == kSPL)) return;
+  const uint8_t ci = h.ci;
+  const bool prios = ci >= 0xA0 && ci <= 0xA7;
+  const bool scr = ci >= 0xB1 && ci <= 0xB3;
+  if (!prios && !scr) return;
+  h.diehl_prios = prios;
+  if (prios && m == kSAP) {
+    // SAP PRIOS: the version byte is part of a 5-byte meter number; the
+    // device is a water meter.
+    h.version = 0x00;
+    h.device_type = 0x07;
+  } else {
+    // ID in bytes 6..9, version and type in bytes 4 and 5.
+    memcpy(h.id_bcd, d + 6, 4);
+    idToString(h.id_bcd, h.id);
+    h.version = d[4];
+    h.device_type = d[5];
+  }
+  h.ident_version = h.version;
+  h.ident_type = h.device_type;
+}
+
 bool parseHeader(const uint8_t* d, size_t n, Header& h) {
   h = Header{};
   if (d == nullptr || n < 10) return false;
@@ -81,6 +111,7 @@ bool parseHeader(const uint8_t* d, size_t n, Header& h) {
   h.has_ci = true;
   h.ci = d[pos];
   uint8_t ci = h.ci;
+  diehlAddress(d, h);
 
   // Extended link layer
   if (ci >= 0x8C && ci <= 0x8F) {

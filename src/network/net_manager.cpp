@@ -24,7 +24,7 @@ constexpr uint8_t kVersion = 1;
 constexpr uint32_t kConnectTimeoutMs = 30000;
 constexpr uint32_t kFallbackApAfterMs = 60000;
 constexpr uint32_t kFallbackApIdleStopMs = 120000;
-constexpr size_t kMaxScan = 20;
+constexpr size_t kMaxScan = 30;  // mesh networks: several entries per name
 // ---- open setup WLAN of self-built hardware (D51)
 #ifdef MS_BOARD_CUSTOM
 constexpr bool kOpenSetup = true;
@@ -76,6 +76,7 @@ enum class Req : uint8_t { None, Apply, Confirm, Rollback, Reset, Scan };
 
 struct ScanEntry {
   char ssid[33];
+  uint8_t bssid[6];
   int8_t rssi;
   uint8_t channel;
   uint8_t enc;
@@ -144,6 +145,46 @@ constexpr uint32_t kScanMsPerChannel = 150;
 bool g_scan_done = false;
 int g_scan_count = 0;
 ScanEntry g_scan[kMaxScan];
+
+// ---- change to a better access point of the same network (roaming, D60) -------
+// Mesh networks and repeaters send one name from several access points. Once
+// connected, the station stays on its access point even when it is far away
+// (issue 5). Opt-in, because steering of the mesh system and a switching client
+// can work against each other: while the smoothed signal stays below
+// kRoamWeakDbm for kRoamWeakForMs, the access points of the own network are
+// searched (only that name, at most every kRoamIntervalMs) and the station moves
+// to one that is at least kRoamMarginDb stronger. The move is an ordinary
+// reconnect to that BSSID; any later reconnect picks the strongest again.
+constexpr int kRoamWeakDbm = -75;
+constexpr uint32_t kRoamWeakForMs = 5UL * 60UL * 1000UL;
+constexpr uint32_t kRoamIntervalMs = 30UL * 60UL * 1000UL;
+constexpr int kRoamMarginDb = 10;
+constexpr uint32_t kRoamSampleMs = 5000;
+constexpr uint32_t kRoamScanMsPerChannel = 120;
+// Like Tasmota (SetOption57) and ESPHome (post_connect_roaming): 10 dB margin.
+// Moves interrupt MQTT and the web connection for a few seconds, hence a cap
+// per day, and an access point that was not reached is skipped for an hour.
+constexpr uint8_t kRoamMaxPerDay = 4;
+constexpr uint32_t kRoamBlockMs = 60UL * 60UL * 1000UL;
+volatile bool g_roam_enabled = false;
+volatile bool g_roam_check_req = false;  // POST /network/roaming/check
+bool g_roam_scanning = false;
+uint32_t g_roam_scan_at = 0;
+uint32_t g_roam_last_check = 0;    // uptime of the last search, 0 = none
+uint32_t g_roam_weak_since = 0;
+int g_roam_rssi_x4 = 0;
+bool g_roam_rssi_valid = false;
+uint32_t g_roam_last_sample = 0;
+uint32_t g_roam_checks = 0, g_roam_switches = 0, g_roam_failed = 0;
+char g_roam_last[24] = "none";     // none|no_better_ap|switching|switched|failed
+int8_t g_roam_last_from = 0, g_roam_last_to = 0;  // dBm of the last decision
+bool g_roam_target_set = false;    // next staBegin() goes to this BSSID
+bool g_roam_switching = false;     // set until the reconnect has finished
+uint8_t g_roam_target[6] = {0};
+uint8_t g_roam_target_ch = 0;
+uint32_t g_roam_moves_at[kRoamMaxPerDay] = {0};  // uptime of the last moves (0 = none)
+uint8_t g_roam_blocked[6] = {0};
+uint32_t g_roam_blocked_at = 0;                    // 0 = nothing blocked
 
 inline uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
@@ -263,6 +304,10 @@ void stopAp() {
 void pingStop();  // link check, see below
 
 void staBegin(const NetConfig& c) {
+  // A pending move to a better access point (roaming) applies to this attempt
+  // only; every other attempt lets the driver pick the strongest again.
+  const bool roam = g_roam_target_set;
+  g_roam_target_set = false;
   WiFi.setHostname(c.hostname);
   if (!g_ap_on) WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // apply again once the driver runs (see begin())
@@ -276,7 +321,8 @@ void staBegin(const NetConfig& c) {
   }
   g_disconnect_event = false;
   pingStop();
-  WiFi.begin(c.sta_ssid, c.sta_pass[0] ? c.sta_pass : nullptr);
+  if (roam) WiFi.begin(c.sta_ssid, c.sta_pass[0] ? c.sta_pass : nullptr, g_roam_target_ch, g_roam_target);
+  else WiFi.begin(c.sta_ssid, c.sta_pass[0] ? c.sta_pass : nullptr);
   g_sta = StaState::Connecting;
   g_sta_since = nowMs();
 }
@@ -515,6 +561,7 @@ void handleRequest(Req r) {
       }
       NetConfig d;
       defaults(d);
+      g_roam_enabled = false;
       { Lock l; g_active = d; g_have_prev = false; g_txn = Txn::None; g_change = ChangeState::Failed; strlcpy(g_last_result, "network_reset", sizeof(g_last_result)); }
       log("warn", "network configuration reset to factory defaults");
       if (kOpenSetup) {  // self-built hardware: first setup again, with the open AP
@@ -541,6 +588,10 @@ void handleRequest(Req r) {
 // unreachable SSID): retry every 500 ms for up to 10 s instead of failing.
 void tryStartScan(uint32_t now) {
   if (static_cast<int32_t>(now - g_scan_retry_at) < 0) return;
+  if (g_roam_scanning) {  // the roaming search uses the driver; wait for it
+    g_scan_retry_at = now + 200;
+    return;
+  }
   const wifi_mode_t m = WiFi.getMode();
   if (m == WIFI_OFF) WiFi.mode(WIFI_STA);
   else if (m == WIFI_AP) WiFi.mode(WIFI_AP_STA);
@@ -604,6 +655,157 @@ void txPowerControl(uint32_t now, bool eligible) {
   } else if (now - g_tx_good_since >= kTxReduceAfterMs) {
     setTxReduced(true, avg, "good link");
   }
+}
+
+// ---- roaming (see the constants above) ----------------------------------------
+void roamSetLast(const char* what, int from, int to) {
+  strlcpy(g_roam_last, what, sizeof(g_roam_last));
+  g_roam_last_from = static_cast<int8_t>(from);
+  g_roam_last_to = static_cast<int8_t>(to);
+}
+
+void roamLoop(uint32_t now, const NetConfig& c, Txn txn) {
+  // Outcome of a move: the next connection shows where the station ended up
+  // (a failed attempt falls back to the normal connect, which takes the strongest).
+  if (g_roam_switching && g_sta == StaState::Connected) {
+    g_roam_switching = false;
+    const uint8_t* b = WiFi.BSSID();
+    if (b && memcmp(b, g_roam_target, 6) == 0) {
+      g_roam_switches++;
+      roamSetLast("switched", g_roam_last_from, WiFi.RSSI());
+      log("info", "roaming: moved to the stronger access point, channel %d, rssi %d dBm", WiFi.channel(), WiFi.RSSI());
+    } else {
+      g_roam_failed++;
+      memcpy(g_roam_blocked, g_roam_target, 6);
+      g_roam_blocked_at = now ? now : 1;
+      roamSetLast("failed", g_roam_last_from, WiFi.RSSI());
+      log("warn", "roaming: target access point not reached, connected to channel %d, rssi %d dBm", WiFi.channel(), WiFi.RSSI());
+    }
+    g_roam_weak_since = 0;
+    g_roam_rssi_valid = false;
+  }
+  if (g_sta != StaState::Connected) {
+    g_roam_weak_since = 0;
+    g_roam_rssi_valid = false;
+    if (!g_roam_scanning) return;
+  }
+
+  // ---- search running: evaluate
+  if (g_roam_scanning) {
+    int n = WIFI_SCAN_RUNNING;
+    if (WiFi.getStatusBits() & WIFI_SCAN_DONE_BIT) {
+      n = WiFi.scanComplete();
+    } else if (now - g_roam_scan_at > kScanTimeoutMs) {
+      esp_wifi_scan_stop();
+      n = WIFI_SCAN_FAILED;
+    }
+    if (n == WIFI_SCAN_RUNNING) return;
+    g_roam_scanning = false;
+    if (n < 0 || g_sta != StaState::Connected) {
+      WiFi.scanDelete();
+      roamSetLast("scan_failed", 0, 0);
+      log("warn", "roaming: search for access points failed");
+      return;
+    }
+    uint8_t cur[6] = {0};
+    const uint8_t* cb = WiFi.BSSID();
+    if (cb) memcpy(cur, cb, 6);
+    int cur_rssi = WiFi.RSSI();
+    int best = -1;
+    int best_rssi = -127;
+    int count = 0;
+    for (int i = 0; i < n; ++i) {
+      if (WiFi.SSID(i) != c.sta_ssid) continue;
+      const uint8_t* b = WiFi.BSSID(i);
+      if (!b) continue;
+      count++;
+      const int r = WiFi.RSSI(i);
+      if (memcmp(b, cur, 6) == 0) {
+        cur_rssi = r;  // same measurement as the others
+        continue;
+      }
+      if (g_roam_blocked_at && now - g_roam_blocked_at < kRoamBlockMs && memcmp(b, g_roam_blocked, 6) == 0) continue;
+      if (r > best_rssi) { best_rssi = r; best = i; }
+    }
+    // Moves in the last 24 h (the oldest slot is reused)
+    uint8_t moves = 0, oldest = 0;
+    for (uint8_t i = 0; i < kRoamMaxPerDay; ++i) {
+      if (g_roam_moves_at[i] && now - g_roam_moves_at[i] < 24UL * 3600UL * 1000UL) moves++;
+      if (g_roam_moves_at[i] < g_roam_moves_at[oldest]) oldest = i;
+    }
+    if (best >= 0 && best_rssi >= cur_rssi + kRoamMarginDb && moves >= kRoamMaxPerDay) {
+      roamSetLast("day_limit", cur_rssi, best_rssi);
+      log("warn", "roaming: stronger access point found, but %u moves in 24 h already", moves);
+      WiFi.scanDelete();
+      return;
+    }
+    if (best >= 0 && best_rssi >= cur_rssi + kRoamMarginDb) {
+      g_roam_moves_at[oldest] = now ? now : 1;
+      memcpy(g_roam_target, WiFi.BSSID(best), 6);
+      g_roam_target_ch = static_cast<uint8_t>(WiFi.channel(best));
+      g_roam_target_set = true;
+      g_roam_switching = true;
+      roamSetLast("switching", cur_rssi, best_rssi);
+      log("info", "roaming: %d access points, moving from %d dBm to %d dBm (channel %u)", count, cur_rssi, best_rssi,
+          g_roam_target_ch);
+      WiFi.scanDelete();
+      // An ordinary reconnect: Waiting -> staBegin() with the target (above).
+      pingStop();
+      WiFi.disconnect(false, false);
+      g_sta = StaState::Waiting;
+      g_sta_since = now;
+      g_sta_retry_at = now + 500;
+      return;
+    }
+    roamSetLast("no_better_ap", cur_rssi, best >= 0 ? best_rssi : 0);
+    log("info", "roaming: %d access points, none at least %d dB stronger than %d dBm", count, kRoamMarginDb, cur_rssi);
+    WiFi.scanDelete();
+    return;
+  }
+
+  // ---- watch the signal
+  if (!g_roam_enabled) {
+    g_roam_check_req = false;
+    g_roam_weak_since = 0;
+    return;
+  }
+  if (now - g_roam_last_sample >= kRoamSampleMs || !g_roam_rssi_valid) {
+    g_roam_last_sample = now;
+    const int rssi = WiFi.RSSI();
+    if (rssi < 0 && rssi >= -100) {
+      g_roam_rssi_x4 = g_roam_rssi_valid ? (3 * g_roam_rssi_x4 + 4 * rssi) / 4 : 4 * rssi;
+      g_roam_rssi_valid = true;
+      if (g_roam_rssi_x4 / 4 < kRoamWeakDbm) {
+        if (g_roam_weak_since == 0) g_roam_weak_since = now ? now : 1;
+      } else {
+        g_roam_weak_since = 0;
+      }
+    }
+  }
+  const bool due = g_roam_weak_since != 0 && now - g_roam_weak_since >= kRoamWeakForMs &&
+                   (g_roam_last_check == 0 || now - g_roam_last_check >= kRoamIntervalMs);
+  if (!due && !g_roam_check_req) return;
+  // Not while a change is tested, the device AP serves clients or a scan runs.
+  if (txn != Txn::None || g_ap_on || g_scan_running || g_setup_open) {
+    if (g_roam_check_req) {
+      g_roam_check_req = false;
+      roamSetLast("busy", 0, 0);
+    }
+    return;
+  }
+  g_roam_check_req = false;
+  g_roam_last_check = now ? now : 1;
+  g_roam_checks++;
+  WiFi.scanDelete();
+  // Only the own network name, active, all channels.
+  const int16_t rc = WiFi.scanNetworks(true, false, false, kRoamScanMsPerChannel, 0, c.sta_ssid);
+  if (rc == WIFI_SCAN_FAILED) {
+    roamSetLast("scan_failed", 0, 0);
+    log("warn", "roaming: search for access points could not be started");
+    return;
+  }
+  g_roam_scanning = true;
+  g_roam_scan_at = now;
 }
 
 void netTask(void*) {
@@ -712,6 +914,7 @@ void netTask(void*) {
     }
 
     setupLoop(nowMs());
+    roamLoop(nowMs(), c, txn);
 
     // ---- services on first connection
     if (g_sta == StaState::Connected) {
@@ -747,6 +950,9 @@ void netTask(void*) {
         g_scan_count = n >= 0 ? (n > static_cast<int>(kMaxScan) ? kMaxScan : n) : -1;
         for (int i = 0; i < g_scan_count; ++i) {
           strlcpy(g_scan[i].ssid, WiFi.SSID(i).c_str(), sizeof(g_scan[i].ssid));
+          const uint8_t* b = WiFi.BSSID(i);
+          if (b) memcpy(g_scan[i].bssid, b, 6);
+          else memset(g_scan[i].bssid, 0, 6);
           g_scan[i].rssi = static_cast<int8_t>(WiFi.RSSI(i));
           g_scan[i].channel = static_cast<uint8_t>(WiFi.channel(i));
           g_scan[i].enc = static_cast<uint8_t>(WiFi.encryptionType(i));
@@ -776,6 +982,10 @@ const char* encName(uint8_t e) {
 }
 
 void ipStr(uint32_t h, char out[16]) { netutil::formatIPv4(h, out); }
+
+void macStr(const uint8_t* m, char out[18]) {
+  snprintf(out, 18, "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
+}
 
 void fillConfig(JsonObject o, const NetConfig& c) {
   char b[16];
@@ -849,6 +1059,7 @@ void begin(void (*on_stack_ready)()) {
     // "active" is only written when a configuration has been confirmed.
     if (load(p, "active", g_active)) g_setup_open = false;
     g_have_prev = load(p, "prev", g_prev);
+    g_roam_enabled = p.getUChar("roam", 0) == 1;  // own key: NetConfig is stored as one blob
     const bool pending = p.getUChar("pending", 0) == 1;
     p.end();
     if (pending) {
@@ -1008,6 +1219,31 @@ Result rollback() {
   return Result{};
 }
 
+Result setRoaming(bool on) {
+  Preferences p;
+  if (!p.begin("ms_net", false) || p.putUChar("roam", on ? 1 : 0) != 1) {
+    p.end();
+    Result r;
+    r.code = "storage_error";
+    strlcpy(r.message, "NVS write failed", sizeof(r.message));
+    return r;
+  }
+  p.end();
+  g_roam_enabled = on;
+  log("info", "roaming %s", on ? "enabled" : "disabled");
+  return Result{};
+}
+
+bool roaming() { return g_roam_enabled; }
+
+Result roamingCheck() {
+  if (!g_roam_enabled) return busy("roaming is switched off");
+  if (g_sta != StaState::Connected) return busy("not connected to the home WLAN");
+  if (g_roam_scanning || g_roam_switching) return busy("a search or move is already running");
+  g_roam_check_req = true;
+  return Result{};
+}
+
 Result resetNetwork() {
   g_req = Req::Reset;
   return Result{};
@@ -1035,9 +1271,19 @@ bool fillScanJob(uint32_t id, JsonObject o) {
   o["state"] = g_scan_running ? "running" : (g_scan_count < 0 ? "failed" : "done");
   if (g_scan_done && g_scan_count >= 0) {
     JsonArray a = o["result"].to<JsonArray>();
+    uint8_t cur[6] = {0};
+    const bool conn = g_sta == StaState::Connected;
+    if (conn) {
+      const uint8_t* cb = WiFi.BSSID();
+      if (cb) memcpy(cur, cb, 6);
+    }
     for (int i = 0; i < g_scan_count; ++i) {
       JsonObject e = a.add<JsonObject>();
       e["ssid"] = g_scan[i].ssid;
+      char b[18];
+      macStr(g_scan[i].bssid, b);
+      e["bssid"] = b;
+      e["connected"] = conn && memcmp(cur, g_scan[i].bssid, 6) == 0 && !strcmp(g_scan[i].ssid, g_running.sta_ssid);
       e["hidden"] = g_scan[i].ssid[0] == 0;
       e["rssi_dbm"] = g_scan[i].rssi;
       e["channel"] = g_scan[i].channel;
@@ -1198,6 +1444,7 @@ void fillStatus(JsonObject o) {
     s["ssid"] = WiFi.SSID();
     s["rssi_dbm"] = WiFi.RSSI();
     s["channel"] = WiFi.channel();
+    s["bssid"] = WiFi.BSSIDstr();
     s["ip"] = WiFi.localIP().toString();
     s["mask"] = WiFi.subnetMask().toString();
     s["gateway"] = WiFi.gatewayIP().toString();
@@ -1219,6 +1466,23 @@ void fillStatus(JsonObject o) {
   t["synced"] = timeSynced();
   if (timeSynced()) t["utc_s"] = static_cast<int64_t>(time(nullptr));
   act["mdns"] = g_mdns_started;
+
+  JsonObject rm = o["roaming"].to<JsonObject>();
+  rm["enabled"] = static_cast<bool>(g_roam_enabled);
+  rm["state"] = g_roam_scanning ? "searching" : g_roam_last;
+  rm["checks"] = g_roam_checks;
+  rm["switches"] = g_roam_switches;
+  rm["failed"] = g_roam_failed;
+  if (g_roam_last_check) rm["last_check_s_ago"] = (nowMs() - g_roam_last_check) / 1000;
+  if (g_roam_last_from) rm["last_from_dbm"] = g_roam_last_from;
+  if (g_roam_last_to) rm["last_to_dbm"] = g_roam_last_to;
+  if (g_roam_enabled && g_roam_rssi_valid) rm["rssi_avg_dbm"] = g_roam_rssi_x4 / 4;
+  if (g_roam_weak_since) rm["weak_for_s"] = (nowMs() - g_roam_weak_since) / 1000;
+  rm["weak_below_dbm"] = kRoamWeakDbm;
+  rm["weak_for_min_s"] = kRoamWeakForMs / 1000;
+  rm["min_interval_s"] = kRoamIntervalMs / 1000;
+  rm["margin_db"] = kRoamMarginDb;
+  rm["max_per_day"] = kRoamMaxPerDay;
 
   Lock l;
   fillConfig(o["saved"].to<JsonObject>(), g_active);

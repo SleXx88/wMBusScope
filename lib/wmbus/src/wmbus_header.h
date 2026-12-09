@@ -55,6 +55,15 @@ struct Header {
   uint8_t ident_version = 0;
   uint8_t ident_type = 0;
   bool ident_inner = false;    // identity taken from the long TPL header
+  // Diehl/Sappel IZAR "PRIOS" (1.0.0-beta.7, D61): manufacturers DME, EWT, HYD,
+  // SAP, SPL with CI 0xA0..0xA7 (PRIOS) or 0xB1..0xB3 (PRIOS_SCR). The address
+  // field is coded differently: parseHeader() reports the meter address as the
+  // meter and wmbusmeters show it (id from bytes 6..9, version/type from 4/5;
+  // SAP PRIOS: id as on air, version 0, water). The payload of CI 0xA0..0xA7 is
+  // scrambled with publicly known default keys; wMBusScope descrambles it only
+  // for own meters (wmbus_crypto descramblePrios), never for other devices.
+  bool diehl_prios = false;    // CI 0xA0..0xA7: scrambled PRIOS payload
+  bool prios_plain = false;    // payload descrambled in place
 };
 
 // Decode the 2-byte manufacturer code into three letters. Returns false if

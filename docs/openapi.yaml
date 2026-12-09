@@ -373,7 +373,7 @@ paths:
         - {name: limit, in: query, schema: {type: integer, default: 24, maximum: 24}}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /network:
-    get: {summary: "Actual network state, saved configuration (redacted) and transaction", description: "`transaction.last_result` is none|testing|connected_awaiting_confirmation|confirmed|manual_rollback|connect_failed|confirm_timeout|rolled_back_after_reset|network_reset. Since 0.9.6 `transaction.sta_reason` (wifi_err_reason_t, e.g. 201 no AP found, 202/15/204 authentication) accompanies connect_failed. Self-built hardware only: `setup` with required (first setup not finished), open_wlan (the setup WLAN without password is on) and seconds_remaining.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Actual network state, saved configuration (redacted) and transaction", description: "`transaction.last_result` is none|testing|connected_awaiting_confirmation|confirmed|manual_rollback|connect_failed|confirm_timeout|rolled_back_after_reset|network_reset. Since 0.9.6 `transaction.sta_reason` (wifi_err_reason_t, e.g. 201 no AP found, 202/15/204 authentication) accompanies connect_failed. Self-built hardware only: `setup` with required (first setup not finished), open_wlan (the setup WLAN without password is on) and seconds_remaining. Since 1.0.0-beta.7 `actual.sta.bssid` (access point the station is connected to) and `roaming` (enabled, state none|searching|no_better_ap|switching|switched|failed|scan_failed|busy|day_limit, checks, switches, failed, last_check_s_ago, last_from_dbm, last_to_dbm, rssi_avg_dbm, weak_for_s and the fixed thresholds weak_below_dbm, weak_for_min_s, min_interval_s, margin_db, max_per_day).", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     put:
       summary: "Validate and test a candidate configuration (must be confirmed)"
       description: Empty/missing passwords mean unchanged; use password_clear to remove. Auto-rollback after confirm_timeout_s or on reset. First setup of self-built hardware (`setup.required`) - needs a home WLAN or an own AP password and is confirmed automatically once connected. Clients of the open setup WLAN only reach GET and PUT /network, POST /network/scan and GET /jobs/{id}, everything else answers 403.
@@ -412,8 +412,20 @@ paths:
                     password_clear: {type: boolean}
                     channel: {type: integer, minimum: 1, maximum: 13}
       responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Error'}}
+  /network/roaming:
+    put:
+      summary: "Move to a stronger access point of the same network (mesh, repeaters). Off by default"
+      description: "While connected and the smoothed signal stays below weak_below_dbm for weak_for_min_s, the device searches the access points of its own network (at most every min_interval_s) and reconnects to one that is at least margin_db stronger. Stored on its own, no candidate transaction. Answers like GET /network."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /network/roaming/check:
+    post: {summary: "Search for a stronger access point now (roaming on, connected). Outcome in GET /network roaming.state", responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Error'}}}
   /network/scan:
-    post: {summary: "Start asynchronous WLAN scan (job)", responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Error'}}}
+    post: {summary: "Start asynchronous WLAN scan (job); result entries carry ssid, bssid, connected, hidden, rssi_dbm, channel, encryption", responses: {'202': {$ref: '#/components/responses/Accepted'}, default: {$ref: '#/components/responses/Error'}}}
   /network/confirm:
     post: {summary: "Confirm the tested candidate (persist)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /network/rollback:
@@ -656,7 +668,7 @@ paths:
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /devices:
     get:
-      summary: "Devices in range: header metadata, reception statistics and identification (manufacturer_name, medium, device_class, model, family, model_certainty, identity_from_tpl, driver, support_level, encryption, meter_status). RAM only, paginated. Foreign telegrams are never decrypted."
+      summary: "Devices in range: header metadata, reception statistics and identification (manufacturer_name, medium, device_class, model, family, model_certainty, identity_from_tpl, driver, support_level, encryption, meter_status). RAM only, paginated. Foreign telegrams are never decrypted. encryption: none | key_missing | decrypted | decryption_failed | method_not_supported | unknown | scrambled (Diehl IZAR PRIOS, values only for own meters) | descrambled (own IZAR meter, D61); value_status own_meter_only for foreign IZAR devices."
       parameters:
         - {name: offset, in: query, schema: {type: integer, default: 0}}
         - {name: limit, in: query, schema: {type: integer, default: 8, maximum: 8}}

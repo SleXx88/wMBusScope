@@ -345,7 +345,7 @@ void fillIdentity(JsonObject o, uint16_t m, uint8_t version, uint8_t type, uint8
 }
 
 // Encryption state (wmbus::Security): none | key_missing | decrypted |
-// decryption_failed | method_not_supported | unknown.
+// decryption_failed | method_not_supported | unknown | scrambled | descrambled.
 void fillSecurity(JsonObject o, uint8_t sec) {
   o["encryption"] = wmbus::toString(static_cast<wmbus::Security>(sec));
 }
@@ -669,7 +669,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     data["token_auth"] = core::kTokenAuthEnabled;
     JsonArray p = data["token_required_for"].to<JsonArray>();
     if (core::kTokenAuthEnabled)
-      for (const char* c : {"network_set", "network_confirm", "network_rollback", "network_reset", "restart", "ota_install", "access_set",
+      for (const char* c : {"network_set", "network_confirm", "network_rollback", "network_reset", "network_roaming_set", "restart", "ota_install", "access_set",
                             "meter_key_set", "meter_key_clear", "hardware_set", "hardware_test", "hardware_discard",
                             "hardware_reset", "hardware_sd_set"})
         p.add(c);
@@ -735,8 +735,10 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
       // so; proprietary formats stay null ("unknown").
       const auto sec = static_cast<wmbus::Security>(d.security);
       if (d.count && d.security_mode >= 0 && d.security_mode != 0 && d.encrypted_blocks != 0) o["encrypted"] = true;
-      else if (sec == wmbus::Security::Encrypted || sec == wmbus::Security::Unsupported) o["encrypted"] = true;
-      else if (sec == wmbus::Security::None) o["encrypted"] = false;
+      else if (sec == wmbus::Security::Encrypted || sec == wmbus::Security::Unsupported ||
+               sec == wmbus::Security::Scrambled)
+        o["encrypted"] = true;
+      else if (sec == wmbus::Security::None || sec == wmbus::Security::Descrambled) o["encrypted"] = false;
       else o["encrypted"] = nullptr;
       fillSecurity(o, d.security);
       fillIdentity(o, d.ident_m, d.ident_version, d.ident_type, d.driver, true,
@@ -823,11 +825,13 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     JsonObject fl = data["families_per_level"].to<JsonObject>();
     for (int i = 3; i <= 6; ++i) fl[String(i)] = per[i];
     JsonArray enc = data["encryption_states"].to<JsonArray>();
-    for (const char* s : {"none", "key_missing", "decrypted", "decryption_failed", "method_not_supported", "unknown"})
+    for (const char* s : {"none", "key_missing", "decrypted", "decryption_failed", "method_not_supported", "unknown",
+                          "scrambled", "descrambled"})
       enc.add(s);
     JsonArray sm = data["decryption_supported"].to<JsonArray>();
     sm.add("oms_mode5_aes128_cbc");
     sm.add("qundis_walk_by_aes128_cbc");
+    sm.add("diehl_prios_own_meters_only");  // D61
     return {};
   }
   if (!strcmp(cmd, "catalog_manufacturers")) {
@@ -1079,6 +1083,21 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     net::resetNetwork();
     data["reset"] = "started";
     data["note"] = "meters and radio settings are not affected";
+    return {};
+  }
+  if (!strcmp(cmd, "network_roaming_set")) {
+    // Move to a stronger access point of the same network (mesh, D60). Off by default.
+    if (!args["enabled"].is<bool>()) return err("invalid_argument", "enabled must be true or false");
+    const CmdError e = netResult(net::setRoaming(args["enabled"].as<bool>()));
+    if (e.code) return e;
+    net::fillStatus(data);
+    return {};
+  }
+  if (!strcmp(cmd, "network_roaming_check")) {
+    const CmdError e = netResult(net::roamingCheck());
+    if (e.code) return e;
+    if (accepted) *accepted = true;
+    data["check"] = "started";
     return {};
   }
   if (!strcmp(cmd, "network_scan")) {
@@ -1522,7 +1541,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
                           "radio", "radio_profiles", "radio_set", "radio_defaults", "radio_save", "radio_regs", "meters_list",
                           "meters_add", "meters_remove", "meters_rename", "telegrams", "telegram_get", "stream", "restart", "ota_status", "ota_online_set", "ota_check", "ota_install",
                           "health", "capabilities", "selftest", "logs", "network", "network_set", "network_confirm",
-                          "network_rollback", "network_reset", "network_scan", "job", "storage", "auth_show",
+                          "network_rollback", "network_reset", "network_scan", "network_roaming_set", "network_roaming_check", "job", "storage", "auth_show",
                           "auth_rotate_token", "auth_rotate_ap_password", "access", "access_set", "devices",
                           "devices_clear", "discovery_set", "mqtt", "mqtt_set", "mqtt_test", "display", "display_set",
                           "display_action", "display_scan", "led", "led_set", "led_action", "power", "hardware",

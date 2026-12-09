@@ -1857,7 +1857,7 @@ const FamilyRow kFamilies[kFamilyCount] = {
     {"itronhca", "Itron Heizkostenverteiler", "Itron", 8, 1, 4, 1},
     {"itronheat", "Itron W\u00e4rmez\u00e4hler", "Itron", 5, 1, 5, 3},
     {"iwmtx5", "BMeters IWM-TX5 (Wasserz\u00e4hler-Funkmodul)", "BMeters", 1, 1, 5, 3},
-    {"izarv2", "Diehl/Sappel IZAR RC (Wasserz\u00e4hler-Funkmodul, PRIOS)", "Diehl", 1, 0, 3, 6},
+    {"izarv2", "Diehl/Sappel IZAR RC (Wasserz\u00e4hler-Funkmodul, PRIOS)", "Diehl", 1, 7, 5, 6},
     {"janzeregister", "Janz (WaterMeter)", "Janz", 1, 1, 5, 1},
     {"joyh100", "Joy Technology (HeatCostAllocationMeter)", "Joy Technology", 8, 1, 4, 2},
     {"kaden", "? (HeatCostAllocationMeter)", "", 8, 1, 4, 2},

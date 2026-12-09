@@ -28,6 +28,17 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
   unter System, auf der neuen Displayseite „Akku“ und in `/api/v1/power`. Per MQTT kommen Akkuspannung, beim AXP2101
   der Ladestand und mit Ladechip „Akku lädt“ als Diagnosewerte nach Home Assistant.
 * Boards, deren LED bei LOW leuchtet, schalten die Status-LED jetzt richtig herum (T-Beam).
+* Neu: Mesh-WLAN und Repeater (Issue 5, danke an nero169). Die WLAN-Suche fasst Zugangspunkte mit demselben Namen zu
+  einer Zeile zusammen, aufgeklappt mit Signal und Kanal je Zugangspunkt, und unter Netzwerk steht, mit welchem das
+  Gerät verbunden ist. Auf Wunsch wechselt es bei dauerhaft schwachem Signal zu einem mindestens 10 dB stärkeren
+  Zugangspunkt, höchstens alle 30 Minuten und viermal am Tag, oder auf Knopfdruck. Das ist standardmäßig aus, weil
+  manche Mesh-Systeme Geräte selbst verschieben.
+* Neu: Diehl/Sappel IZAR (PRIOS) für eigene Zähler (Issue 7, danke an curtosvienna). Zählerstand, Stichtagswert,
+  Batterie-Restlaufzeit, Sendeintervall und Alarme. Die Werte liest wMBusScope nur für Zähler, die man selbst
+  eingetragen hat; fremde IZAR-Zähler erscheinen in der Geräteliste ohne Werte. Bei IZAR-Telegrammen steht die
+  Zählernummer jetzt wie bei wmbusmeters; wer einen IZAR schon unter der alten Nummer eingetragen hatte, trägt ihn neu
+  aus der Geräteliste ein. Geprüft mit den öffentlichen Testtelegrammen von wmbusmeters, noch nicht mit
+  einem echten Zähler.
 
 ## 1.0.0-beta.6 (2026-12-09)
 

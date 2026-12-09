@@ -2,7 +2,7 @@
 
 Automatisch erzeugt von `tools/gen_device_list.py` aus [`compat/catalog.json`](compat/catalog.json). Bitte nicht von Hand ändern.
 
-wMBusScope kennt 140 Gerätefamilien von Wasser, Wärme und Stromzählern, Heizkostenverteilern, Rauchwarnmeldern und Sensoren. Bei 122 davon liest es die Werte aus, bei den übrigen erkennt es zumindest Hersteller und Modell.
+wMBusScope kennt 140 Gerätefamilien von Wasser, Wärme und Stromzählern, Heizkostenverteilern, Rauchwarnmeldern und Sensoren. Bei 123 davon liest es die Werte aus, bei den übrigen erkennt es zumindest Hersteller und Modell.
 
 **Wichtig:** Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5 des Entwicklers. Alle anderen Einträge beruhen auf öffentlichen Testtelegrammen aus dem Projekt wmbusmeters (Stand `f502bf0fca`) oder auf dem allgemeinen OMS Decoder. Sie sollten funktionieren, sind aber im Funkbetrieb nicht nachgewiesen. Jede Rückmeldung zu einem eigenen Gerät hilft.
 
@@ -11,9 +11,9 @@ wMBusScope kennt 140 Gerätefamilien von Wasser, Wärme und Stromzählern, Heizk
 | Stand | Bedeutung | Familien |
 |---|---|---|
 | mit echtem Gerät geprüft | Empfangen und mit der Anzeige am Gerät verglichen | 1 |
-| mit Testtelegrammen geprüft | Alle vollständigen Testtelegramme liefern denselben Wert wie wmbusmeters | 71 |
+| mit Testtelegrammen geprüft | Alle vollständigen Testtelegramme liefern denselben Wert wie wmbusmeters | 72 |
 | Decoder vorhanden, ungeprüft | Werte werden gelesen, es gab aber keine Vergleichswerte | 50 |
-| nur erkannt | Hersteller und Modell werden angezeigt, die Werte nicht oder nicht zuverlässig | 18 |
+| nur erkannt | Hersteller und Modell werden angezeigt, die Werte nicht oder nicht zuverlässig | 17 |
 
 Unabhängig von dieser Liste zeigt wMBusScope bei jedem Gerät den Hersteller an, sofern die Kennung bekannt ist, und bei Standardtelegrammen nach OMS auch die Werte. Ein Gerät, das hier fehlt, kann also trotzdem funktionieren.
 
@@ -34,6 +34,7 @@ Verschlüsselte Geräte lassen sich nur mit dem eigenen Schlüssel lesen, den de
 | BMeters | IWM-TX5 (Wasserzähler-Funkmodul) | mit Testtelegrammen geprüft | teils verschlüsselt, dann Schlüssel nötig | `iwmtx5` |
 | Diehl | Wasserzähler, Modell nicht näher bekannt | mit Testtelegrammen geprüft |  | `dme_07` |
 | Diehl | Hydrus (Ultraschall-Wasserzähler) | mit Testtelegrammen geprüft | teils verschlüsselt, dann Schlüssel nötig, auch hinter Funkaufsatz | `hydrus` |
+| Diehl | Diehl/Sappel IZAR RC (Wasserzähler-Funkmodul, PRIOS) | mit Testtelegrammen geprüft | Werte nur für eigene, eingetragene Zähler | `izarv2` |
 | Ecomess | Wasserzähler, Modell nicht näher bekannt | mit Testtelegrammen geprüft | teils verschlüsselt, dann Schlüssel nötig | `kadenwater` |
 | Ecomess | Wasserzähler, Modell nicht näher bekannt | mit Testtelegrammen geprüft | teils verschlüsselt, dann Schlüssel nötig | `picoflux` |
 | Elster | EV200 (Wasserzähler-Funkmodul) | mit Testtelegrammen geprüft |  | `ev200` |
@@ -72,7 +73,6 @@ Verschlüsselte Geräte lassen sich nur mit dem eigenen Schlüssel lesen, den de
 | Apator | AT-WMBUS-17-2 | nur erkannt, Format herstellereigen |  | `apator172` |
 | Apator | NA-1 (Wasserzähler-Funkmodul) | nur erkannt, Format herstellereigen |  | `apatorna1` |
 | BMeters | RFM-TX1 (Wasserzähler-Funkmodul) | nur erkannt, Format herstellereigen |  | `rfmtx1` |
-| Diehl | Diehl/Sappel IZAR RC (Wasserzähler-Funkmodul, PRIOS) | nur erkannt, Format herstellereigen |  | `izarv2` |
 | Kamstrup | Multical 21 / flowIQ | erkannt, Werte noch unzuverlässig | Kurzform der Telegramme noch nicht lesbar, 4 von 6 Testwerten stimmen | `kamwater` |
 | Techem | MK Radio 3a (Wasserzähler-Funkmodul) | nur erkannt, Format herstellereigen |  | `mkradio3a` |
 | Zenner | Wasserzähler (Typ 0B) | nur erkannt, Format herstellereigen |  | `zenner0b` |

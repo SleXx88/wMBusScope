@@ -144,11 +144,11 @@ Pinbelegungen und Details zu allen Boards stehen in [docs/HARDWARE.md](docs/HARD
 ## Unterstützte Zähler
 
 <!-- geraeteliste:start -->
-wMBusScope erkennt 140 Gerätefamilien und liest bei 122 davon die Werte aus. Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5. 71 weitere Familien liefern bei den öffentlichen Testtelegrammen von wmbusmeters dieselben Werte, der Rest ist im Funkbetrieb ungetestet.
+wMBusScope erkennt 140 Gerätefamilien und liest bei 123 davon die Werte aus. Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5. 72 weitere Familien liefern bei den öffentlichen Testtelegrammen von wmbusmeters dieselben Werte, der Rest ist im Funkbetrieb ungetestet.
 
 | Geräteart | Familien | davon mit Werten | Beispiele |
 |---|---|---|---|
-| Wasserzähler | 51 | 42 | QUNDIS Q water 5.5, Techem MK Radio 3 und 4, Diehl Hydrus, Sensus iPERL, Kamstrup Multical 21 |
+| Wasserzähler | 51 | 43 | QUNDIS Q water 5.5, Techem MK Radio 3 und 4, Diehl Hydrus, Sensus iPERL, Kamstrup Multical 21 |
 | Wärme und Kältezähler | 25 | 22 | QUNDIS Q heat 5.5, Kamstrup Multical, Diehl Sharky, Landis+Gyr Ultraheat, Zenner C5-ISF |
 | Heizkostenverteiler | 20 | 15 | QUNDIS Q caloric, Techem FHKV data III und IV, Engelmann HCA e2, Sontex 868 |
 | Rauchwarnmelder | 5 | 4 | Ei Electronics Ei6500, QUNDIS Q smoke, Hager, Lansen |
@@ -298,7 +298,7 @@ Danach ist das Gerät im Heimnetz unter seiner IP Adresse oder unter `http://wmb
 
 **WLAN gewechselt?** Auf der Installationsseite lässt sich über USB ein neues WLAN eintragen, ohne neu zu flashen. Bei selbst gebauten Geräten kannst du auch die BOOT Taste 10 bis 30 Sekunden halten. Das setzt nur das Netzwerk zurück.
 
-**Mesh oder Repeater?** Gibt es mehrere Zugangspunkte mit demselben Namen, verbindet sich das Gerät mit dem stärksten. Während einer Verbindung wechselt es nicht, ein Neustart löst eine neue Wahl aus.
+**Mesh oder Repeater?** Gibt es mehrere Zugangspunkte mit demselben Namen, verbindet sich das Gerät mit dem stärksten. Die WLAN-Suche zeigt sie als eine Zeile, aufklappbar je Zugangspunkt. Während einer Verbindung wechselt das Gerät von sich aus nicht. Unter Netzwerk > „Mesh und Repeater“ lässt sich einschalten, dass es bei dauerhaft schwachem Signal zu einem deutlich stärkeren Zugangspunkt wechselt. Das ist standardmäßig aus, weil manche Mesh-Systeme Geräte selbst verschieben.
 
 ### Eigenen Zähler eintragen
 
@@ -325,6 +325,8 @@ Viele Zähler senden verschlüsselt (OMS Security Mode 5). In der Weboberfläche
 python tools/wmbusscope.py --port COM8 meters key-set <Zählernummer>
 ```
 Das Werkzeug fragt den Schlüssel verdeckt ab, er landet also nicht in der Kommandozeile oder im Verlauf. Abgelegt wird er im NVS Speicher des ESP32. Der ist nicht verschlüsselt, wer das Board in die Hand bekommt, kann ihn auslesen.
+
+**Diehl/Sappel IZAR** verschleiert seine Werte nach einem eigenen Verfahren (PRIOS), einen Schlüssel braucht es dafür nicht. wMBusScope liest diese Werte nur für Zähler, die du selbst unter „Eigene Zähler“ eingetragen hast. Fremde IZAR-Zähler stehen in der Geräteliste als „herstellereigen verschlüsselt“ und ohne Werte.
 
 ## Schnittstellen
 

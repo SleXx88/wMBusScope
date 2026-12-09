@@ -67,6 +67,7 @@ enum class DecodeResult : uint8_t {
   NoApplicationData,
   UnsupportedFormat,  // CI / TPL not interpretable (e.g. manufacturer specific)
   Truncated,          // record runs beyond the data
+  Scrambled,          // Diehl PRIOS not descrambled: values of own meters only (D61)
 };
 const char* toString(DecodeResult r);
 

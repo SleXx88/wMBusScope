@@ -36,6 +36,7 @@ enum class Driver : uint8_t {
   TechemMkRadio4,  // Techem MK Radio 4, CI 0xA2
   TechemFhkv3,     // Techem FHKV data III, CI 0xA0/0xA2
   EiSmoke,         // Ei Electronics smoke detector (OMS records, named fields)
+  DiehlIzar,       // Diehl/Sappel IZAR PRIOS, CI 0xA0..0xA7 (own meters only, D61)
   Count
 };
 const char* toString(Driver d);

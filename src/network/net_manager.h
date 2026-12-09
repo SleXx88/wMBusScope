@@ -60,6 +60,15 @@ Result confirm();
 Result rollback();
 Result resetNetwork();  // back to factory network settings (setup AP)
 
+// Move to a better access point of the same network while connected (mesh,
+// repeaters; D60). Off by default, stored on its own (not part of NetConfig, no
+// transaction: it never changes how the device connects in the first place).
+Result setRoaming(bool on);
+bool roaming();
+// Search now (roaming must be on and the station connected). Asynchronous; the
+// outcome shows in fillStatus() "roaming".
+Result roamingCheck();
+
 // Open setup WLAN (self-built hardware only, see above).
 bool setupOpenWlan();      // the AP runs without a password now
 bool setupRequired();      // first setup not finished

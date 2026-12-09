@@ -603,7 +603,8 @@ eine Platzhalter-Version erkannt.
 * EN 13757-3/-4/-7 und OMS für die Standardteile.
 
 **Bewusst nicht umgesetzt:** Diehl/Sappel IZAR (PRIOS-Verschleierung mit
-bekannten Standardschlüsseln – wäre eine Umgehung von Zugriffsschutz),
+bekannten Standardschlüsseln – für fremde Zähler wäre das eine Umgehung von
+Zugriffsschutz; seit D61 für eigene, eingetragene Zähler umgesetzt),
 Kamstrup-Kompaktrahmen (CI 0x79), Apator-, Engelmann-, Kamstrup- und
 Techem-Wärmezähler-Spezialformate, Mode 7 und ELL-AES-CTR (siehe D22).
 Diese Geräte werden erkannt und als „Format nicht unterstützt“ bzw.
@@ -1528,3 +1529,75 @@ bestimmten Version, eigene Update-Server über die Weboberfläche.
 **Datenschutz:** Bei jeder Suche erfährt GitHub die öffentliche IP-Adresse und die Firmwareversion (User-Agent). Die
 Firmware funktioniert ohne Internet unverändert; die Suche ist abschaltbar. Damit bleibt es bei „kein Cloud-Zwang“
 aus der Spezifikation.
+
+## D60 – Mesh-WLAN: Zugangspunkte anzeigen, Wechsel zum stärkeren nur auf Wunsch (2026-12-09, Nutzerwunsch, Issue 5)
+
+**Anlass:** In einem Mesh-WLAN erscheint dasselbe Netz in der WLAN-Suche mehrfach, einmal je Zugangspunkt. Seit
+beta.6 verbindet sich das Gerät mit dem stärksten, wechselt aber während einer Verbindung nie.
+
+**Anzeige:** Die WLAN-Suche fasst Einträge gleichen Namens zu einer Zeile zusammen („3 Zugangspunkte ▸“). Aufgeklappt
+stehen BSSID, Kanal und Signal je Zugangspunkt, der verbundene ist markiert. Unter Netzwerk steht die BSSID des
+verbundenen Zugangspunkts. API: `bssid` und `connected` je Scan-Eintrag, `sta.bssid` im Netzwerkstatus.
+
+**Automatischer Wechsel (Roaming), Standard aus:** Manche Mesh-Systeme lenken ihre Geräte selbst (Band Steering, Client
+Steering) und trennen Geräte, die eigenmächtig springen. Ein zweiter Mechanismus im Gerät kann dann gegen den des
+Routers arbeiten und zu häufigem Hin und Her führen. Deshalb muss der Wechsel bewusst eingeschaltet werden; die
+Weboberfläche nennt diesen Grund.
+
+- **Vorbilder:** Tasmota (`SetOption57`, Wechsel ab 10 dB Unterschied, Prüfung alle 44 Minuten) und ESPHome
+  (`post_connect_roaming` ab 2026.1, ebenfalls 10 dB). Die Werte hier liegen bewusst in derselben Größenordnung.
+- **Wann geprüft wird:** wenn das über 5 s gemittelte Signal 5 Minuten lang unter −75 dBm liegt, höchstens alle
+  30 Minuten, oder auf Knopfdruck („Jetzt nach besserem Zugangspunkt suchen“, `POST /network/roaming/check`).
+- **Wann gewechselt wird:** Ein anderer Zugangspunkt desselben Netzes ist mindestens 10 dB stärker. Höchstens vier
+  Wechsel in 24 Stunden. Klappt die Verbindung zum neuen Zugangspunkt nicht, verbindet sich das Gerät wie gewohnt
+  neu und meidet diesen Zugangspunkt eine Stunde lang.
+- **Nicht während:** offener Netzwerkänderung (Bestätigungsfenster), aktivem Zugangspunkt des Geräts, laufender
+  WLAN-Suche durch den Nutzer und Einrichtung. Die Suche läuft nur über das eigene Netz (gefiltert nach SSID) mit
+  120 ms je Kanal, der Funkempfang läuft weiter.
+- **Speicherung:** eigener NVS-Schlüssel `roam` in `ms_net`, damit sich das Format der Netzwerkkonfiguration nicht
+  ändert. Ein Netzwerkreset schaltet es wieder aus.
+- **Nicht möglich:** 802.11k/v (Nachbarberichte, BSS-Transition) sind im verwendeten Arduino-Build nicht übersetzt.
+
+**API:** `PUT /network/roaming` mit `{"enabled": true|false}` (wie andere WLAN-Änderungen tokenpflichtig, sofern der
+Zugriffsmodus ein Token verlangt), `POST /network/roaming/check` (202), Zustand unter `roaming` in `GET /network`.
+CLI: `tools/wmbusscope.py network roaming --roam on|off|check`.
+
+## D61 – Diehl IZAR (PRIOS) nur für eigene, eingetragene Zähler (2026-12-09, Nutzerwunsch, Issue 7)
+
+**Anlass:** Ein Nutzer aus Wien möchte seinen Diehl/Sappel IZAR lesen. IZAR-Funkmodule senden im herstellereigenen
+Format PRIOS. Die Nutzdaten sind mit einem Verfahren verschleiert, dessen Standardschlüssel öffentlich bekannt sind
+(wmbusmeters liest sie seit Jahren). D53 hatte IZAR deshalb bewusst ausgelassen.
+
+**Rechtliche Prüfung (keine Rechtsberatung, Stand 2026-12-09):**
+
+- *Datenschutz:* Nach Auffassung der Datenschutzkonferenz (DSK) sind Verbrauchswerte von Wasser- und Wärmezählern
+  personenbezogen, weil sie über Zählernummer und Einbauort einer Wohnung zuzuordnen sind. Dass der Empfänger den
+  Namen nicht kennt, ändert daran wenig: Im Mehrfamilienhaus oder in der Nachbarschaft lassen sich Zähler oft über
+  Signalstärke, Sendezeit oder Verbrauchsmuster einer Wohnung zuordnen. Für den eigenen Zähler gilt die
+  Haushaltsausnahme (Art. 2 Abs. 2 lit. c DSGVO), für fremde nicht ohne Weiteres.
+- *Funkempfang:* § 5 TDDDG verbietet, mit einer Funkanlage Nachrichten abzuhören, die nicht für sie bestimmt sind; in
+  Österreich gilt Entsprechendes nach § 161 TKG 2021. Fremde Zählertelegramme sind nicht für das Gerät bestimmt.
+- *Zugangssicherung:* Die PRIOS-Verschleierung ist schwach, soll aber erkennbar verhindern, dass Unbefugte die Werte
+  lesen. Sie für fremde Zähler aufzuheben, kommt in die Nähe von § 202a StGB (Ausspähen von Daten), auch wenn der
+  Schlüssel öffentlich ist. Für die eigenen Daten des Nutzers besteht dieses Problem nicht.
+
+**Entscheidung:** Der IZAR-Decoder arbeitet nur für Zähler, die der Nutzer selbst eingetragen hat. Dann ist kein
+Hinweis nötig, und es gibt keine wiederkehrenden Warnungen.
+
+- Fremde IZAR-Geräte erscheinen in der Geräteliste mit Hersteller, Modell und Signal wie jedes andere Gerät, unter
+  Verschlüsselung als „herstellereigen verschlüsselt“ und bei den Werten „nur für eigene Zähler“
+  (`encryption: scrambled`, `value_status: own_meter_only`). Ihre Nutzdaten werden nie entschlüsselt, auch nicht im
+  Arbeitsspeicher.
+- Für eigene Zähler hebt die Firmware die Verschleierung im Empfangsverarbeiter auf (nach einer etwaigen
+  AES-Entschlüsselung) und prüft das Prüfbyte. Danach `encryption: descrambled`. Der Ringpuffer speichert wie immer
+  das Originaltelegramm; beim Lesen aus dem Ringpuffer wird erneut entschlüsselt.
+- **Werte:** Zählerstand (m³), Stichtagswert und Stichtag, Batterie-Restlaufzeit (Jahre), Sendeintervall und Alarme
+  (Leck, Rückfluss, Blockade, Unter- und Überlauf, Manipulation u. a.).
+- **Adresse:** Bei Diehl (DME, EWT, HYD, SPL) steht die Zählernummer in PRIOS-Telegrammen (CI A0–A7 und B1–B3) an
+  anderer Stelle des Kopfs. wMBusScope zeigt sie wie wmbusmeters, damit die Nummer zum Typenschild passt. Telegramme
+  anderer CI-Felder desselben Zählers behalten ihre bisherige Adresse, eingetragene Zähler bleiben gültig.
+- **Quellen:** Feldbedeutungen und Ablauf der Verschleierung als Fakten aus wmbusmeters (`driver_izar.cc`,
+  `manufacturer_specificities.cc`), kein Code übernommen (wie D21/D53). Geprüft mit den sechs öffentlichen
+  Testtelegrammen von wmbusmeters: 6 von 6 Hauptwerten stimmen, dazu Einzelwerte in `test_diehl_izar`.
+- **Nicht umgesetzt:** PRIOS-Telegramme mit CI B1–B3 (PRIOS_SCR) werden erkannt, aber nicht gelesen, dafür
+  gibt es keine Testtelegramme. Nicht auf echter Hardware geprüft.

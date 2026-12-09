@@ -68,6 +68,7 @@ const char* toString(DecodeResult r) {
     case DecodeResult::NoApplicationData: return "no_data";
     case DecodeResult::UnsupportedFormat: return "unsupported_format";
     case DecodeResult::Truncated: return "truncated";
+    case DecodeResult::Scrambled: return "own_meter_only";
   }
   return "unknown";
 }
@@ -756,6 +757,10 @@ Reading decodeReading(const uint8_t* data, size_t len, const Header& h) {
   c.h = &h;
   c.flag_drv = -1;
   rd.driver = selectDriver(h, data, len);
+  if (rd.driver == Driver::DiehlIzar && !h.prios_plain) {
+    rd.result = DecodeResult::Scrambled;  // not read for other people's meters
+    return rd;
+  }
   if (h.tpl == TplType::Mfct) {
     // Manufacturer specific layout: only with a driver for exactly this
     // layout, otherwise "unsupported format" (not "encrypted").

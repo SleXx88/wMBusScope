@@ -95,6 +95,8 @@ def status(f: dict) -> str:
 def notes(f: dict) -> str:
     r = f["reftest"] or {}
     n = []
+    if f["driver"] == "diehl_izar":
+        n.append("Werte nur für eigene, eingetragene Zähler")
     if f["id"] in MODE7:
         n.append("Verschlüsselung Modus 7 noch nicht lesbar")
     elif r.get("skipped_encrypted") or r.get("decrypted"):

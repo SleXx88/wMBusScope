@@ -43,6 +43,8 @@ enum class Security : uint8_t {
   DecryptFailed,   // key present but check failed (wrong key or damaged)
   Unsupported,     // encrypted with a method wMBusScope does not implement
   Unknown,         // security information not interpretable
+  Scrambled,       // Diehl PRIOS: scrambled, read for own meters only (D61)
+  Descrambled,     // Diehl PRIOS of an own meter, descrambled and plausible
 };
 const char* toString(Security s);
 // Stored as uint8_t (scanner::DeviceEntry, MeterStats default 5 = Unknown).
@@ -52,6 +54,13 @@ static_assert(static_cast<int>(Security::Unknown) == 5, "Security values are sto
 // supported, decrypt `data` in place (sets h.decrypted). `data` is the
 // CRC-stripped telegram, `h` its parsed header.
 Security decryptTelegram(uint8_t* data, size_t len, Header& h, const uint8_t* key);
+
+// Diehl/Sappel IZAR PRIOS (h.diehl_prios): descramble the payload in place
+// with the publicly known Diehl default keys (LFSR, facts from wmbusmeters
+// decodeDiehlLfsr). Call it for own meters only: wMBusScope does not read
+// other people's PRIOS meters (D61). Returns true and sets h.prios_plain if the
+// check byte matched; otherwise the data is left unchanged.
+bool descramblePrios(uint8_t* data, size_t len, Header& h);
 
 // Security state without key and without modifying the data.
 Security securityOf(const uint8_t* data, size_t len, const Header& h);

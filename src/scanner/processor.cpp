@@ -75,7 +75,8 @@ DecodeStatus decodeStatusFor(wmbus::Security sec, const wmbus::Reading& rd) {
     case wmbus::Security::Unsupported: return DecodeStatus::MethodUnsupported;
     default: break;
   }
-  if (rd.result == wmbus::DecodeResult::UnsupportedFormat) return DecodeStatus::UnknownFormat;
+  if (rd.result == wmbus::DecodeResult::UnsupportedFormat || rd.result == wmbus::DecodeResult::Scrambled)
+    return DecodeStatus::UnknownFormat;
   if (rd.result == wmbus::DecodeResult::Encrypted) return DecodeStatus::KeyRequired;
   return DecodeStatus::Unencrypted;  // readable, but no primary value in this telegram
 }
@@ -164,6 +165,9 @@ void process(const RxFrame& f) {
     const bool has_key = idx >= 0 && metersKeyByIndex(idx, key);
     sec = wmbus::decryptTelegram(g_data, sr.data_len, h, has_key ? key : nullptr);
     if (has_key) wmbus::secureZero(key, sizeof(key));
+    // Diehl IZAR PRIOS: descrambled for own meters only, never for other
+    // devices in range (D61).
+    if (idx >= 0 && h.diehl_prios && wmbus::descramblePrios(g_data, sr.data_len, h)) sec = wmbus::Security::Descrambled;
     g_rd = wmbus::decodeReading(g_data, sr.data_len, h);
     // A proprietary layout that a driver decoded completely is plain text.
     if (sec == wmbus::Security::Unknown && h.tpl == wmbus::TplType::Mfct && g_rd.result == wmbus::DecodeResult::Ok)
@@ -200,6 +204,7 @@ void process(const RxFrame& f) {
   g_rec.meter_index = static_cast<uint8_t>(idx);
   g_rec.hdr = h;
   g_rec.hdr.decrypted = false;  // the ring keeps the raw (encrypted) frame
+  g_rec.hdr.prios_plain = false;
   g_rec.security = static_cast<uint8_t>(sec);
   g_rec.driver = static_cast<uint8_t>(g_rd.driver);
   g_rec.decode = crc_ok ? decodeStatusFor(sec, g_rd) : DecodeStatus::NotAttempted;
@@ -234,6 +239,8 @@ bool restoreTelegram(const TelegramRecord& r, uint8_t* data, size_t cap, size_t&
   const bool has_key = metersKeyById(h.id, key);
   sec = wmbus::decryptTelegram(data, len, h, has_key ? key : nullptr);
   if (has_key) wmbus::secureZero(key, sizeof(key));
+  // The ring holds own meters only (D61: PRIOS is read for them).
+  if (h.diehl_prios && wmbus::descramblePrios(data, len, h)) sec = wmbus::Security::Descrambled;
   if (sec == wmbus::Security::Unknown && h.tpl == wmbus::TplType::Mfct &&
       wmbus::decodeReading(data, len, h).result == wmbus::DecodeResult::Ok)
     sec = wmbus::Security::None;
