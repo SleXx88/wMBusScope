@@ -106,9 +106,13 @@ class Driver {
   virtual void snapshot(RegSnapshot& out) = 0;
   virtual uint32_t lastArmUs() const = 0;  // RX command -> receiver ready
   virtual ArmFailure lastArmFailure() const = 0;
-  // Carrier offset the AFC applied, read at the last FrameStart or
-  // PreambleRestart. False if the chip has no such value (SX1262, CC1101 here).
+  // Carrier offset of the last frame (SX1276: AFC correction, also after
+  // PreambleRestart; CC1101: own estimate). False if the chip has no such value
+  // (SX1262).
   virtual bool freqOffsetHz(int32_t& hz) const { (void)hz; return false; }
+  // A frame with this offset had a valid CRC: lets the driver correct the
+  // frequency error of the module.
+  virtual void learnOffset(int32_t hz) { (void)hz; }
 
  protected:
   ~Driver() = default;  // drivers are static objects, never deleted through the interface

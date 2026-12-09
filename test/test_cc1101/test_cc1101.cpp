@@ -48,6 +48,7 @@ struct Sim final : Bus {
   bool line_before = false;
   int forbidden = 0, bad_flush = 0, srx = 0, sleeps = 0;
   uint8_t pktstatus_extra = 0;
+  int carrier_offset = 0;  // steps of FSCTRL0
 
   Sim() { defaults(); }
   void defaults() {
@@ -139,6 +140,7 @@ struct Sim final : Bus {
         if (a == reg::Partnum) v = partnum;
         else if (a == reg::Version) v = version;
         else if (a == reg::Rssi) v = 0xC4;
+        else if (a == reg::Freqest) v = static_cast<uint8_t>(carrier_offset - static_cast<int8_t>(regs[reg::Fsctrl0]));
         else if (a == reg::Marcstate) v = state;
         else if (a == reg::Rxbytes) v = static_cast<uint8_t>(fill | (overflow ? 0x80 : 0));
         else if (a == reg::Pktstatus) v = static_cast<uint8_t>((synced ? 0x08 : 0) | pktstatus_extra);
@@ -390,6 +392,48 @@ void test_idle_refresh() {
   TEST_ASSERT_TRUE(c.refreshIfIdle());
 }
 
+void test_offset_tracker() {
+  OffsetTracker t;
+  t.add(48);
+  t.add(48);
+  TEST_ASSERT_EQUAL(0, t.value());  // too few frames
+  t.add(47);
+  TEST_ASSERT_EQUAL(48, t.value());
+  for (int v : {50, 45, 52, 49}) t.add(v);  // senders differ: no change
+  TEST_ASSERT_EQUAL(48, t.value());
+  t.add(-90);  // single outliers do not count
+  t.add(110);
+  TEST_ASSERT_EQUAL(48, t.value());
+  for (int i = 0; i < 9; ++i) t.add(-20);
+  TEST_ASSERT_EQUAL(-20, t.value());
+  for (int i = 0; i < 9; ++i) t.add(200);
+  TEST_ASSERT_EQUAL(OffsetTracker::kLimit, t.value());
+  TEST_ASSERT_EQUAL(76171, stepsToHz(48));
+  TEST_ASSERT_EQUAL(-76171, stepsToHz(-48));
+}
+
+void test_offset_correction() {
+  Sim s;
+  Chip c(s);
+  s.carrier_offset = 48;
+  TEST_ASSERT_TRUE(c.configure(kRf));
+  uint16_t len;
+  int16_t rssi;
+  for (int i = 0; i < 3; ++i) {
+    TEST_ASSERT_EQUAL(static_cast<int>(Read::Complete), static_cast<int>(receive(s, c, 60, len, rssi)));
+    TEST_ASSERT_EQUAL(48, c.frameOffset());
+    TEST_ASSERT_EQUAL(0, c.correction());
+    c.learnOffset(c.frameOffset());
+  }
+  TEST_ASSERT_TRUE(c.startRx());
+  TEST_ASSERT_EQUAL(48, static_cast<int8_t>(s.regs[reg::Fsctrl0]));
+  TEST_ASSERT_EQUAL(static_cast<int>(Read::Complete), static_cast<int>(receive(s, c, 60, len, rssi)));
+  TEST_ASSERT_EQUAL(48, c.frameOffset());  // total offset, independent of the correction
+  TEST_ASSERT_TRUE(c.configure(kRf));      // profile change keeps it
+  TEST_ASSERT_EQUAL(48, static_cast<int8_t>(s.regs[reg::Fsctrl0]));
+  TEST_ASSERT_EQUAL(48, c.correction());
+}
+
 static void runAll() {
   UNITY_BEGIN();
   RUN_TEST(test_register_values);
@@ -401,6 +445,8 @@ static void runAll() {
   RUN_TEST(test_overrun);
   RUN_TEST(test_header_and_timeout);
   RUN_TEST(test_idle_refresh);
+  RUN_TEST(test_offset_tracker);
+  RUN_TEST(test_offset_correction);
   UNITY_END();
 }
 

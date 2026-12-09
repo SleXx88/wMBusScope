@@ -17,7 +17,7 @@ wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip oder
 
 Alles läuft lokal auf dem kleinen Board. Es gibt keine Cloud, kein Konto und keine App. Das Board sendet nichts auf 868 MHz, es empfängt nur.
 
-Aktuelle Version: **1.0.0-beta.5**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
+Aktuelle Version: **1.0.0-beta.6**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
 
 **[Direkt im Browser installieren](https://slexx88.github.io/wMBusScope/)**, ohne Python und ohne eigenen Build.
 
@@ -124,7 +124,7 @@ Du kannst auch einen normalen ESP32 oder ESP32-S3 ab 4 MB Flash mit einem Funkmo
 |---|---|
 | SX1276 | Empfang eigener Zähler nachgewiesen (mit dem Funkchip eines T3 V1.6) |
 | SX1262 | Empfang eigener Zähler nachgewiesen (mit dem Funkchip eines Heltec V4) |
-| CC1101 | programmiert und gegen einen simulierten Chip geprüft, **noch nicht auf echter Hardware getestet** |
+| CC1101 | Empfang eigener Zähler nachgewiesen (Modul an einem ESP32, C1). Die Firmware gleicht eine Frequenzabweichung des Moduls selbst aus. T1 noch nicht nachgewiesen |
 
 Worauf es ankommt:
 
@@ -132,7 +132,7 @@ Worauf es ankommt:
 * Funkmodule vertragen nur 3,3 V. 5 V zerstören sie.
 * ESP32-C3, ESP32-S2 und ESP8266 gehen nicht.
 
-Vorschläge für die Verdrahtung stehen in der Weboberfläche und in [docs/HARDWARE.md](docs/HARDWARE.md#eigenbau). Wer einen CC1101 hat und beim Testen helfen möchte, findet eine Anleitung in [docs/TEST_CC1101.md](docs/TEST_CC1101.md).
+Vorschläge für die Verdrahtung stehen in der Weboberfläche und in [docs/HARDWARE.md](docs/HARDWARE.md#eigenbau). Wer einen CC1101 hat und Rückmeldung zu seinem Modul geben möchte, findet eine Anleitung in [docs/TEST_CC1101.md](docs/TEST_CC1101.md).
 
 Pinbelegungen und Details zu allen Boards stehen in [docs/HARDWARE.md](docs/HARDWARE.md).
 
@@ -211,7 +211,7 @@ Wer die Seite nicht nutzen kann oder will, nimmt die Dateien aus den [Releases](
 
 Geflasht wird mit esptool (`python -m pip install esptool`). Die genauen Befehle je Board stehen in der Datei `FLASHEN.txt` im Release, für den Heltec V4 sieht die Erstinstallation zum Beispiel so aus:
 ```
-python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-1.0.0-beta.5-heltec-v4-komplett.bin 0xef0000 wmbusscope-1.0.0-beta.5-heltec-v4-web.bin
+python -m esptool --chip esp32s3 --baud 921600 write_flash 0x0 wmbusscope-1.0.0-beta.6-heltec-v4-komplett.bin 0xef0000 wmbusscope-1.0.0-beta.6-heltec-v4-web.bin
 ```
 
 ### Selbst bauen
@@ -271,11 +271,15 @@ Danach ist das Gerät im Heimnetz unter seiner IP Adresse oder unter `http://wmb
 
 **WLAN gewechselt?** Auf der Installationsseite lässt sich über USB ein neues WLAN eintragen, ohne neu zu flashen. Bei selbst gebauten Geräten kannst du auch die BOOT Taste 10 bis 30 Sekunden halten. Das setzt nur das Netzwerk zurück.
 
+**Mesh oder Repeater?** Gibt es mehrere Zugangspunkte mit demselben Namen, verbindet sich das Gerät mit dem stärksten. Während einer Verbindung wechselt es nicht, ein Neustart löst eine neue Wahl aus.
+
 ### Eigenen Zähler eintragen
 
 Unter „Eigene Zähler“ die Zählernummer vom Typenschild eintragen. Alternativ unter „Geräte in Reichweite“ den eigenen Zähler suchen und mit „+ Eigener Zähler“ übernehmen. Viele Wasserzähler senden nur alle paar Minuten, ein QUNDIS Q water 5.5 zum Beispiel etwa alle 7,5 Minuten. Ein paar Minuten ohne Empfang sind also kein Grund zur Sorge.
 
 Die Antenne sollte möglichst frei stehen und nicht direkt an Metall liegen. Je näher am Zähler, desto besser.
+
+Als Funkprofil passt fast immer der Standard `C1T1`. „C1T1 breit“ hilft nur beim SX1276 und nur, wenn der eigene Zähler sehr stark ankommt. Bei schwachem Signal wird der Empfang damit schlechter. Wann sich ein Wechsel lohnt und wie man vergleicht, steht in der Hilfe unter „Welches Profil?“.
 
 Mehr zur Einrichtung und zur Wiederherstellung, falls etwas schiefgeht: [docs/NETWORK_RECOVERY.md](docs/NETWORK_RECOVERY.md).
 

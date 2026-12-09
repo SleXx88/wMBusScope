@@ -2,6 +2,30 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## 1.0.0-beta.6 (2026-12-09)
+
+Schwerpunkt ist der CC1101, der jetzt auf echter Hardware läuft.
+
+* Behoben: Selbst gebaute Geräte mit CC1101 blieben nach einem normalen Neustart beim Start hängen, wenn GDO0 als
+  Interrupt-Leitung angeschlossen war. USB und Weboberfläche antworteten dann nicht. Der Chip gibt nach jedem Reset an
+  GDO0 einen Takt aus, der Treiber schaltet ihn jetzt sofort ab.
+* CC1101 auf eigener Hardware getestet: ESP32 mit einem CC1101-Modul, Empfang von C1 über mehrere Stunden, auch der eigenen
+  Zähler. T1 ist mit dem CC1101 noch nicht nachgewiesen, die T1-Sender am Testort waren zu schwach.
+* Neu: Der CC1101 gleicht die Frequenzabweichung seines Moduls selbst aus. Das getestete Modul lag rund 76 kHz daneben,
+  mehr als der Chip von sich aus korrigiert. Der Treiber lernt die Abweichung aus gültigen Telegrammen, im Test kamen
+  damit etwa doppelt so viele Telegramme an. Nach einem Neustart lernt er neu.
+* SX1276 (LILYGO T3 und T3-S3 mit SX1276, TTGO, Heltec V1/V2, selbst gebaute Geräte): Die automatische
+  Frequenzkorrektur wird vor jedem Telegramm zurückgesetzt. Vorher konnte Rauschen den Empfänger bis zum nächsten Telegramm verstimmen. Im Vergleich über 5 Stunden war der Empfang
+  gleich gut wie vorher (Issue 4).
+* `/statistics` zeigt beim SX1276 und beim CC1101 unter `freq_offset`, wie weit die Telegramme von der Sollfrequenz
+  abweichen.
+* Hilfe: neuer Abschnitt „Welches Profil?“ mit Empfehlungen je Funkchip, wann „C1T1 breit“ hilft und wie man zwei
+  Profile fair vergleicht. Die Seite „Funkkonfiguration“ nennt die Empfehlung für den eingebauten Chip. Der bisherige Rat,
+  bei schwachem Signal „C1T1 breit“ zu probieren, war nach den Messungen falsch und ist entfernt.
+* WLAN mit mehreren Zugangspunkten gleichen Namens (Mesh, Repeater): Das Gerät verbindet sich jetzt mit dem stärksten
+  statt mit dem zuerst gefundenen (Issue 5). Während einer bestehenden Verbindung wechselt es nicht, nach einem Neustart
+  oder Verbindungsabbruch wählt es neu.
+
 ## 1.0.0-beta.5 (2026-12-07)
 
 Schwerpunkt sind selbst gebaute Geräte und eine einfachere Installation.

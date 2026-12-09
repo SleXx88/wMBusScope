@@ -269,6 +269,6 @@ ROUTES.help[1] = async () => {
     <li>Board vom Strom trennen, das Modul wie in der Tabelle verdrahten (nur 3,3 V, kurze Kabel) und wieder einschalten.</li>
     <li>„Speichern und testen“ klicken. Das Gerät startet neu und nennt bei einem Fehler die Leitung, die nicht funktioniert.</li>
     <li>Nach bestandenem Test läuft der Empfang. Nach einer Minute ohne Absturz wird die Belegung dauerhaft übernommen.</li></ol>
-    <p class="small muted">Der CC1101 ist noch nicht auf echter Hardware getestet. Nicht geeignet sind Module für 433 MHz und der SX1278. Display, Taste und LED werden unter <a href="#/display">Display und LED</a> eingestellt.</p>
+    <p class="small muted">Der CC1101 ist mit einem Modul an einem ESP32 getestet. Er gleicht eine Frequenzabweichung des Moduls selbst aus, dafür braucht er nach jedem Neustart einige gültige Telegramme. Nicht geeignet sind Module für 433 MHz und der SX1278. Display, Taste und LED werden unter <a href="#/display">Display und LED</a> eingestellt.</p>
     <h3>SD-Karte</h3><p>Ein SPI-Kartenleser wird auf derselben Seite eingerichtet und bekommt eigene Leitungen. Nach dem Neustart steht dort, ob die Karte erkannt wurde. Ohne Karte gibt es keinen Verbrauchsverlauf, Empfang und Home Assistant gehen trotzdem.</p></div>`);
 };

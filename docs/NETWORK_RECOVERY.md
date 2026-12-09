@@ -80,6 +80,10 @@ Neustart mit pending=1 ──► Kandidat verworfen, last-known-good aktiv
   kündigt das an. Liegt das Heim-WLAN auf einem anderen Kanal als der AP,
   folgt der AP beim Verbinden diesem Kanal (ESP32: ein Funkteil) – Handys
   verlieren dann kurz die Verbindung und müssen sich ggf. neu verbinden.
+* Gibt es mehrere Zugangspunkte mit demselben Namen (Mesh, Repeater), sucht das
+  Gerät seit 1.0.0-beta.6 bei jedem Verbindungsversuch alle Kanäle ab und nimmt
+  den stärksten. Solange die Verbindung steht, wechselt es nicht. Ein Neustart
+  löst eine neue Auswahl aus.
 * Validierung gibt es im Browser **und** auf dem ESP32 (`lib/netutil`,
   Unit-Tests `test_netutil`). Geprüft werden:
   * IPv4-Syntax und zusammenhängende Maske /1–/30

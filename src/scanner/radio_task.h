@@ -45,6 +45,9 @@ bool requestProfile(const radio::ProfileParams* p, uint32_t wait_ms = 500);
 
 RadioStatus radioStatus();
 
+// Processor: carrier offset of a frame with valid CRC, passed on to the driver.
+void noteValidOffset(int32_t hz);
+
 // Register snapshot taken inside the radio task (diagnostics only).
 struct RegDump {
   bool valid;

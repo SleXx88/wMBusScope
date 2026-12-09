@@ -73,6 +73,10 @@ Die Logik steht ohne Arduino-Abhängigkeit in `lib/cc1101`, `src/radio/cc1101.cp
    nicht gemessen), beim SX1276 sind es höchstens 0,18 ms.
 5. Nach 10 s ohne Frame wird der Empfang neu gestartet, aber nie während ein Frame ankommt. Das hält die Kalibrierung
    aktuell und löst einen hängenden Empfänger. Diese Pausen von rund 0,8 ms zählen nicht als `gaps`.
+6. Frequenzausgleich (D55): Beim Lesen eines Frames merkt sich der Treiber `FSCTRL0` + `FREQEST`. Hat das Frame eine
+   gültige CRC, gibt der Prozessor-Task diesen Wert über eine atomare Variable an den radio-Task zurück (nur der neueste
+   zählt). Der Treiber bildet den Median der letzten 9 Werte und schreibt ihn beim nächsten Empfangsstart in `FSCTRL0`.
+   Kein SPI-Zugriff außerhalb des radio-Tasks, nichts wird gespeichert.
 
 ## Zustände
 App: BOOT → SELF_TEST → SCANNING | IDLE | DEGRADED | ERROR. MAINTENANCE ist für

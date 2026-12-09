@@ -1,7 +1,7 @@
 # Plan: Eigenbau-Hardware mit frei wählbaren Pins und CC1101
 
-Stand: 07.12.2026. Status: **Phase 1 umgesetzt** (D48), **Phase 2 programmiert, aber noch nicht
-auf Hardware getestet** (D49), **Phase 3 umgesetzt** (D50 bis D53). Veröffentlicht mit 1.0.0-beta.5. Installation
+Stand: 09.12.2026. Status: **Phase 1 umgesetzt** (D48), **Phase 2 auf eigener Hardware getestet** (D49, D55,
+1.0.0-beta.6: Starthänger behoben, Frequenzausgleich), **Phase 3 umgesetzt** (D50 bis D53). Veröffentlicht mit 1.0.0-beta.5. Installation
 im Browser und WLAN-Verbindung hat der Nutzer danach erfolgreich getestet, der Rest des Gesamttests steht noch aus.
 Ergebnisse in `docs/TEST_REPORT.md`.
 Führt Phase 5 aus `docs/PLAN_HARDWARE.md`
@@ -193,7 +193,7 @@ S1 bleibt wie bei den anderen Chips außen vor.
 | Phase | Inhalt | Abnahme |
 |---|---|---|
 | 1 | Laufzeitprofil, `custom_esp32` und `custom_esp32s3` mit **SX1276 und SX1262**, Pinprüfung, Rückfall, CLI | Eigenbau-Firmware auf T3 und Heltec-V4-Testgerät mit von Hand eingetragenen Pins; Empfang wie mit der Board-Firmware. Feste Boards unverändert |
-| 2 | CC1101-Treiber (programmiert, kommt ungetestet mit beta.5; Abnahme offen, Anleitung in `docs/TEST_CC1101.md`) | eigener Zähler empfangen, Vergleich mit dem T3 am selben Ort, Lasttest, Dauertest über mehrere Tage |
+| 2 | CC1101-Treiber (beta.5 ungetestet, seit beta.6 mit eigenem Modul getestet: C1 über 6 h, eigener Zähler empfangen; offen: T1, Lasttest, Dauertest über Tage) | eigener Zähler empfangen, Vergleich mit dem T3 am selben Ort, Lasttest, Dauertest über mehrere Tage |
 | 3 | Seite „Funkmodul“ mit Vorlagen und Verdrahtungstest (D50), Improv und offenes Einrichtungs-WLAN (D51), Installationsseite (D52), SD-Pins (D53), Doku-Abschluss (siehe unten), Release; offen: Gesamttest | Beide Wege mit gelöschtem Board ohne Display und ohne Kommandozeile durchgespielt; Sperren und Abschaltung des offenen WLANs geprüft; Update erhält die Einstellungen |
 | 4 | ESP32-C3 | nur wenn 0 Overruns unter normaler Weblast gemessen sind |
 
@@ -235,8 +235,9 @@ Vorgehen: Eine Ersteinrichtung nur nach der fertigen Anleitung durchspielen und 
 * ESP32-S3 mit Octal-PSRAM (z. B. DevKitC-1 N16R8), um die gemeinsame S3-Datei zu prüfen
 * später ESP32-C3 Super Mini
 
-Ein eigenes CC1101-Modul gibt es vorerst nicht. Der CC1101 wird deshalb mit dem Vermerk „nicht auf Hardware getestet“
-veröffentlicht (Entscheidung vom 07.12.2026). Der Vermerk bleibt, bis jemand echten Empfang bestätigt.
+Ein eigenes CC1101-Modul gab es zunächst nicht. Der CC1101 wurde deshalb mit dem Vermerk „nicht auf Hardware getestet“
+veröffentlicht (Entscheidung vom 07.12.2026). Seit dem 08.12.2026 läuft ein eigener Aufbau, mit 1.0.0-beta.6 entfällt der
+Vermerk (TEST_REPORT 09.12.2026).
 
 ## Veröffentlichung
 

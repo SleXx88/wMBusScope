@@ -20,6 +20,10 @@ struct Cc1101Test {
   uint32_t samples = 0, hist[14] = {0};  // 10 dB bins from -120 dBm
   uint32_t events = 0;                   // signal above the threshold (start of each)
   struct Ev { uint32_t ms; int16_t rssi_x2; int8_t freqest; uint8_t pktstatus; } ev[kEvents];
+  // Where the errors of a frame are: bit i = block i (C1: CRC block, T1: 24
+  // symbols) is bad. No content and no address. Written by the processor task.
+  uint32_t frames = 0;
+  struct Fr { uint32_t ms, bad; int16_t rssi_x2, offset_khz; uint16_t len; uint8_t mode, blocks; } fr[kEvents];
 };
 extern Cc1101Test g_cc1101_test;
 #endif
@@ -46,6 +50,11 @@ class Cc1101 final : public Driver, private cc1101::Bus {
   void snapshot(RegSnapshot& out) override;
   uint32_t lastArmUs() const override { return chip_.lastArmUs(); }
   ArmFailure lastArmFailure() const override { return arm_fail_; }
+  bool freqOffsetHz(int32_t& hz) const override {
+    hz = cc1101::stepsToHz(chip_.frameOffset());
+    return true;
+  }
+  void learnOffset(int32_t hz) override;
 
  private:
   void begin();

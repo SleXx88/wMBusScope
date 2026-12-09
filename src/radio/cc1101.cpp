@@ -119,6 +119,11 @@ bool Cc1101::startRx() {
   return false;
 }
 
+void Cc1101::learnOffset(int32_t hz) {
+  constexpr int32_t step = cc1101::stepsToHz(1);
+  chip_.learnOffset((hz + (hz < 0 ? -step : step) / 2) / step);
+}
+
 #ifdef MS_TEST_CC1101
 Cc1101Test g_cc1101_test;
 

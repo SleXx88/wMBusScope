@@ -106,7 +106,8 @@ Bewertung:
 1. Display ablesen und mit dem zuletzt empfangenen Volumen vergleichen (Einheit/Skalierung).
 2. Nutzdaten mit wmbusmeters (`qwaterv2`) gegenprüfen. Lokal fehlt WSL/Linux;
    alternativ LXC.
-3. Profilvergleich `C1T1` gegen `C1T1_WIDE` anhand des RSSI und der CRC am eigenen Zähler.
+3. Profilvergleich `C1T1` gegen `C1T1_WIDE` anhand des RSSI und der CRC am eigenen Zähler. Erledigt am 09.12.2026
+   über alle Telegramme in Reichweite (TEST_REPORT): C1T1 bleibt Standard, WIDE nur bei starken Signalen.
 4. Dieselbe Messung unter WLAN-/HTTP-/WebSocket-Last, sobald diese implementiert sind.
 5. Ein Walk-by-Fenster tagsüber (08–18 Uhr) messen.
 

@@ -5,6 +5,10 @@
 #include "discovery.h"
 #include "meters.h"
 #include "network/net_manager.h"
+#include "radio_task.h"
+#ifdef MS_TEST_CC1101
+#include "radio/cc1101.h"
+#endif
 #include "rx_types.h"
 #include "telegram_store.h"
 #include "wmbus_crypto.h"
@@ -76,7 +80,33 @@ DecodeStatus decodeStatusFor(wmbus::Security sec, const wmbus::Reading& rd) {
   return DecodeStatus::Unencrypted;  // readable, but no primary value in this telegram
 }
 
+#ifdef MS_TEST_CC1101
+void testErrors(const RxFrame& f) {
+  radio::Cc1101Test& t = radio::g_cc1101_test;
+  auto& e = t.fr[t.frames % t.kEvents];
+  e = {f.uptime_ms, 0, f.rssi_dbm_x2, static_cast<int16_t>(f.freq_offset_hz / 1000), f.len,
+       static_cast<uint8_t>(f.mode), 0};
+  if (f.mode == RxMode::T1) {
+    for (size_t at = 0; at < f.len && e.blocks < 32; at += 18, ++e.blocks) {
+      const size_t n = f.len - at < 18 ? f.len - at : 18;
+      if (wmbus::invalid3of6Symbols(f.air + at, n, n * 8 / 6)) e.bad |= 1UL << e.blocks;
+    }
+  } else if (f.format == wmbus::FrameFormat::A) {
+    for (size_t at = 2; at + 2 < f.len && e.blocks < 32; ++e.blocks) {
+      const size_t max = e.blocks ? 16 : 10, left = f.len - at - 2, n = left < max ? left : max;
+      const uint16_t crc = wmbus::crc16(f.air + at, n);
+      if (f.air[at + n] != (crc >> 8) || f.air[at + n + 1] != (crc & 0xFF)) e.bad |= 1UL << e.blocks;
+      at += n + 2;
+    }
+  }
+  ++t.frames;
+}
+#endif
+
 void process(const RxFrame& f) {
+#ifdef MS_TEST_CC1101
+  testErrors(f);
+#endif
   Counters& c = counters();
   size_t link_len = 0;
   wmbus::FrameFormat fmt = f.format;
@@ -109,8 +139,9 @@ void process(const RxFrame& f) {
   if (fmt == wmbus::FrameFormat::B) c.frame_b++; else c.frame_a++;
   if (sr.crc == wmbus::CrcStatus::Valid) c.crc_ok++; else c.crc_fail++;
   if (f.has_freq_offset) {
-    auto& h = sr.crc == wmbus::CrcStatus::Valid ? c.offset_crc_ok : c.offset_crc_fail;
-    h[offsetBin(f.freq_offset_hz)]++;
+    const bool valid = sr.crc == wmbus::CrcStatus::Valid;
+    (valid ? c.offset_crc_ok : c.offset_crc_fail)[offsetBin(f.freq_offset_hz)]++;
+    if (valid) noteValidOffset(f.freq_offset_hz);
   }
   if (f.prefix_fixed && sr.crc == wmbus::CrcStatus::Valid) c.c_prefix_fixed_crc_ok++;
 

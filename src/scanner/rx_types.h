@@ -23,7 +23,7 @@ struct RxFrame {
   RxMode mode;
   wmbus::FrameFormat format;
   bool has_freq_offset;
-  int32_t freq_offset_hz;   // AFC correction for this frame (SX1276 only)
+  int32_t freq_offset_hz;   // carrier offset of this frame (SX1276, CC1101)
   bool prefix_fixed;        // C frame-type byte accepted with one bit error (see radio_task.cpp)
   uint16_t len;             // bytes in air[]
   uint8_t air[kMaxAirBytes];

@@ -20,7 +20,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 PIO = os.path.expanduser(r"~\.platformio\penv\Scripts\pio.exe") if os.name == "nt" else "pio"
 PY = os.path.expanduser(r"~\.platformio\penv\Scripts\python.exe") if os.name == "nt" else sys.executable
 ESPTOOL = os.path.expanduser(os.path.join("~", ".platformio", "packages", "tool-esptoolpy", "esptool.py"))
-CUSTOM_STATUS = "SX1276 und SX1262 auf Hardware getestet, CC1101 noch nicht"
+CUSTOM_STATUS = "SX1276, SX1262 und CC1101 auf Hardware getestet"
 BOARDS = {  # env -> (file name part, description, test status)
     "t3_v1_6_sx1276": ("t3-v1.6", "LILYGO T3 LoRa32 V1.6 / V1.6.1 (SX1276)", "im Dauerbetrieb getestet"),
     "heltec_v4_sx1262": ("heltec-v4", "Heltec WiFi LoRa 32 V4 (SX1262)", "im Dauerbetrieb getestet"),

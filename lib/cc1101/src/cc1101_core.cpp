@@ -26,6 +26,24 @@ uint32_t chanbwHz(uint8_t c) { return kXtalHz / (8UL * (4 + (c & 0x03)) << ((c >
 
 int16_t rssiDbmX2(uint8_t raw) { return static_cast<int16_t>(static_cast<int8_t>(raw)) - 2 * 74; }
 
+void OffsetTracker::add(int steps) {
+  v_[pos_] = static_cast<int16_t>(steps);
+  pos_ = (pos_ + 1) % kSamples;
+  if (n_ < kSamples) ++n_;
+  if (n_ < kMinSamples) return;
+  int16_t s[kSamples];
+  for (size_t i = 0; i < n_; ++i) {  // insertion sort
+    size_t j = i;
+    for (; j > 0 && s[j - 1] > v_[i]; --j) s[j] = s[j - 1];
+    s[j] = v_[i];
+  }
+  int m = s[n_ / 2];
+  if (m > kLimit) m = kLimit;
+  if (m < -kLimit) m = -kLimit;
+  const int d = m - value_;
+  if (d >= kMinChange || d <= -kMinChange) value_ = static_cast<int8_t>(m);
+}
+
 // AN067 appendix D (radio link B, RX) with these differences:
 //   IOCFG2     0x00  both GDO lines carry the FIFO threshold: either one can be wired
 //   FIFOTHR    0x00  4 bytes: the length field decides early (AN067 9.3); raised while reading
@@ -122,6 +140,7 @@ uint16_t g_override[kImageLen];
 bool Chip::configure(const RfConfig& c) {
   uint8_t image[kImageLen], back[kImageLen], test[3];
   registerImage(c, image);
+  image[reg::Fsctrl0] = static_cast<uint8_t>(tracker_.value());
 #ifdef MS_TEST_CC1101
   for (size_t i = 0; i < kImageLen; ++i)
     if (g_override[i]) image[i] = static_cast<uint8_t>(g_override[i]);
@@ -139,6 +158,7 @@ bool Chip::configure(const RfConfig& c) {
     ok = !memcmp(image, back, kImageLen) && !memcmp(kTest, test, sizeof(kTest));
   }
   if (!ok) return false;
+  fsctrl0_ = static_cast<int8_t>(image[reg::Fsctrl0]);
   cmd(strobe::Scal);
   b_.delayUs(100);  // leave IDLE before waiting for it
   if (!waitState(marc::Idle, marc::Idle, 5000)) return false;
@@ -167,6 +187,14 @@ bool Chip::startRx() {
   // SFRX is only allowed in IDLE or after an overflow.
   if (!idle()) return false;
   cmd(strobe::Sfrx);
+  int8_t corr = tracker_.value();
+#ifdef MS_TEST_CC1101
+  if (g_override[reg::Fsctrl0]) corr = fsctrl0_;  // fixed value for the comparison
+#endif
+  if (corr != fsctrl0_) {
+    writeReg(reg::Fsctrl0, static_cast<uint8_t>(corr));
+    fsctrl0_ = corr;
+  }
   writeReg(reg::Iocfg2, kGdoRxThreshold);
   writeReg(reg::Iocfg0, kGdoRxThreshold);
   writeReg(reg::Pktctrl0, kLenInfinite);
@@ -204,6 +232,7 @@ bool Chip::refreshIfIdle() {
 Read Chip::readFrame(uint8_t* buf, size_t cap, LengthFn len_fn, void* ctx, uint16_t& len, int16_t& rssi) {
   len = 0;
   rssi = rssiDbmX2(readStatus(reg::Rssi));  // frozen since the sync word (datasheet 17.3)
+  frame_offset_ = fsctrl0_ + static_cast<int8_t>(stableStatus(reg::Freqest));
   if (cap < kFirstBytes) return Read::HeaderInvalid;
   size_t got = 0, total = 0;
   bool fixed = false;

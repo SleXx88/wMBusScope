@@ -1029,8 +1029,11 @@ async function showTelegram(seq) {
 
 /* ---------- Radio ---------- */
 async function renderRadio() {
-  const [r, p] = await Promise.all([api('GET', '/radio'), api('GET', '/radio/profiles')]);
+  const [r, p, cap] = await Promise.all([api('GET', '/radio'), api('GET', '/radio/profiles'), api('GET', '/capabilities').catch(() => null)]);
   const a = r.active || {};
+  const chip = cap && cap.radio_chip;
+  const tip = chip === 'SX1276' ? 'Für den SX1276: C1T1 lassen. „C1T1 breit“ nur probieren, wenn der eigene Zähler stark ankommt (besser als etwa −80 dBm).'
+    : chip ? `Für den ${esc(chip)}: C1T1 lassen, „C1T1 breit“ empfängt hier weniger.` : '';
   $('#view').innerHTML = `
     <div class="grid">
       <div class="panel"><div class="panel-head"><h2>Aktiv</h2>${pill(...(SCAN_DE[r.state] || [r.state, '']))}</div><dl class="kv"><dt>Profil</dt><dd>${esc(a.id)}</dd>
@@ -1043,6 +1046,7 @@ async function renderRadio() {
         <p class="hint">„Speichern“ übernimmt das aktive Profil und den Autostart dauerhaft. „Standardprofil anwenden“ wirkt sofort, wird aber erst mit „Speichern“ dauerhaft.</p></div>
     </div>
     <div class="panel"><h2>Funkprofile</h2>
+      ${tip ? `<p class="hint">${tip} Mehr dazu in der <a href="#/help">Hilfe</a> unter „Welches Profil?“.</p>` : ''}
       <p class="small muted">„Anwenden“ ändert nur die laufende Konfiguration (kurze, gezählte Empfangslücke). „Speichern“ übernimmt sie dauerhaft. Ein Transceiver empfängt immer nur ein Profil; C1 und T1 teilen sich Frequenz und Sync-Wort und werden gleichzeitig empfangen.</p>
       <div class="tablewrap"><table><thead><tr><th>Profil</th><th>Beschreibung</th><th>Frequenz</th><th class="hide-sm">RX-Bandbreite</th><th>Status</th><th></th></tr></thead><tbody>
       ${p.profiles.map((x) => `<tr><td>${esc(x.id)}</td><td title="${esc('Quelle der Parameter: ' + x.source)}">${esc(x.description)}</td><td>${fmtMHz(x.frequency_hz)}</td><td class="hide-sm">${fmtHz(x.rx_bw_hz)}</td>
@@ -2038,7 +2042,7 @@ async function loadManufacturers() {
 }
 
 /* ---------- Help ---------- */
-const HELP_TOC = [['h-start', 'Kurzstart'], ['h-setup', 'Einrichtung'], ['h-pages', 'Seiten'], ['h-radio', 'Funkmodi'], ['h-values', 'Verbrauchswerte'],
+const HELP_TOC = [['h-start', 'Kurzstart'], ['h-setup', 'Einrichtung'], ['h-pages', 'Seiten'], ['h-radio', 'Funkmodi'], ['h-profile', 'Welches Profil?'], ['h-values', 'Verbrauchswerte'],
   ['h-crypt', 'Verschlüsselung'], ['h-store', 'Aufzeichnung'], ['h-mqtt', 'MQTT'], ['h-mail', 'E-Mail'], ['h-led', 'Display und LED'], ['h-trouble', 'Fehlersuche'],
   ['h-terms', 'Begriffe'], ['h-api', 'API'], ['h-usb', 'USB'], ['h-boards', 'Boards']];
 async function renderHelp() {
@@ -2074,9 +2078,14 @@ async function renderHelp() {
     <dt>Kompatibilität</dt><dd>erkannte Hersteller, Gerätefamilien und Decoder mit Unterstützungsstufe</dd></dl>`)}
   ${sec('h-radio', 'Funkmodi', `<dl class="kv hkv"><dt>C1</dt><dd>868,95 MHz, 100 kcps NRZ, Frame A oder B. Häufigster Modus moderner Zähler.</dd>
     <dt>T1</dt><dd>868,95 MHz, 100 kcps, 3-aus-6-Kodierung. Wird zusammen mit C1 empfangen (Profil C1T1).</dd>
-    <dt>C1T1 breit</dt><dd>wie C1T1 mit breiterem Empfangsfilter – hilft bei Zählern mit größerer Frequenzabweichung, empfängt aber etwas mehr Rauschen.</dd>
+    <dt>C1T1 breit</dt><dd>wie C1T1 mit breiterem Empfangsfilter. Hilft nur in bestimmten Fällen, siehe „Welches Profil?“.</dd>
     <dt>S1</dt><dd>868,30 MHz, 32,768 kcps Manchester. In dieser Firmware noch nicht implementiert.</dd></dl>
     <p class="small muted">wMBusScope empfängt nur. Es sendet nie auf 868 MHz und verändert keine Zähler.</p>`)}
+  ${sec('h-profile', 'Welches Profil?', `<p><b>Kurz:</b> C1T1 lassen. Das ist auf allen Funkchips der Standard und in den meisten Fällen die beste Wahl. „C1T1 breit“ lohnt sich nur in einem Fall, siehe unten. Eine automatische Wahl gibt es bewusst nicht: Jeder Wechsel reißt eine kurze Empfangslücke, und welches Profil besser ist, hängt an den eigenen Zählern, nicht an der Menge fremder Telegramme.</p>
+    <dl class="kv hkv"><dt>SX1276 (LILYGO T3, TTGO, Heltec V1/V2)</dt><dd>„C1T1 breit“ nur probieren, wenn der eigene Zähler stark ankommt (RSSI unter „Eigene Zähler“ besser als etwa −80 dBm) und trotzdem Telegramme fehlen. Bei so starken Signalen kamen im Test 92 statt 71 % an. Bei schwächeren Signalen ist C1T1 viel besser (72 statt 37 %), bei T1-Zählern ebenfalls (81 statt 69 %).</dd>
+    <dt>SX1262 (Heltec V3/V4, T3-S3)</dt><dd>C1T1 lassen. Breitere Filter haben im Test 6 bis 8 % weniger empfangen.</dd>
+    <dt>CC1101</dt><dd>C1T1 lassen. Die Firmware gleicht die Frequenzabweichung des Moduls selbst aus, einschalten muss man dafür nichts. Mit diesem Ausgleich empfängt C1T1 klar mehr als „breit“. Nach jedem Neustart lernt sie die Abweichung aus den ersten gültigen Telegrammen neu, meist in Sekunden bis wenigen Minuten. Wie weit das Modul danebenliegt, steht in <code>/api/v1/statistics</code> unter <code>freq_offset</code>.</dd></dl>
+    <p><b>So vergleichen:</b> Unter „Funkkonfiguration“ das Profil anwenden, ohne es zu speichern, und mindestens eine, besser zwei Stunden laufen lassen. Unter „Eigene Zähler“ die Anzahl am Anfang und am Ende notieren und mit gleich langer Zeit im anderen Profil vergleichen. Kurze Vergleiche täuschen, weil viele Zähler nur alle paar Minuten senden und tagsüber anders als nachts. Nur das bessere Profil speichern. Nach einem Neustart gilt das gespeicherte, „Standardprofil anwenden“ führt zurück zu C1T1.</p>`)}
   ${sec('h-values', 'Verbrauchswerte', `<p>Aus unverschlüsselten Telegrammen dekodiert wMBusScope den Hauptwert (Volumen, Energie oder HKV-Einheiten, aktueller Stand) sowie die Uhrzeit des Zählers; bei eigenen Zählern zusätzlich alle weiteren Messwerte wie Stichtagswerte. Angezeigt wird immer der zuletzt empfangene Stand – kein Live-Wert, keine Interpolation. Werte fremder Geräte werden nur im Arbeitsspeicher gehalten und nicht weitergegeben. Bitte Fernmeldegeheimnis und Datenschutz beachten (Aussendungen, die nicht für einen selbst bestimmt sind).</p>
     <p>Bei Wärme- und Kältezählern ist die Energie der Hauptwert. Gaszähler senden ihren Stand oft als „unkorrigiert“ oder „im Normzustand“; beides gilt als Hauptwert. Sitzt ein Zähler hinter einem Funkaufsatz, trägt der äußere Kopf die Kennung des Aufsatzes. Dann wird das Modell wie bei wmbusmeters über die Kennung im Transportkopf erkannt; Adresse und Zählernummer bleiben die des Funktelegramms.</p>
     <p><b>Batterie:</b> Angezeigt wird nur, was das Gerät selbst sendet. Eine Prozentangabe kommt nur von wenigen Geräten (z. B. Axioma), andere senden die Restlaufzeit oder die Spannung, die meisten nur eine Warnung. „Kein Batteriealarm“ heißt deshalb nur, dass das Gerät keine Warnung meldet, nicht dass die Batterie voll ist. Gewarnt wird über das Statusbyte und über die Statusflags der Hersteller, deren Bedeutung aus den Treiberbeschreibungen von wmbusmeters stammt. Die gesetzten Flags stehen unter „Herstellerstatus“.</p>
@@ -2098,9 +2107,11 @@ async function renderHelp() {
     <p class="small muted">Einstellungen unter „Display und LED“; dort und unter „System“ lässt sich das Gerät per Blinken wiederfinden.</p>`)}
   ${sec('h-trouble', 'Fehlersuche', `<dl class="kv hkv">
     <dt>Kein Telegramm vom eigenen Zähler</dt><dd>Zählernummer prüfen (8 Stellen, führende Nullen). Unter „Geräte in Reichweite“ nachsehen, ob überhaupt etwas empfangen wird. Mindestens 20–30 Minuten warten. Sendet der Zähler nur im S-Mode, kann diese Firmware ihn noch nicht empfangen.</dd>
-    <dt>Viele CRC-Fehler, schwaches Signal</dt><dd>Antenne prüfen und anders platzieren, Abstand zu Metall, USB-Netzteil und WLAN-Router vergrößern; ggf. Profil „C1T1 breit“ probieren.</dd>
+    <dt>Viele CRC-Fehler, schwaches Signal</dt><dd>Antenne prüfen und anders platzieren, Abstand zu Metall, USB-Netzteil und WLAN-Router vergrößern. Das Profil C1T1 lassen, „breit“ macht schwachen Empfang eher schlechter.</dd>
+    <dt>Eigener Zähler ganz nah, trotzdem fehlen Telegramme</dt><dd>Beim SX1276 kann „C1T1 breit“ helfen, siehe „Welches Profil?“. Auch etwas mehr Abstand oder eine andere Ausrichtung der Antenne kann helfen, ein sehr starkes Signal kann den Empfänger übersteuern.</dd>
     <dt>„Schlüssel nötig“</dt><dd>Der Zähler ist verschlüsselt; Schlüssel beim Messdienstleister oder Vermieter erfragen.</dd>
     <dt>Weboberfläche nicht erreichbar</dt><dd>IP-Adresse steht auf dem Display und im Router. Nach 60 s ohne Heim-WLAN erscheint das Geräte-WLAN. Sonst über USB zurücksetzen.</dd>
+    <dt>Schwaches WLAN trotz Repeater oder Mesh</dt><dd>Beim Verbinden wählt das Gerät den stärksten Zugangspunkt mit dem eingestellten Namen. Danach bleibt es dort, auch wenn später ein anderer stärker ist. Ein Neustart unter „System“ löst eine neue Auswahl aus.</dd>
     <dt>Keine Uhrzeit, kein Verlauf</dt><dd>Zeitserver (NTP) unter „Netzwerk“ prüfen; das Gerät braucht dafür Zugang zum Zeitserver im LAN oder Internet.</dd>
     <dt>LED blitzt dreifach, Gerät nicht erreichbar</dt><dd>Abgesicherter Modus nach drei Abstürzen in Folge: Der Funkempfang und USB laufen weiter, Netzwerk, Weboberfläche und Display sind aus. Strom kurz trennen startet normal; das Protokoll lässt sich per USB lesen (<code>wmbusscope.py logs --port COM7</code>).</dd></dl>`)}
   ${sec('h-terms', 'Begriffe', `<dl class="kv hkv small">
@@ -2121,7 +2132,7 @@ python tools/wmbusscope.py auth show --port COM7       # AP-Passwort anzeigen</p
     <p class="small muted">Nicht bestätigte Netzwerkänderungen werden nach Ablauf des Bestätigungsfensters und nach jedem Neustart automatisch zurückgenommen. Nur HTTP ohne TLS: ausschließlich in vertrauenswürdigen lokalen Netzen betreiben, kein Portforwarding.</p>`)}
   ${sec('h-boards', 'Unterstützte Boards', `<p>Alle Boards brauchen die 868-MHz-Ausführung und haben das gleiche 0,96-Zoll-OLED (SSD1306, 128 × 64). Im Alltag getestet: LILYGO T3 V1.6/V1.6.1 (SX1276) und Heltec WiFi LoRa 32 V4 (SX1262). Auf echter Hardware gestartet, Empfang noch nicht geprüft: TTGO LoRa32 V2.0.</p>
     <p>Gebaut, aber ohne Hardware geprüft: LILYGO T3 V1.3, T3 V1.6.1 mit TCXO, T3-S3 V1.x mit SX1262 oder SX1276, TTGO LoRa32 V1.0, Heltec WiFi LoRa 32 V1, V2 und V3. Für jedes Board gibt es eine eigene Firmware-Datei; welches Profil läuft, steht unter <a href="#/info">Info</a>.</p>
-    <p class="small muted">Nicht geeignet: Varianten mit SX1278 (433 MHz) oder SX1280 (2,4 GHz). Boards ohne dieses Display (z. B. Heltec Wireless Stick, LILYGO T-Beam) haben kein Profil. Für selbst verdrahtete Geräte mit ESP32 oder ESP32-S3 gibt es eine eigene Firmware.</p>`)}`;
+    <p class="small muted">Nicht geeignet: Varianten mit SX1278 (433 MHz) oder SX1280 (2,4 GHz). Boards ohne dieses Display (z. B. Heltec Wireless Stick, LILYGO T-Beam) haben kein Profil. Für selbst verdrahtete Geräte mit ESP32 oder ESP32-S3 und SX1276, SX1262 oder CC1101 gibt es eine eigene Firmware. Den CC1101 gibt es oft als günstiges Modul mit ungenauem Quarz. Die Firmware gleicht die Abweichung selbst aus, sie lernt sie nach jedem Neustart aus den ersten gültigen Telegrammen.</p>`)}`;
   document.querySelectorAll('.toc [data-to]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
 

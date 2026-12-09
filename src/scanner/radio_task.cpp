@@ -45,6 +45,9 @@ volatile uint32_t g_cmd_applied = 0;
 uint32_t g_cmd_sent = 0;
 portMUX_TYPE g_cmd_mux = portMUX_INITIALIZER_UNLOCKED;
 
+constexpr int32_t kNoOffset = INT32_MIN;
+std::atomic<int32_t> g_valid_offset{kNoOffset};  // processor -> radio task, newest value only
+
 volatile int64_t g_isr_us = 0;
 RxFrame g_frame;  // scratch buffer, radio task only (not on the stack)
 RegDump g_dump;
@@ -306,6 +309,9 @@ void radioTask(void*) {
       case radio::PollEvent::None: break;
     }
 
+    const int32_t offset = g_valid_offset.exchange(kNoOffset, std::memory_order_relaxed);
+    if (offset != kNoOffset) g_radio->learnOffset(offset);
+
     const uint32_t now = uptimeMs();
     if (now - last_health_ms >= 1000) {
       last_health_ms = now;
@@ -360,6 +366,8 @@ bool requestProfile(const radio::ProfileParams* p, uint32_t w) {
   if (p == nullptr || !p->implemented || (g_radio && !g_radio->supports(*p))) return false;
   return enqueue({CmdType::Profile, p}, w);
 }
+
+void noteValidOffset(int32_t hz) { g_valid_offset.store(hz, std::memory_order_relaxed); }
 
 radio::ArmFailure lastArmFailure() { return g_last_arm_fail; }
 

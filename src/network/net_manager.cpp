@@ -835,6 +835,11 @@ void begin(void (*on_stack_ready)()) {
   core::lazyMutex(g_mux);  // may already exist: a command can arrive first
   WiFi.persistent(false);       // configuration lives in our own NVS namespace
   WiFi.setAutoReconnect(false); // reconnects are handled with backoff here
+  // Several access points with the same SSID (mesh, repeaters): search all channels
+  // and take the strongest. The Arduino default (WIFI_FAST_SCAN) takes the first one
+  // it finds (issue 5). Applies to every connection attempt.
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   WiFi.setSleep(false);         // no modem sleep: stationary receiver, reachability first (D17)
   WiFi.onEvent(onWiFiEvent);
   defaults(g_active);

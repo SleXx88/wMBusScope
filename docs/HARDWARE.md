@@ -81,7 +81,8 @@ python tools/wmbusscope.py hardware sd-set --port COM7 --sck 14 --miso 2 --mosi 
 |---|---|---|
 | `custom_esp32` | T3 V1.6 (ESP32-PICO-D4, SX1276), Pins von Hand eingetragen | **verified reception** (eigener Zähler, 06.12.2026) |
 | `custom_esp32s3` | Heltec V4.2 (ESP32-S3R2, SX1262), Pins von Hand eingetragen, `rxen` 2 | **verified reception** (eigener Zähler, 06.12.2026) |
-| beide mit CC1101 | kein Modul vorhanden, Anleitung für Tester: `docs/TEST_CC1101.md` | build passed, Treiberlogik gegen simulierten Chip geprüft |
+| `custom_esp32` mit CC1101 | ESP32-D0WDQ6 mit CC1101-Modul (Version 0x04), Drahtantenne, GDO0 an GPIO4 | **verified reception** (eigener Zähler, C1 über 6 h, 09.12.2026; T1 nicht nachgewiesen, Sender am Testort zu schwach) |
+| `custom_esp32s3` mit CC1101 | kein Aufbau, Anleitung für Tester: `docs/TEST_CC1101.md` | build passed |
 
 Nicht geprüft: WROOM- und WROVER-Module, S3 mit Octal-PSRAM, S3 über USB-Seriell-Wandler (UART0), frei verdrahtete
 Funkmodule.

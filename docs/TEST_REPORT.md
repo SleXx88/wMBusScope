@@ -1711,8 +1711,122 @@ etwa 81 kHz ausgleichen, im schmalen 58 kHz. Mit `FSCTRL0` = 0x32 lag `FREQEST` 
 Kurze Stichproben, daraus folgt noch keine Empfangsquote. T1 kam beim CC1101 bisher nicht an, und viele Telegramme liegen bei
 ihm deutlich schwächer als bei den anderen Boards. Ob dieselbe Abweichung Issue 2 erklärt, ist offen.
 
-**Vorbereitet, noch nicht gestartet:** Vergleich über 6 Stunden mit allen drei Boards in Blöcken zu 5 min, jedes Telegramm
-wird einzeln abgeglichen. T3: beide Profile, AFC alt und neu. CC1101: beide Profile, mit und ohne Ausgleich von 76 kHz
-(`FSCTRL0` = 0x30). V4 unverändert als Referenz. Ein Probelauf mit kurzen Blöcken lief ohne Ausfall. Einen Frequenzausgleich
-gibt es in der normalen Firmware noch nicht, darüber wird nach der Messung entschieden. Bis dahin bleiben auch die Hinweise
-zum CC1101 in README und Anleitung unverändert.
+## 2026-12-09 – Nachtmessung mit drei Boards: AFC (Issue 4) und Frequenzausgleich beim CC1101
+
+**Aufbau:** T3 V1.6 (SX1276, Testfirmware mit `MS_TEST_AFC_HOLD`), Heltec V4 (SX1262, 1.0.0-beta.4, immer `C1T1`, Referenz)
+und ESP32 mit CC1101 (Testfirmware mit `MS_TEST_CC1101`, Antenne ein Stück Draht von rund 8,2 cm), alle drei nur über USB,
+ohne WLAN-Last. Blöcke zu 5 min, T3 und CC1101 wechseln in jedem Durchgang in gemischter Reihenfolge zwischen vier
+Einstellungen. Jedes Telegramm mit gültiger CRC wird über Adresse und Zeit (±3 s) einzeln zwischen den Boards abgeglichen.
+Kennungen bleiben im Messskript, ausgewertet werden nur Zahlen.
+
+**Dauer:** 00:33 bis 06:33 Uhr, 68 Blöcke, kein Ausfall und kein Neustart. Ab etwa 05:45 Uhr stieg die Zahl der Telegramme in
+der Umgebung auf das Zehnfache. Dabei lief die Geräteliste des T3 über, und die Abfrage wurde zu langsam für den Abgleich
+einzelner Telegramme. Ausgewertet sind deshalb die 59 Blöcke bis 05:41 Uhr (5,0 Stunden, rund 75 min je Einstellung).
+Bereichsangaben sind 95-%-Vertrauensbereiche, blockweise gezogen.
+
+**T3: AFC alt gegen neu.** Anteil der Telegramme des V4, die der T3 ebenfalls gültig empfängt:
+
+| Einstellung T3 | Anteil | AFC beim Warten über 30 kHz |
+|---|---|---|
+| `C1T1` neu | 64,7 % (238/368) | 0 % |
+| `C1T1` alt | 65,4 % (208/318) | 65 % |
+| `C1T1_WIDE` neu | 59,5 % (204/343) | 0 % |
+| `C1T1_WIDE` alt | 61,3 % (215/351) | 26 % |
+
+* Neu gegen alt, beide Profile zusammen: −1,1 Prozentpunkte (−5,4 bis +3,1). Einzeln `C1T1` −0,7 (−7,6 bis +5,8),
+  `C1T1_WIDE` −1,8 (−6,7 bis +3,4). Ein Unterschied im Empfang ist nicht nachweisbar, eine Verschlechterung über etwa
+  5 Punkte ist unwahrscheinlich.
+* Die Verstimmung beim Warten ist mit der Änderung verschwunden.
+* Breites gegen schmales Profil am T3: bei starken Signalen +24 Punkte (+18 bis +30), bei T1 −14 Punkte (−23 bis −5),
+  insgesamt −4,6 Punkte. Das Standardprofil bleibt `C1T1`.
+* Entscheidung: Die Änderung kommt in 1.0.0-beta.6 (D54). Die Hilfe empfiehlt „C1T1 breit“ jetzt nur noch für starke
+  Signale am SX1276 (neuer Abschnitt „Welches Profil?“), vorher riet sie bei schwachem Signal dazu.
+
+**CC1101: mit und ohne Ausgleich von 76 kHz** (`FSCTRL0` = 0x30). Anteil der Telegramme des V4:
+
+| Einstellung CC1101 | Anteil | CRC gültig / ungültig | Abweichung bei starkem Signal (Median) |
+|---|---|---|---|
+| `C1T1` | 10,7 % (38/356) | 40 / 17 | +57 kHz (Grenze des Chips) |
+| `C1T1`, Ausgleich | 21,0 % (76/362) | 81 / 25 | +2 kHz |
+| `C1T1_WIDE` | 18,3 % (55/300) | 56 / 26 | an der Grenze von ±81 kHz |
+| `C1T1_WIDE`, Ausgleich | 12,4 % (45/362) | 46 / 36 | +2 kHz |
+
+* Im schmalen Profil bringt der Ausgleich +10,3 Punkte (+4,3 bis +16,8), bei starken Signalen +24 Punkte. Im breiten Profil
+  bringt er nichts (−5,9 Punkte), mit Ausgleich ist das schmale Profil besser als das breite (+8,6 Punkte).
+* Auch ohne Ausgleich kommen im schmalen Profil gültige Telegramme an (40 in 76 min). Daraus kann die Firmware die
+  Abweichung selbst lernen, ein breites Startprofil ist nicht nötig.
+* Der CC1101 empfängt dieselben Telegramme im Median 27 dB schwächer als der V4 (T3: 18 dB). Mit der Drahtantenne ist das
+  kein Vergleich der Funkchips, sondern des ganzen Aufbaus.
+* T1: kein gültiges T1-Telegramm am CC1101 in 5 Stunden. Die sechs T1-Geräte in Reichweite kommen schon am V4 nur mit −66 bis
+  −74 dBm an, beim CC1101 also bei etwa −93 bis −100 dBm. Das stärkste davon kam zweimal fehlerfrei an (−90,5 dBm). Der
+  Pegel erklärt das Fehlen, ein Fehler im T1-Pfad ist damit nicht nachgewiesen, aber auch nicht ausgeschlossen.
+* Entscheidung: automatischer Frequenzausgleich in der normalen Firmware (D55).
+
+## 2026-12-09 – WLAN mit mehreren Zugangspunkten gleichen Namens (Issue 5)
+
+**Anlass:** Issue 5. In einem Mesh-Netz verbindet sich das Gerät mit einem weit entfernten Zugangspunkt, obwohl ein näherer
+mit demselben Namen viel stärker ankommt.
+
+**Ursache:** Arduino-ESP32 2.0.17 stellt beim Verbinden `WIFI_FAST_SCAN` ein. Der ESP32 nimmt dann den ersten Zugangspunkt
+mit passendem Namen, den er beim Durchgehen der Kanäle findet, nicht den stärksten.
+
+**Änderung:** `WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN)` und `WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL)` vor dem ersten
+Verbinden (`net_manager.cpp`). Das gilt für jeden Verbindungsversuch, auch nach einem Abbruch. Solange die Verbindung steht,
+wechselt das Gerät nicht (kein Roaming).
+
+**Test:** Zwei Test-Zugangspunkte mit demselben Namen und Passwort, ein ESP32 auf Kanal 1 mit 2 dBm Sendeleistung, ein zweiter
+auf Kanal 11 mit 19,5 dBm. Am Heltec-V4-Testgerät kamen sie mit −57 und −26 dBm an. Das Gerät bekam die Testdaten über USB
+als unbestätigte Netzwerkänderung (`network_set`) und wurde danach jedes Mal mit `network_rollback` ins Heim-WLAN
+zurückgesetzt.
+
+| Firmware | gewählter Zugangspunkt | Zeit bis verbunden | zurück im Heim-WLAN |
+|---|---|---|---|
+| 1.0.0-beta.4 | 3 von 3 Kanal 1, −57 dBm | 2 s | 3 von 3, 2 s |
+| 1.0.0-beta.6 | 4 von 4 Kanal 11, −27 dBm | 6 s | 4 von 4, 6 bis 9 s |
+
+* Behoben. Der Verbindungsaufbau dauert rund 4 s länger, weil alle Kanäle abgesucht werden.
+* Ein erster Versuch mit vertauschten Rollen war nicht aussagekräftig: Wegen der Abstände kam der Zugangspunkt mit 2 dBm
+  stärker an als der mit 19,5 dBm, beide Versionen wählten ihn.
+* Das Heim-WLAN hat selbst drei Zugangspunkte gleichen Namens (Kanal 1 und zweimal Kanal 13). Je nach Pegel wählte beta.6
+  nach den Rücksetzungen Kanal 1 oder 13, beide lagen innerhalb weniger dB.
+* Nicht geprüft: FRITZ!Box-Mesh mit Band Steering, WPA3. Die Rückmeldung des Melders steht aus.
+
+## 2026-12-09 – 1.0.0-beta.6 auf drei Boards
+
+**Release-Dateien:** alle 13 Varianten mit `tools/make_release.py` gebaut, ohne Fehler. Aufgespielt als Update (Bereich der
+Einstellungen ausgespart): T3 V1.6 (`t3-v1.6`), Heltec-V4-Testgerät (`heltec-v4`), ESP32 mit CC1101 (`eigenbau-esp32`).
+Einstellungen, Zähler, WLAN und Pinbelegung blieben erhalten.
+
+**CC1101-Diagnose vor dem Update** (Testfirmware mit Fehlerort je CRC-Block, 10 min, Frequenzausgleich aktiv, morgens mit
+vielen Sendern): 329 C1-Telegramme, davon 78 mit Fehlern. Die Fehler hängen am Pegel, nicht an einer Stelle im Frame:
+
+| Pegel am CC1101 | Telegramme | mit Fehlern |
+|---|---|---|
+| unter −92 dBm | 45 | 96 % |
+| −92 bis −88 dBm | 39 | 36 % |
+| −88 bis −84 dBm | 51 | 8 % |
+| −84 bis −78 dBm | 44 | 25 % |
+| über −78 dBm | 150 | 4 % |
+
+Ein Fehler beim Auslesen des FIFO oder ein Taktschlupf würde ab einer Stelle alles zerstören, auch bei starkem Signal.
+Das zeigen nur 4 der 194 Telegramme über −84 dBm, was zu Überlagerungen mit anderen Sendern passt. Die Abweichung der
+Telegramme lag im Median bei +77 kHz (66 bis 85), über der Grenze von 58 kHz, die der Chip ohne Ausgleich schafft.
+
+**CC1101 mit 1.0.0-beta.6:**
+* Start mit GDO0 als Interrupt-Leitung: 4 von 4 Neustarts über USB in Ordnung, jeweils nach 8 s Empfang und WLAN.
+* Frequenzausgleich: Die ersten Telegramme mit voller Korrektur kamen 18 s nach dem Start (morgens, viele Sender). Nach
+  10 min lagen 254 von 257 gültigen Telegrammen in der Stufe ab +60 kHz, Überläufe, Timeouts und Funkfehler 0.
+* Unit-Tests auf dem Board: `test_cc1101` 11 von 11 (davon neu `test_offset_tracker` und `test_offset_correction`),
+  `test_catalog`, `test_hwcfg`, `test_improv`, `test_netutil`, `test_wmbus` bestanden.
+
+* Eigene Zähler: 3 gültige Telegramme in 7 min nach dem letzten Aufspielen (der V4 empfing in derselben Zeit mehr). Damit
+  ist der Empfang eigener Zähler mit dem CC1101 nachgewiesen.
+* Einmal fand ich das Board kurz nach dem Aufspielen mit unter einer Minute Laufzeit vor, Grund `power_on` (Reset-Leitung
+  oder Spannung, kein Absturz). Das Öffnen des Ports über `tools/wmbusscope.py` startet es nicht neu (zweimal geprüft,
+  gleiche Boot-ID). In den folgenden 7 min und in der Nacht (6 h) kein weiterer Neustart. Ursache offen.
+
+**T3 und V4 mit 1.0.0-beta.6:** Empfang läuft, Überläufe, Timeouts, Funkfehler und Queue-Verluste 0. Beim T3 lagen nach
+12 min 1009 von 1064 gültigen Telegrammen in der Stufe 0 bis +10 kHz.
+
+**Nicht geprüft:** Lasttest mit Weboberfläche und MQTT auf dem CC1101, Dauerbetrieb über Tage, `custom_esp32s3` mit
+CC1101, T1 mit dem CC1101.

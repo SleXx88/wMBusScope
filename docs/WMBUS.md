@@ -32,12 +32,17 @@ Gemeinsame Einstellungen:
 * PreambleDetect an (0xAA)
 * RxConfig 0x1E (AFC, AGC, Trigger auf PreambleDetect)
 * RssiConfig 0x07
-* AfcFei 0x01, dazu AfcClear vor jedem Warten auf eine Präambel (eigene Ergänzung, noch in der Prüfung, TEST_REPORT
-  2026-12-08)
+* AfcFei 0x01, dazu AfcClear vor jedem Warten auf eine Präambel (eigene Ergänzung seit 1.0.0-beta.6, D54; über 5 h
+  gleich guter Empfang wie ohne, TEST_REPORT 2026-12-09)
 
-Die RxBw-Werte von SZ und KU weichen voneinander ab. Welcher Wert für den
-eigenen Zähler besser ist, wird empirisch über die CRC-Quote bestimmt. Beide
-sind als Profil wählbar: C1T1 (KU, Standard) und C1T1_WIDE (SZ).
+Die RxBw-Werte von SZ und KU weichen voneinander ab. Beide sind als Profil
+wählbar: C1T1 (KU, Standard) und C1T1_WIDE (SZ). Gemessen am T3 über 5 Stunden
+(TEST_REPORT 2026-12-09): Bei starken Signalen (besser als −80 dBm) empfängt
+C1T1_WIDE deutlich mehr (92 statt 71 %), bei schwächeren viel weniger (37 statt
+72 %), bei T1 weniger (69 statt 81 %). Insgesamt bleibt C1T1 der Standard. Beim
+SX1262 haben breitere Filter 6 bis 8 % verloren (04.12.), beim CC1101 mit
+Frequenzausgleich C1T1_WIDE 8,6 Prozentpunkte. Die Hilfe der Weboberfläche gibt
+dazu Empfehlungen je Chip.
 
 ## CC1101 (Quarz 26 MHz)
 
@@ -54,8 +59,13 @@ dieselben Werte. Abweichungen:
 | MDMCFG4 | 0x5C (325 kHz) | C1T1: 0x7C (232 kHz), C1T1_WIDE: 0x5C | KU2 hat mit 232 kHz besser empfangen |
 
 Der Empfänger ist nach TI auf 103 statt 100 kBaud und 38 kHz Hub eingestellt. So verträgt er die Abweichungen der
-Sender im T-Mode am besten. Auf echter Hardware ist der CC1101 noch nicht getestet, eigene Empfangsmessungen gibt es
-deshalb nicht.
+Sender im T-Mode am besten.
+
+Getestet ist seit 1.0.0-beta.6 ein Modul an einem ESP32 (TEST_REPORT, 09.12.2026). Es lag rund 76 kHz neben der
+Sollfrequenz. Der Chip gleicht selbst nur ein Viertel der Filterbreite aus, im Profil `C1T1` also etwa 58 kHz. Deshalb lernt
+der Treiber die Abweichung des Moduls aus Telegrammen mit gültiger CRC (`FSCTRL0` + `FREQEST`, Median der letzten 9) und
+stellt `FSCTRL0` darauf ein (D55). Im Test brachte das im Profil `C1T1` rund 10 Prozentpunkte mehr Telegramme, im breiten
+Profil nichts. Nach einem Neustart lernt er neu, meist reichen dafür wenige Minuten.
 
 ## Moduserkennung nach dem Sync-Wort 0x543D
 | Erste Bytes | Modus | Rohlänge (ab dem ersten Byte nach Sync) |

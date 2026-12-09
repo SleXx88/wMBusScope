@@ -1389,6 +1389,13 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
       JsonArray a = data["ev"].add<JsonArray>();
       a.add(e.ms); a.add(e.rssi_x2 / 2.0f); a.add(e.freqest); a.add(e.pktstatus);
     }
+    data["frames"] = t.frames;
+    const uint32_t from = args["since_frame"] | t.frames;
+    for (uint32_t i = t.frames - from > t.kEvents ? t.frames - t.kEvents : from; i < t.frames; ++i) {
+      const auto& e = t.fr[i % t.kEvents];
+      JsonArray a = data["fr"].add<JsonArray>();
+      a.add(e.ms); a.add(e.rssi_x2 / 2.0f); a.add(e.offset_khz); a.add(e.mode); a.add(e.len); a.add(e.blocks); a.add(e.bad);
+    }
     return {};
   }
 #endif

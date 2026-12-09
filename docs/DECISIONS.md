@@ -1369,3 +1369,41 @@ und README sagen das und nennen USB als Alternative.
 * Gespeichert in `ms_hw` getrennt von der Funkbelegung, wirksam nach einem Neustart. Einen Testlauf mit Rückfall wie beim
   Funkmodul gibt es nicht: Antwortet keine Karte, läuft alles andere weiter, und die Seite nennt den Zustand.
 * Funkmodul, SD-Karte, Display, Taste und LED können nie denselben Pin bekommen. Jede Seite prüft gegen die anderen.
+
+## D54 – SX1276: AFC-Wert vor jedem Warten löschen (2026-12-09, Issue 4)
+
+**Anlass:** Der SX1276 behält den Korrekturwert der AFC, bis die nächste AFC läuft. Löst Rauschen sie aus, wartet der
+Empfänger verstimmt auf das nächste Telegramm. Auf dem T3 lag der Wert beim Warten in 65 % der Stichproben über 30 kHz.
+
+**Entscheidung:** `AfcAutoClearOn` und `AfcClear` vor jedem neuen Warten auf eine Präambel. Vorher abgemacht war, dass die
+Änderung nur kommt, wenn der Empfang mindestens gleich gut bleibt. Die Nachtmessung vom 09.12. (5 Stunden, TEST_REPORT)
+zeigt −1,1 Prozentpunkte (95 %: −5,4 bis +3,1), also keinen nachweisbaren Unterschied. Die Verstimmung tritt nicht mehr auf.
+Ob das bei Issue 4 hilft, ist offen.
+
+## D55 – CC1101: Frequenzabweichung des Moduls selbst ausgleichen (2026-12-09, Nachtrag zu D49)
+
+**Anlass:** Das erste getestete CC1101-Modul liegt rund 76 kHz neben der Sollfrequenz. Der Chip gleicht im Profil `C1T1`
+nur bis etwa 58 kHz aus (ein Viertel der Filterbreite). Billige Module mit ungenauem Quarz sind verbreitet, eine Einstellung
+von Hand wäre für Nutzer schwer zu finden.
+
+**Entscheidung:**
+* Nach jedem Telegramm mit gültiger CRC merkt sich der Treiber die gesamte Abweichung (`FSCTRL0` + `FREQEST`). Aus den
+  letzten 9 Werten (mindestens 3) nimmt er den Median und schreibt ihn beim nächsten Start des Empfangs in `FSCTRL0`. Der
+  Median, weil auch die Sender etwas abweichen. Geändert wird erst ab 6 Stufen (rund 10 kHz), höchstens ±100 Stufen
+  (rund 160 kHz).
+* Nur im RAM. Nach einem Neustart lernt der Treiber neu, im schmalen Profil kommen dafür auch ohne Ausgleich genug gültige
+  Telegramme an (Nachtmessung: 40 in 76 min an einem schwachen Aufbau).
+* Kein eigenes breites Startprofil: Mit Ausgleich ist `C1T1` besser als `C1T1_WIDE` (+8,6 Punkte).
+* `/statistics` zeigt die Abweichung jetzt auch beim CC1101 (`freq_offset`).
+
+**Ergebnis der Messung:** Ausgleich von Hand mit 76 kHz im Profil `C1T1`: +10,3 Prozentpunkte (95 %: +4,3 bis +16,8).
+
+## D56 – WLAN: stärksten Zugangspunkt wählen, kein Roaming (2026-12-09, Issue 5)
+
+**Entscheidung:** Bei jedem Verbindungsversuch alle Kanäle absuchen und den stärksten Zugangspunkt mit dem eingestellten
+Namen nehmen (`WIFI_ALL_CHANNEL_SCAN`, `WIFI_CONNECT_AP_BY_SIGNAL`). Der Aufbau dauert dadurch rund 4 s länger, das stört den
+Funkempfang nicht, weil das WLAN getrennt davon läuft.
+
+**Bewusst nicht:** Wechsel während einer bestehenden Verbindung (802.11k/v oder eigener Suchlauf). Ein Suchlauf
+unterbricht die Verbindung kurz, und ein stationäres Gerät braucht das selten. Wer nach dem Umstellen von Router oder
+Repeatern eine neue Wahl will, startet das Gerät neu.

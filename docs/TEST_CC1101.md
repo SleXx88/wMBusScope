@@ -1,9 +1,10 @@
 # CC1101 testen
 
-Der CC1101 ist ab Version 1.0.0-beta.5 in der Firmware für selbst gebaute Geräte enthalten. **Auf echter Hardware ist er
-noch nicht getestet**, der Treiber ist bisher nur gegen einen simulierten Chip geprüft. Wer ein passendes Modul hat, kann
-mit dieser Anleitung prüfen, ob der Empfang funktioniert, und das Ergebnis melden. Das Gerät empfängt nur, es sendet nie
-auf 868 MHz.
+Der CC1101 ist ab Version 1.0.0-beta.5 in der Firmware für selbst gebaute Geräte enthalten. Seit 1.0.0-beta.6 ist er mit
+einem Modul an einem ESP32 getestet (C1 über mehrere Stunden, siehe `docs/TEST_REPORT.md`). Module gibt es viele, und
+nicht alle verhalten sich gleich. Wer eines hat, kann mit dieser Anleitung prüfen, ob der Empfang funktioniert, und das
+Ergebnis melden. Bitte vorher auf 1.0.0-beta.6 oder neuer aktualisieren, beta.5 bleibt mit GDO0 beim Start hängen. Das
+Gerät empfängt nur, es sendet nie auf 868 MHz.
 
 ## Was du brauchst
 
@@ -86,6 +87,11 @@ python tools/wmbusscope.py stats --port COM5 --json
 | `crc_ok` | fehlerfrei empfangene Telegramme. Größer als 0 heißt: Der CC1101 empfängt |
 | `fifo_overruns`, `rx_timeouts`, `reinits`, `radio_errors`, `arm_retries` | sollten 0 sein |
 | `header_invalid`, `crc_fail` | einige sind normal (schwache Signale, Störungen) |
+| `freq_offset` | wie weit die Telegramme von der Sollfrequenz abweichen, in Stufen von 10 kHz. Liegen die meisten weit von 0, weicht der Quarz des Moduls ab |
+
+Günstige Module weichen oft deutlich von der Sollfrequenz ab, das getestete um 76 kHz. Die Firmware lernt diese Abweichung
+aus den ersten gültigen Telegrammen nach dem Start und gleicht sie aus. Am Anfang kommen deshalb weniger Telegramme an als
+später. Unter `freq_offset` stehen die Abweichungen aller Telegramme, die mit gültiger CRC unter `crc_ok`.
 
 Bleibt `crc_ok` bei 0, muss das nicht am Treiber liegen: Nicht jeder Zähler funkt in C1 oder T1, und manche nur
 tagsüber. Am meisten sagt ein zweiter Empfänger am selben Platz aus.

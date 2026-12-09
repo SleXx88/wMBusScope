@@ -364,7 +364,7 @@ paths:
     parameters: [{name: seq, in: path, required: true, schema: {type: integer}}]
     get: {summary: "One telegram if still buffered", responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Telegram'}}}}, default: {$ref: '#/components/responses/Error'}}}
   /statistics:
-    get: {summary: "Aggregated reception and quality counters", description: "SX1276 only, since 1.0.0-beta.6: `freq_offset` counts the carrier offset corrected by the AFC in 10 kHz bins (first and last bin open-ended) for crc_ok, crc_fail, own (own meters, CRC valid) and no_sync (preamble without sync word, mostly noise).", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Aggregated reception and quality counters", description: "SX1276 and CC1101, since 1.0.0-beta.6: `freq_offset` counts the carrier offset of each frame in 10 kHz bins (first and last bin open-ended) for crc_ok, crc_fail, own (own meters, CRC valid) and no_sync (preamble without sync word, mostly noise; SX1276 only). SX1276: correction applied by the AFC. CC1101: learned correction of the module plus the estimate of the chip (FSCTRL0 + FREQEST).", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /logs:
     get:
       summary: "Redacted system log (paginated)"
