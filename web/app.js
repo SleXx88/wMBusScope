@@ -374,13 +374,15 @@ function updateRadioPill(st) {
 }
 
 /* ---------- router ---------- */
+// Titles match the menu entries (1.0.0-beta.8: one name per page).
 const ROUTES = {
   dashboard: ['Dashboard', renderDashboard], meters: ['Eigene Zähler', renderMeters], devices: ['Geräte in Reichweite', renderDevices],
-  telegrams: ['Live-Telegramme', renderTelegrams], radio: ['Funkkonfiguration', renderRadio],
-  stats: ['Analyse und Statistik', renderStats], network: ['Netzwerk', renderNetwork],
-  captures: ['Aufzeichnung', renderStorage], history: ['Verbrauchsverlauf', renderHistory], mail: ['E-Mail-Berichte', renderMail],
+  history: ['Verbrauch', renderHistory], costs: ['Kosten', renderCosts],
+  telegrams: ['Live-Telegramme', renderTelegrams], radio: ['Funk', renderRadio],
+  stats: ['Empfangsanalyse', renderStats], network: ['Netzwerk', renderNetwork],
+  captures: ['Aufzeichnung', renderStorage], mail: ['E-Mail-Berichte', renderMail],
   mqtt: ['MQTT / Home Assistant', renderMqtt], display: ['Display und LED', renderDisplay],
-  system: ['System und Diagnose', renderSystem], compat: ['Kompatibilität', renderCompat], help: ['Hilfe', renderHelp], info: ['Info', renderInfo],
+  system: ['System', renderSystem], update: ['Firmware-Update', renderUpdate], compat: ['Kompatibilität', renderCompat], help: ['Hilfe', renderHelp], info: ['Info', renderInfo],
 };
 function route() {
   if (S.access === 'token' && !S.token) return renderLogin();
@@ -389,11 +391,14 @@ function route() {
   const r = ROUTES[name] || ROUTES.dashboard;
   S.route = ROUTES[name] ? name : 'dashboard';
   $('#title').textContent = r[0];
+  let inTabbar = false;
   document.querySelectorAll('#nav a, #tabbar a').forEach((a) => {
     const on = a.getAttribute('href') === '#/' + S.route;
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (on && a.closest('#tabbar')) inTabbar = true;
   });
+  $('#tab-more').classList.toggle('active', !inTabbar);  // pages from the menu: "Mehr" is lit
   document.title = r[0] + ' · wMBusScope';
   closeMenu();
   $('#view').innerHTML = '<p class="muted">Lade…</p>';
@@ -675,28 +680,29 @@ function meterDetails(x, telegramOnly) {
 function meterTable(list, actions) {
   if (!list.length) return '<p class="muted">Keine eigenen Zähler eingetragen. Unter „Eigene Zähler“ hinzufügen.</p>';
   const rows = list.map((x) => `<tr>
-    ${actions ? `<td><button data-edit="${esc(x.id)}" aria-label="Zähler ${esc(x.id)} bearbeiten">Bearbeiten</button></td>` : ''}
-    <td>${esc(x.name || '–')}</td><td class="mono">${esc(x.id)}</td><td>${x.count || x.value != null || x.seeded_from_device_list ? valueCell(x) : '–'}</td><td>${esc(x.manufacturer || x.manufacturer_filter || '–')}</td>
-    <td>${x.device_class ? classCell(x) : esc(MEDIUM_DE[x.device_type_name] || x.device_type_name || '–')}</td><td>${x.last_seen_ms_ago != null ? 'vor ' + fmtMs(x.last_seen_ms_ago) : '–'}</td><td>${fmtNum(x.count)}</td>
-    <td>${x.encryption ? encPill(x) : x.security_mode == null ? '–' : x.security_mode === 0 ? pill('unverschlüsselt', 'ok') : pill('Mode ' + x.security_mode + ' · Schlüssel nötig', 'warn')}${actions ? ` <button class="small" data-key="${esc(x.id)}" title="AES-Schlüssel hinterlegen oder entfernen" aria-label="Schlüssel für Zähler ${esc(x.id)}"><svg class="i"><use href="#i-key"/></svg></button>` : ''}</td>
-    <td>${fmtDbm(x.last_rssi_dbm)}</td>
+    <td class="t-head">${esc(x.name || '–')}<span class="sub-line mono show-sm">${esc(x.id)}</span></td><td class="mono hide-sm">${esc(x.id)}</td><td>${x.count || x.value != null || x.seeded_from_device_list ? valueCell(x) : '–'}</td>
+    <td>${x.last_seen_ms_ago != null ? 'vor ' + fmtMs(x.last_seen_ms_ago) : '–'}</td><td>${x.device_class ? classCell(x) : esc(MEDIUM_DE[x.device_type_name] || x.device_type_name || '–')}</td>
+    <td class="hide-md">${esc(x.manufacturer || x.manufacturer_filter || '–')}</td><td>${fmtNum(x.count)}</td>
+    <td>${x.encryption ? encPill(x) : x.security_mode == null ? '–' : x.security_mode === 0 ? pill('unverschlüsselt', 'ok') : pill('Mode ' + x.security_mode + ' · Schlüssel nötig', 'warn')}</td>
+    <td class="nowrap">${fmtDbm(x.last_rssi_dbm)}</td>
+    ${actions ? `<td class="t-act"><div class="row nowrap"><button class="small" data-edit="${esc(x.id)}" aria-label="Zähler ${esc(x.id)} bearbeiten">Bearbeiten</button><button class="small" data-key="${esc(x.id)}" title="AES-Schlüssel hinterlegen oder entfernen" aria-label="Schlüssel für Zähler ${esc(x.id)}"><svg class="i"><use href="#i-key"/></svg></button></div></td>` : ''}
     </tr>`).join('');
-  const h = (k, t) => `<th class="sort" data-sort="${k}" tabindex="0">${t}</th>`;
-  return `<table><thead><tr>${actions ? '<th></th>' : ''}${h('name', 'Name')}${h('id', 'ID')}<th>Stand</th><th>Hersteller</th><th>Gerät</th>${h('last_seen_ms_ago', 'Letzter Empfang')}${h('count', 'Anzahl')}<th>Verschlüsselung</th><th>RSSI</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const h = (k, t, cls) => `<th class="sort ${cls || ''}" data-sort="${k}" tabindex="0">${t}</th>`;
+  return `<table class="stack"><thead><tr>${h('name', 'Name')}${h('id', 'ID', 'hide-sm')}<th>Stand</th>${h('last_seen_ms_ago', 'Letzter Empfang')}<th>Gerät</th><th class="hide-md">Hersteller</th>${h('count', 'Anzahl')}<th>Verschlüsselung</th><th>RSSI</th>${actions ? '<th></th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 async function renderMeters() {
   $('#view').innerHTML = `
-    <div class="panel"><h2>Zähler hinzufügen</h2>
+    <div class="panel"><div class="panel-head"><h2>Eingetragene Zähler</h2><input id="m-search" type="search" placeholder="Name oder ID suchen…" style="max-width:220px" aria-label="Zähler suchen"></div>
+      <div id="m-table" class="tablewrap"></div><p class="small muted" id="m-foreign"></p></div>
+    <details class="panel fold" id="m-add"><summary><h2>Zähler hinzufügen</h2></summary>
       <p class="small muted">Für eingetragene Zähler werden Telegramme gespeichert, Statistiken geführt und Rohdaten angezeigt. Alle übrigen Geräte stehen nur mit ihren Kopfdaten unter <a href="#/devices">Geräte in Reichweite</a> – dort lassen sie sich auch direkt übernehmen.</p>
       <form id="addm" class="formgrid">
         <div><label for="m-id">Zählernummer / ID (8 Stellen)</label><input id="m-id" required pattern="[0-9A-Fa-f]{8}" maxlength="8" placeholder="z. B. 12345678"><div class="field-error" id="e-id"></div></div>
         <div><label for="m-man">Hersteller (optional, 3 Buchstaben)</label><input id="m-man" pattern="[A-Za-z]{3}" maxlength="3" placeholder="z. B. QDS"></div>
         <div><label for="m-name">Name (optional)</label><input id="m-name" maxlength="24" placeholder="z. B. Kaltwasser Küche"></div>
-        <div style="align-self:start;padding-top:30px"><button class="primary">Zähler hinzufügen</button></div>
-      </form></div>
-    <div class="panel"><div class="row"><h2 style="flex:1">Eingetragene Zähler</h2><input id="m-search" type="search" placeholder="Name oder ID suchen…" style="max-width:220px" aria-label="Zähler suchen"></div>
-      <div id="m-table" class="tablewrap"></div><p class="small muted" id="m-foreign"></p></div>
-    <div id="m-details" class="grid"></div>`;
+        <div class="form-btn"><button class="primary">Zähler hinzufügen</button></div>
+      </form></details>
+    <div id="m-details" class="grid grid-wide"></div>`;
   $('#addm').onsubmit = async (e) => {
     e.preventDefault();
     const id = $('#m-id').value.trim();
@@ -707,6 +713,7 @@ async function renderMeters() {
     if ($('#m-name').value) body.name = $('#m-name').value;
     try { await api('POST', '/meters', body); toast('Zähler hinzugefügt.'); $('#addm').reset(); loadMeters(); } catch (err) { toast('Fehler: ' + err.message); }
   };
+  S.metersSeen = false;
   $('#m-search').oninput = drawMeters;
   every(10000, loadMeters);
 }
@@ -760,6 +767,8 @@ async function keyDialog(id, after) {
 async function loadMeters() {
   const m = await api('GET', '/meters');
   S.meters = m.meters;
+  if (!m.meters.length && $('#m-add') && !S.metersSeen) $('#m-add').open = true;  // nothing yet: show the form
+  S.metersSeen = true;
   $('#m-foreign').textContent = `Fremde Frames seit Start (nur Anzahl, keine Kennungen): ${fmtNum(m.foreign_frames_aggregate)}`;
   drawMeters();
 }
@@ -857,7 +866,7 @@ function valueCell(x) {
   if (x.value != null) {
     const tip = [x.quantity, x.meter_time ? 'Zähleruhr ' + x.meter_time : '', x.value_age_ms != null ? 'empfangen vor ' + fmtMs(x.value_age_ms) : '',
       x.value_restored ? 'gespeicherter Stand von vor dem Neustart' : ''].filter(Boolean).join(' · ');
-    return `<span title="${esc(tip)}"><b>${esc(fmtValue(x.value))}</b> ${esc(x.unit)}${x.value_restored ? ' ' + pill('gespeichert') : ''}</span>`;
+    return `<span class="nowrap" title="${esc(tip)}"><b>${esc(fmtValue(x.value))}</b> ${esc(x.unit)}${x.value_restored ? ' ' + pill('gespeichert') : ''}</span>`;
   }
   if (x.value_status === 'key_required') return '<span class="muted" title="verschlüsselt – Schlüssel nötig">–</span>';
   return `<span class="muted small">${esc(VALUE_STATUS[x.value_status] || x.value_status || '–')}</span>`;
@@ -903,17 +912,17 @@ function drawDevices() {
   const total = list.length;
   list.splice(S.devShow || DEV_PAGE);
   const h = (key, t, cls) => `<th class="sort ${cls || ''}" data-sort="${key}" tabindex="0">${t}${S.devSort.key === key ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
-  el.innerHTML = `<table><thead><tr><th></th>${h('id', 'ID')}${h('manufacturer', 'Hersteller')}${h('device_class', 'Gerät')}<th>Wert (letzter)</th>
+  el.innerHTML = `<table class="stack"><thead><tr>${h('id', 'ID')}${h('manufacturer', 'Hersteller')}${h('device_class', 'Gerät')}<th>Wert (letzter)</th>
     <th>Verschlüsselung</th>${h('support_level', 'Unterstützung')}${h('rssi_dbm', 'RSSI')}${h('last_seen_ms_ago', 'Zuletzt')}${h('count', 'Anzahl', 'hide-sm')}
-    ${h('version', 'Ver.', 'hide-sm')}${h('mode', 'Modus', 'hide-sm')}${h('interval_min_ms', 'Intervall min.', 'hide-sm')}</tr></thead><tbody>${list.map((d) => `<tr>
-    <td>${d.own ? `<button class="primary" data-edit="${esc(d.id)}" title="Eigener Zähler – umbenennen oder entfernen">✓ Eigener</button>`
-      : `<button data-add="${esc(d.id)}" data-man="${esc(d.manufacturer || '')}" title="Zu eigenen Zählern hinzufügen" aria-label="Gerät ${esc(d.id)} zu eigenen Zählern hinzufügen">+ Eigener Zähler</button>`}</td>
-    <td class="mono">${esc(d.id)}</td><td title="${esc(d.manufacturer_name || 'Herstellerkennung nicht in der Liste')}">${esc(d.manufacturer || d.manufacturer_code || '?')}${d.manufacturer_name ? `<span class="dev-model">${esc(d.manufacturer_name)}</span>` : ''}</td><td>${classCell(d)}</td>
+    ${h('version', 'Ver.', 'hide-sm')}${h('mode', 'Modus', 'hide-sm')}${h('interval_min_ms', 'Intervall min.', 'hide-sm')}<th></th></tr></thead><tbody>${list.map((d) => `<tr>
+    <td class="mono t-head">${esc(d.id)}</td><td title="${esc(d.manufacturer_name || 'Herstellerkennung nicht in der Liste')}">${esc(d.manufacturer || d.manufacturer_code || '?')}${d.manufacturer_name ? `<span class="dev-model">${esc(d.manufacturer_name)}</span>` : ''}</td><td>${classCell(d)}</td>
     <td>${valueCell(d)}</td><td>${encPill(d)}</td><td>${levelCell(d)}</td>
-    <td title="min ${esc(fmtDbm(d.rssi_min_dbm))} / max ${esc(fmtDbm(d.rssi_max_dbm))}">${fmtDbm(d.rssi_dbm)}</td><td>vor ${fmtMs(d.last_seen_ms_ago)}</td>
+    <td class="nowrap" title="min ${esc(fmtDbm(d.rssi_min_dbm))} / max ${esc(fmtDbm(d.rssi_max_dbm))}">${fmtDbm(d.rssi_dbm)}</td><td>vor ${fmtMs(d.last_seen_ms_ago)}</td>
     <td class="hide-sm" title="davon CRC-Fehler im Rest: ${esc(d.crc_fail)}">${fmtNum(d.count)}</td>
     <td class="hide-sm">${esc(d.version)}</td><td class="hide-sm">${esc(d.mode)}</td>
-    <td class="hide-sm">${d.interval_min_ms ? (d.interval_min_ms / 1000).toFixed(0) + ' s' : '–'}</td></tr>`).join('')}</tbody></table>`;
+    <td class="hide-sm">${d.interval_min_ms ? (d.interval_min_ms / 1000).toFixed(0) + ' s' : '–'}</td>
+    <td class="t-act">${d.own ? `<button class="small primary nowrap" data-edit="${esc(d.id)}" title="Eigener Zähler – umbenennen oder entfernen">✓ Eigener Zähler</button>`
+      : `<button class="small nowrap" data-add="${esc(d.id)}" data-man="${esc(d.manufacturer || '')}" title="Zu eigenen Zählern hinzufügen" aria-label="Gerät ${esc(d.id)} zu eigenen Zählern hinzufügen">+ Eigener Zähler</button>`}</td></tr>`).join('')}</tbody></table>`;
   el.querySelectorAll('[data-sort]').forEach((th) => {
     const go = () => { S.devSort = { key: th.dataset.sort, dir: S.devSort.key === th.dataset.sort ? -S.devSort.dir : 1 }; drawDevices(); };
     th.onclick = go;
@@ -948,6 +957,7 @@ async function renderTelegrams() {
       <div id="t-table" class="tablewrap"></div></div>
     <div id="t-detail"></div>`;
   const ms = await api('GET', '/meters');
+  S.meters = ms.meters;
   ms.meters.forEach((m) => { const o = document.createElement('option'); o.value = m.id; o.textContent = (m.name ? m.name + ' – ' : '') + m.id; $('#f-meter').appendChild(o); });
   ['meter', 'mode', 'crc'].forEach((k) => { const el = $('#f-' + k); el.value = S.filter[k]; el.onchange = () => { S.filter[k] = el.value; renderTelegramTable(); }; });
   $('#t-pause').onclick = () => {
@@ -976,16 +986,24 @@ const DECODE_DE = { decoded: 'dekodiert', key_required: 'Schlüssel nötig', une
   not_attempted: 'nicht versucht' };
 const CRC_DE = { valid: ['gültig', 'ok'], invalid: ['ungültig', 'err'], not_checked: ['nicht geprüft', ''] };
 const crcPill = (c) => { const [t, k] = CRC_DE[c] || [c, 'err']; return pill(t, k); };
+// Today: time only; otherwise short date and time (list view).
+function timeShort(t) {
+  if (!t.received_at_utc) return 'Uptime ' + fmtMs(t.uptime_ms);
+  const d = new Date(t.received_at_utc), now = new Date();
+  const tm = d.toLocaleTimeString('de-DE');
+  return d.toDateString() === now.toDateString() ? 'heute ' + tm : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' ' + tm;
+}
 function timeOf(t) { return t.received_at_utc ? new Date(t.received_at_utc).toLocaleString('de-DE') : 'Uptime ' + fmtMs(t.uptime_ms); }
 function renderTelegramTable() {
   const el = $('#t-table');
   if (!el) return;
   const list = filtered().slice().reverse();
   if (!list.length) { el.innerHTML = '<p class="muted">Noch keine eigenen Telegramme im Puffer.</p>'; return; }
-  el.innerHTML = `<table><thead><tr><th>Seq</th><th>Zeit</th><th>Zähler</th><th>Modus</th><th class="hide-sm">Format</th><th>RSSI</th><th>CRC</th><th class="hide-sm">CI</th><th>Decoder</th></tr></thead><tbody>${
-    list.map((t) => `<tr class="click" data-seq="${t.seq}" tabindex="0"><td>${t.seq}</td><td>${esc(timeOf(t))}${t.time_quality !== 'ntp' ? ' ' + pill('relativ', 'warn') : ''}</td>
-      <td class="mono">${esc(t.meter_id)}</td><td>${esc(t.mode)}</td><td class="hide-sm">${esc(t.frame_format)}</td><td>${fmtDbm(t.rssi_dbm)}</td>
-      <td>${crcPill(t.crc_status)}</td><td class="hide-sm mono">${esc(t.ci)}</td><td>${esc(DECODE_DE[t.decode_status] || t.decode_status)}</td></tr>`).join('')}</tbody></table>`;
+  const names = new Map((S.meters || []).map((m) => [m.id, m.name]));
+  el.innerHTML = `<table class="stack"><thead><tr><th class="hide-sm">Seq</th><th>Zeit</th><th>Zähler</th><th class="hide-sm">Modus</th><th class="hide-md">Format</th><th>RSSI</th><th>CRC</th><th class="hide-md">CI</th><th>Decoder</th></tr></thead><tbody>${
+    list.map((t) => `<tr class="click" data-seq="${t.seq}" tabindex="0"><td class="hide-sm">${t.seq}</td><td class="t-head nowrap">${esc(timeShort(t))}${t.time_quality !== 'ntp' ? ' ' + pill('relativ', 'warn') : ''}</td>
+      <td>${names.get(t.meter_id) ? esc(names.get(t.meter_id)) + `<span class="sub-line mono">${esc(t.meter_id)}</span>` : `<span class="mono">${esc(t.meter_id)}</span>`}</td><td class="hide-sm">${esc(t.mode)}</td><td class="hide-md">${esc(t.frame_format)}</td><td class="nowrap">${fmtDbm(t.rssi_dbm)}</td>
+      <td>${crcPill(t.crc_status)}</td><td class="hide-md mono">${esc(t.ci)}</td><td>${esc(DECODE_DE[t.decode_status] || t.decode_status)}</td></tr>`).join('')}</tbody></table>`;
   el.querySelectorAll('tr[data-seq]').forEach((tr) => {
     const go = () => showTelegram(+tr.dataset.seq);
     tr.onclick = go;
@@ -1026,7 +1044,7 @@ async function showTelegram(seq) {
     ${t.extras && (Object.keys(t.extras).length || t.meter_status || t.qds_walk_by) ? `<label>Ausgewertet</label>${t.qds_walk_by ? `<p class="small">QUNDIS-Kurztelegramm (herstellerspezifischer Block 0D FF 5F): ${t.qds_walk_by === 'decoded' ? 'unverschlüsselt, Zählerstand und Speicherwerte daraus gelesen' : 'verschlüsselt – Schlüssel nötig'}</p>` : ''}${meterDetails(t, true)}` : ''}
     ${t.values && t.values.length ? `<label>Messwerte (${esc(DRIVER_DE[t.values_driver] || t.values_driver)})</label>${valuesTable(t.values)}` : t.values_status ? `<p class="small muted">Messwerte: ${esc(VALUE_STATUS[t.values_status] || t.values_status)}</p>` : ''}
     <label>Rohdaten (Link Layer inkl. CRC, je Zeile ein CRC-Block)</label><pre class="hex">${esc(hexBlocks(t.raw_hex, t.raw_format))}</pre>
-    <p class="small muted">Dekodiert werden Standard-Datensätze (EN 13757-3/OMS), QUNDIS-Kurztelegramme, Techem MK Radio 3/4 und FHKV data III sowie Ei-Rauchwarnmelder – verschlüsselte Telegramme nur mit hinterlegtem Schlüssel (Mode 5, ELL AES-CTR). Siehe <a href="#/compat">Kompatibilität</a>. Gegenprüfung z. B. mit wmbusmeters empfohlen.</p></div>`;
+    <p class="small muted">Dekodiert werden Standard-Datensätze (EN 13757-3/OMS), QUNDIS-Kurztelegramme, Techem MK Radio 3/4 und FHKV data III, Ei-Rauchwarnmelder sowie Diehl IZAR (nur eigene Zähler) – verschlüsselte Telegramme nur mit hinterlegtem Schlüssel (Mode 5, ELL AES-CTR). Siehe <a href="#/compat">Kompatibilität</a>. Gegenprüfung z. B. mit wmbusmeters empfohlen.</p></div>`;
   $('#t-copy').onclick = () => navigator.clipboard.writeText(t.raw_hex).then(() => toast('HEX kopiert.'), () => toast('Kopieren nicht möglich (nur über HTTPS/localhost erlaubt).'));
   $('#t-close').onclick = () => { $('#t-detail').innerHTML = ''; };
   $('#t-detail').scrollIntoView({ behavior: 'smooth' });
@@ -1562,8 +1580,8 @@ async function renderHistory() {
     <div class="tiles" id="h-tiles"></div>
     <div class="panel"><div class="panel-head"><h2 id="h-title">Verbrauch</h2><span class="small muted" id="h-sub"></span></div><div id="h-chart"><p class="muted small">Lade…</p></div></div>
     <div class="cols"><div class="panel"><h2>Werte</h2><div id="h-table" class="table-scroll"></div></div>
-      <div class="panel"><h2>Export</h2><p class="small">Die Rohdaten liegen als CSV ${sd.medium === 'flash' ? 'im internen Flash' : 'auf der SD-Karte'} und lassen sich direkt herunterladen.</p>
-        <div class="row"><button id="h-dl-daily">Tageswerte (CSV)</button><a class="btn" href="#/captures">Alle Dateien</a></div>
+      <div class="panel"><h2>Export und Kosten</h2><p class="small">Die Rohdaten liegen als CSV ${sd.medium === 'flash' ? 'im internen Flash' : 'auf der SD-Karte'} und lassen sich direkt herunterladen.</p>
+        <div class="row"><button id="h-dl-daily">Tageswerte (CSV)</button><a class="btn" href="#/captures">Alle Dateien</a><a class="btn" href="#/costs">Kosten dazu</a></div>
         <p class="small muted" style="margin-top:10px">Verbrauch eines Tages = letzter Stand des Tages minus letzter Stand des Vortags. Tage ohne Empfang werden nicht interpoliert:
           ihr Verbrauch erscheint am nächsten Tag mit Empfang (Hinweis „+n Tage“). Der heutige Wert ist vorläufig.</p></div></div>`;
   const load = async () => {
@@ -1618,6 +1636,317 @@ async function renderHistory() {
   });
   $('#h-dl-daily').onclick = () => sdDownload(`/meterscope/daily/${S.hist.id}.csv`);
   load();
+}
+
+/* ---------- Costs (1.0.0-beta.8, D62) ----------
+   Tariffs are stored on the device (GET/PUT /costs), the costs are computed
+   here from the daily/monthly history and the current reading. All cost
+   figures include the fixed fee pro rata (per day = monthly fee x 12 / 365). */
+const COST_KIND = (cls) => (/water/.test(cls || '') ? 'water' : cls === 'electricity' ? 'power' : cls === 'gas' ? 'gas'
+  : /heat|cooling|steam/.test(cls || '') ? (cls === 'heat_cost_allocator' ? 'hca' : 'heat') : 'other');
+const COST_LBL = {
+  water: { price: 'Wasserpreis', extra: 'Abwasser', base: 'Grundgebühr je Monat', hint: 'Wasser- und Abwasserpreis je m³ stehen auf der Abrechnung des Wasserversorgers bzw. der Gemeinde.' },
+  power: { price: 'Arbeitspreis', extra: 'Zusatz (optional)', base: 'Grundpreis je Monat', hint: 'Arbeits- und Grundpreis stehen im Stromvertrag (brutto, also inkl. MwSt. eintragen).' },
+  gas: { price: 'Arbeitspreis', extra: 'Zusatz (optional)', base: 'Grundpreis je Monat', hint: 'Gaszähler messen m³, abgerechnet wird in kWh: Umrechnung = Brennwert × Zustandszahl (beides auf der Gasrechnung, zusammen meist etwa 10).' },
+  heat: { price: 'Arbeitspreis', extra: 'Zusatz (optional)', base: 'Grundpreis je Monat', hint: 'Arbeits- und Grundpreis aus dem Wärmeliefervertrag oder der letzten Heizkostenabrechnung.' },
+  hca: { price: 'Preis je Einheit', extra: 'Zusatz (optional)', base: 'Grundkostenanteil je Monat', hint: 'Heizkostenverteiler zählen Einheiten, keine kWh. Preis je Einheit = Verbrauchskosten geteilt durch Ihre Einheiten aus der letzten Heizkostenabrechnung. Das Ergebnis ist eine Schätzung.' },
+  other: { price: 'Preis', extra: 'Zusatz (optional)', base: 'Grundgebühr je Monat', hint: 'Preise aus dem eigenen Vertrag eintragen.' },
+};
+const CURRENCIES = [['EUR', 'Euro (€)'], ['CHF', 'Schweizer Franken'], ['GBP', 'Pfund'], ['USD', 'US-Dollar'], ['PLN', 'Złoty'], ['CZK', 'Tschechische Krone'], ['DKK', 'Dänische Krone'], ['SEK', 'Schwedische Krone'], ['NOK', 'Norwegische Krone'], ['HUF', 'Forint']];
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dayDiff = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+const daysInMonth = (y, m) => new Date(y, m, 0).getDate();  // m = 1..12
+// "2,15" and "2.15" both work; empty = null
+const parseNum = (s) => { s = String(s).trim().replace(/\s/g, ''); if (!s) return null; if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return isFinite(n) ? n : NaN; };
+const numIn = (v, d) => (v == null ? '' : Number(v).toLocaleString('de-DE', { maximumFractionDigits: d == null ? 6 : d, useGrouping: false }));
+function tariffAt(c, date) { let t = null; for (const x of c.tariffs || []) if (!x.from || x.from <= date) t = x; return t || null; }
+// Start of the billing year that contains `today` (period_start "MM-DD").
+function billingStart(c, today) {
+  const [mm, dd] = (c.period_start || '01-01').split('-').map(Number);
+  let y = today.getFullYear();
+  if (today.getMonth() + 1 < mm || (today.getMonth() + 1 === mm && today.getDate() < dd)) y--;
+  return `${y}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+}
+// Everything one meter's cost panel shows, from its tariff, history and reading.
+function costStats(c, meter, days, months) {
+  const today = new Date();
+  const tday = isoDay(today);
+  const f = c.factor || 1;
+  const tNow = tariffAt(c, tday);
+  const basePerDay = (t) => (t ? (t.base || 0) * 12 / 365 : 0);
+  const consCost = (cons, date) => { const t = tariffAt(c, date); return cons == null || !t ? null : Math.max(0, cons) * f * (t.price + (t.extra || 0)); };
+  const r = { tday, tNow, f, basePerDay: basePerDay(tNow), notes: [] };
+  // per day (with the fixed fee of that day)
+  r.days = (days || []).map((d) => ({ ...d, cost: d.consumption == null ? null : consCost(d.consumption, d.date) + basePerDay(tariffAt(c, d.date)) * (1 + (d.gap_days || 0)) }));
+  const todayRow = r.days.find((d) => d.today || d.date === tday);
+  r.today = todayRow ? todayRow.cost : null;
+  const full = r.days.filter((d) => d.cost != null && !d.today && !d.partial && d.date !== tday).slice(-30);
+  const nDays = full.reduce((a, d) => a + 1 + (d.gap_days || 0), 0);
+  r.avgDay = nDays ? full.reduce((a, d) => a + d.cost, 0) / nDays : null;
+  r.avgDayCons = nDays ? full.reduce((a, d) => a + Math.max(0, d.consumption), 0) / nDays : null;
+  r.avgDays = nDays;
+  // per month (fixed fee per month; the running month pro rata)
+  const ym = tday.slice(0, 7);
+  r.months = (months || []).map((m) => {
+    const [y, mo] = m.month.split('-').map(Number);
+    const mid = `${m.month}-15`;
+    const t = tariffAt(c, m.month === ym ? tday : mid);
+    const share = m.month === ym ? today.getDate() / daysInMonth(y, mo) : 1;
+    return { ...m, current: m.month === ym, cost: m.consumption == null || !t ? null : consCost(m.consumption, m.month === ym ? tday : mid) + (t.base || 0) * share };
+  });
+  const cur = r.months.find((m) => m.current);
+  const prevKey = isoDay(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
+  const lastYearKey = `${today.getFullYear() - 1}-${ym.slice(5)}`;
+  r.month = cur ? cur.cost : null;
+  r.monthPerDay = cur && cur.cost != null ? cur.cost / today.getDate() : null;
+  const prev = r.months.find((m) => m.month === prevKey);
+  r.prevMonth = prev && !prev.partial ? prev.cost : null;
+  const [py, pm] = prevKey.split('-').map(Number);
+  r.prevPerDay = r.prevMonth != null ? r.prevMonth / daysInMonth(py, pm) : null;
+  const ly = r.months.find((m) => m.month === lastYearKey);
+  r.lastYearPerDay = ly && !ly.partial && ly.cost != null ? ly.cost / daysInMonth(today.getFullYear() - 1, today.getMonth() + 1) : null;
+  // billing year
+  const start = billingStart(c, today);
+  const startD = new Date(start + 'T12:00:00');
+  const end = isoDay(new Date(startD.getFullYear() + 1, startD.getMonth(), startD.getDate() - 1));
+  const yearDays = dayDiff(start, end) + 1;
+  const elapsed = dayDiff(start, tday) + 1;
+  r.year = { start, end, yearDays, elapsed };
+  let cons = null, from = start, how = '';
+  const firstDay = r.days.find((d) => d.consumption != null && !d.partial);
+  if (firstDay && firstDay.date <= isoDay(new Date(startD.getTime() + 86400000))) {
+    cons = r.days.filter((d) => d.date >= start && d.consumption != null).reduce((a, d) => a + Math.max(0, d.consumption), 0);
+    how = 'days';
+  } else if (c.start_reading != null && meter && meter.value != null) {
+    cons = Number(meter.value) - c.start_reading;
+    how = 'reading';
+  } else if (r.months.length) {
+    const ms = r.months.filter((m) => m.month >= start.slice(0, 7) && m.consumption != null);
+    if (ms.length) {
+      cons = ms.reduce((a, m) => a + Math.max(0, m.consumption), 0);
+      const first = ms[0];
+      if (first.partial || first.month > start.slice(0, 7)) { from = `${first.month}-01`; r.notes.push(`Aufzeichnung erst ab ${MONTH_DE[Number(first.month.slice(5)) - 1]} ${first.month.slice(0, 4)}: Die Werte davor fehlen in der Summe. Mit dem Zählerstand zu Beginn des Abrechnungsjahres wird sie vollständig.`); }
+      if (start.slice(8) !== '01') r.notes.push('Das Abrechnungsjahr beginnt nicht am Monatsersten: Der erste Monat zählt ganz mit, die Summe ist daher etwas zu hoch.');
+      how = 'months';
+    }
+  }
+  if (cons != null && cons < 0) { r.notes.push('Der Zählerstand ist kleiner als der Stand zu Beginn des Abrechnungsjahres. Zählerwechsel? Den Anfangsstand im Tarif anpassen.'); cons = null; }
+  const observed = Math.max(1, dayDiff(from, tday) + 1);
+  if (cons != null && tNow) {
+    const consCostYear = how === 'reading' ? cons * f * (tNow.price + (tNow.extra || 0)) : (how === 'days'
+      ? r.days.filter((d) => d.date >= start && d.consumption != null).reduce((a, d) => a + consCost(d.consumption, d.date), 0)
+      : r.months.filter((m) => m.month >= start.slice(0, 7) && m.consumption != null).reduce((a, m) => a + consCost(m.consumption, m.current ? tday : `${m.month}-15`), 0));
+    r.year.cons = cons;
+    r.year.how = how;
+    r.year.cost = consCostYear + r.basePerDay * elapsed;
+    const perDay = r.avgDayCons != null && observed < 14 ? r.avgDayCons : cons / observed;
+    const rest = yearDays - elapsed;
+    // days before the data start are estimated like the remaining days
+    const missing = from !== start ? dayDiff(start, from) : 0;
+    r.year.forecastCons = cons + perDay * (rest + missing);
+    // costs so far at the prices of their days, the rest of the year at today's price
+    r.year.forecast = r.year.cost + perDay * (rest + missing) * f * (tNow.price + (tNow.extra || 0)) + r.basePerDay * rest;
+    if (observed < 14) r.notes.push('Die Prognose beruht auf weniger als zwei Wochen und ist noch ungenau.');
+  }
+  if (c.advance) {
+    r.year.advancePaid = c.advance * Math.min(12, Math.floor((elapsed - 1) / (yearDays / 12)) + 1);
+    r.year.advanceYear = c.advance * 12;
+    if (r.year.forecast != null) r.year.balance = r.year.advanceYear - r.year.forecast;  // > 0: refund
+  }
+  return r;
+}
+async function renderCosts() {
+  const [m, c, s] = await Promise.all([api('GET', '/meters'), api('GET', '/costs'), api('GET', '/storage').catch(() => null)]);
+  if (!m.meters.length) { $('#view').innerHTML = '<div class="notice">Keine eigenen Zähler eingetragen. <a href="#/meters">Zähler hinzufügen</a></div>'; return; }
+  S.costs = c;
+  const cur = c.currency || 'EUR';
+  const money = (v, d) => (v == null || !isFinite(v) ? '–' : Number(v).toLocaleString('de-DE', { style: 'currency', currency: cur, minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }));
+  const sym = (0).toLocaleString('de-DE', { style: 'currency', currency: cur }).replace(/[\d\s,.]/g, '') || cur;
+  const hist = s && s.sd && (s.sd.state === 'mounted' || s.sd.state === 'full');
+  const withT = m.meters.filter((x) => c.meters[x.id]);
+  $('#view').innerHTML = `
+    ${!withT.length ? `<div class="notice">Für die Kosten pro Zähler einmal den Tarif aus dem eigenen Vertrag eintragen: Preis je Einheit, Grundgebühr und auf Wunsch der monatliche Abschlag. Daraus berechnet die Seite Kosten je Tag und Monat, das laufende Abrechnungsjahr und die voraussichtliche Nachzahlung oder Erstattung.</div>` : ''}
+    ${!hist ? `<div class="notice warn">Ohne Aufzeichnung (SD-Karte oder Flash, siehe <a href="#/captures">Aufzeichnung</a>) gibt es keine Tages- und Monatswerte. Dann rechnet die Seite nur mit dem Zählerstand zu Beginn des Abrechnungsjahres, falls er im Tarif steht.</div>` : ''}
+    <div id="c-sum"></div>
+    <div id="c-list"></div>
+    <details class="panel fold"><summary><h2>Einstellungen und Rechenweg</h2></summary>
+      <div class="row"><div><label for="c-cur">Währung</label><select id="c-cur" style="width:auto">${CURRENCIES.map(([k, t]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${t}</option>`).join('')}${CURRENCIES.some(([k]) => k === cur) ? '' : `<option selected>${esc(cur)}</option>`}</select></div></div>
+      <ul class="small muted" style="margin:12px 0 0;padding-left:18px">
+        <li>Kosten = Verbrauch × Umrechnung × (Preis + Zusatz) + Grundgebühr. Die Grundgebühr wird auf die Tage verteilt (Monatsbetrag × 12 / 365 je Tag).</li>
+        <li>Verbrauch je Tag und Monat stammt aus dem <a href="#/history">Verbrauchsverlauf</a>. Tage ohne Empfang werden nicht geschätzt, ihr Verbrauch zählt zum nächsten Tag mit Empfang.</li>
+        <li>Bei einer Preisänderung gilt für jeden Tag der Preis, der an diesem Tag gültig war (Monate: Preis zur Monatsmitte).</li>
+        <li>Prognose für das Abrechnungsjahr: Kosten bisher plus Durchschnittsverbrauch je Tag für die restlichen Tage zum heutigen Preis.</li>
+        <li>Alle Werte sind eine Schätzung aus den Funkdaten. Maßgeblich ist die Abrechnung des Versorgers. Die Tarife liegen nur auf diesem Gerät.</li></ul></details>`;
+  $('#c-cur').onchange = async () => { try { await api('PUT', '/costs', { currency: $('#c-cur').value }); toast('Währung gespeichert.'); renderCosts(); } catch (e) { toast('Fehler: ' + e.message); } };
+  const list = $('#c-list');
+  const stats = [];
+  for (const x of m.meters) {
+    const t = c.meters[x.id];
+    const el = document.createElement('div');
+    el.className = 'panel';
+    el.id = 'c-m-' + x.id;
+    list.appendChild(el);
+    if (!t) {
+      el.innerHTML = `<div class="panel-head"><h2>${esc(x.name || x.id)} <small class="muted mono">${esc(x.id)}</small></h2><button class="primary" data-tedit="${esc(x.id)}">Tarif eintragen</button></div>
+        <p class="small muted" style="margin:0">Noch kein Tarif hinterlegt.</p>`;
+      continue;
+    }
+    el.innerHTML = `<div class="panel-head"><h2>${esc(x.name || x.id)} <small class="muted mono">${esc(x.id)}</small></h2><button data-tedit="${esc(x.id)}">Tarif bearbeiten</button></div><p class="muted small">Lade…</p>`;
+    let days = null, months = null, unit = unitDe(x.unit);
+    if (hist) {
+      try { const h = await api('GET', `/history?meter_id=${x.id}&resolution=day&count=62`); days = h.rows; unit = unitDe(h.unit) || unit; } catch (e) { /* no data */ }
+      try { months = (await api('GET', `/history?meter_id=${x.id}&resolution=month&count=25`)).rows; } catch (e) { /* no data */ }
+    }
+    if (S.route !== 'costs') return;
+    const r = costStats(t, x, days, months);
+    stats.push({ x, t, r });
+    drawCostPanel(el, x, t, r, { money, sym, unit });
+  }
+  list.querySelectorAll('[data-tedit]').forEach((b) => { b.onclick = () => editTariff(m.meters.find((x) => x.id === b.dataset.tedit), c.meters[b.dataset.tedit]); });
+  // sum over all meters with a tariff
+  if (stats.length > 1) {
+    const sum = (k, sub) => { const v = stats.map((s) => (sub ? s.r[sub][k] : s.r[k])).filter((v) => v != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
+    const bal = sum('balance', 'year');
+    const tile = (l, v, sub, cls) => `<div class="tile"><div class="lbl">${l}</div><div class="val${cls ? ' ' + cls : ''}">${v}</div><div class="sub">${sub}</div></div>`;
+    $('#c-sum').innerHTML = `<div class="tiles">${tile(ico('coin') + 'Alle Zähler: dieser Monat', money(sum('month')), 'bisher, inkl. Grundgebühren')}
+      ${tile('Abrechnungsjahr bisher', money(sum('cost', 'year')), `${stats.length} Zähler`)}
+      ${tile('Prognose Abrechnungsjahr', money(sum('forecast', 'year')), 'bei gleichem Verbrauch')}
+      ${tile(bal == null ? 'Abschläge' : bal >= 0 ? 'Voraussichtlich zurück' : 'Voraussichtlich nachzahlen', bal == null ? '–' : money(Math.abs(bal)), bal == null ? 'kein Abschlag eingetragen' : 'Abschläge minus Prognose', bal == null ? '' : bal >= 0 ? 'delta down' : 'delta up')}</div>`;
+  }
+}
+function drawCostPanel(el, x, t, r, u) {
+  const { money, sym, unit } = u;
+  const bu = t.billing_unit || unit;
+  const tN = r.tNow;
+  const pct = (a, b) => (a == null || b == null || !b ? null : Math.round((a / b - 1) * 100));
+  const delta = (p, what) => (p == null ? '' : `<span class="delta ${p > 0 ? 'up' : 'down'}">${p > 0 ? '+' : ''}${p} %</span> ${what}`);
+  const tile = (l, v, sub) => `<div class="tile"><div class="lbl">${l}</div><div class="val">${v}</div><div class="sub">${sub || '&nbsp;'}</div></div>`;
+  const y = r.year;
+  const fmtD = (d) => fmtDateDe(d);
+  const balTxt = y.balance == null ? '' : `<dt>${y.balance >= 0 ? 'Voraussichtlich zurück' : 'Voraussichtlich nachzahlen'}</dt><dd><b class="delta ${y.balance >= 0 ? 'down' : 'up'}">${money(Math.abs(y.balance))}</b> <span class="small muted">Abschläge ${money(y.advanceYear)} minus Prognose</span></dd>`;
+  const priceTxt = tN ? `${money(tN.price + (tN.extra || 0), 4)} je ${esc(bu)}${tN.extra ? ` <span class="muted">(${money(tN.price, 4)} + ${money(tN.extra, 4)})</span>` : ''}${tN.base ? ` · Grundgebühr ${money(tN.base)} im Monat` : ''}` : '<span class="muted">kein Preis gültig für heute</span>';
+  el.innerHTML = `<div class="panel-head"><h2>${esc(x.name || x.id)} <small class="muted mono">${esc(x.id)}</small></h2><button data-tedit="${esc(x.id)}">Tarif bearbeiten</button></div>
+    <p class="small" style="margin:-4px 0 12px">${t.provider ? esc(t.provider) + ' · ' : ''}${priceTxt}${r.f !== 1 ? ` · Umrechnung ${numIn(r.f)} ${esc(bu)} je ${esc(unit)}` : ''}</p>
+    <div class="tiles">
+      ${tile('Heute', money(r.today), 'bisher')}
+      ${tile('Dieser Monat', money(r.month), r.monthPerDay != null && r.prevPerDay != null ? delta(pct(r.monthPerDay, r.prevPerDay), 'je Tag ggü. Vormonat') : 'bisher')}
+      ${tile('Vormonat', money(r.prevMonth), r.lastYearPerDay != null && r.monthPerDay != null ? delta(pct(r.monthPerDay, r.lastYearPerDay), 'dieser Monat ggü. Vorjahr') : '')}
+      ${tile('Ø pro Tag', money(r.avgDay), r.avgDays ? `letzte ${r.avgDays} Tage` : 'noch keine vollen Tage')}
+    </div>
+    <div class="cols"><div>
+      <div class="panel-head"><h2 style="font-size:13px">Kosten</h2><div class="seg seg-s" role="group" aria-label="Zeitraum"><button type="button" data-cr="d" class="on">30 Tage</button><button type="button" data-cr="m">12 Monate</button></div></div>
+      <div class="c-chart"></div></div>
+      <div><h2 style="font-size:13px">Abrechnungsjahr ${fmtD(y.start)} – ${fmtD(y.end)}</h2><dl class="kv">
+        <dt>Vergangen</dt><dd>${y.elapsed} von ${y.yearDays} Tagen</dd>
+        <dt>Verbrauch bisher</dt><dd>${y.cons == null ? '<span class="muted">unbekannt</span>' : `${fmtDec(y.cons, 3)} ${esc(unit)}${r.f !== 1 ? ` <span class="small muted">= ${fmtDec(y.cons * r.f, 0)} ${esc(bu)}</span>` : ''}`}</dd>
+        <dt>Kosten bisher</dt><dd><b>${money(y.cost)}</b></dd>
+        <dt>Prognose Jahr</dt><dd>${y.forecast == null ? '–' : `<b>${money(y.forecast)}</b> <span class="small muted">${fmtDec(y.forecastCons, 1)} ${esc(unit)}</span>`}</dd>
+        ${y.advancePaid != null ? `<dt>Abschläge bisher</dt><dd>${money(y.advancePaid)} <span class="small muted">${money(t.advance)} im Monat</span></dd>` : ''}
+        ${balTxt}</dl>
+        ${y.how === 'reading' ? '<p class="small muted">Berechnet aus Zählerstand jetzt minus Stand zu Beginn des Abrechnungsjahres.</p>' : ''}
+        ${!y.how ? '<p class="small muted">Für das Abrechnungsjahr fehlt der Verbrauch: Aufzeichnung einschalten oder im Tarif den Zählerstand zu Beginn des Abrechnungsjahres eintragen.</p>' : ''}
+        ${r.notes.map((n) => `<p class="small muted">${esc(n)}</p>`).join('')}</div></div>`;
+  const chart = el.querySelector('.c-chart');
+  const draw = (mode) => {
+    let rows;
+    if (mode === 'm') {
+      rows = r.months.slice(-12).map((mo) => ({ consumption: mo.cost, today: mo.current, partial: mo.partial, lbl: `${MONTH_DE[Number(mo.month.slice(5)) - 1]} ${mo.month.slice(2, 4)}` }));
+    } else {
+      const by = new Map(r.days.map((d) => [d.date, d]));
+      rows = [];
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i);
+        const k = isoDay(d), row = by.get(k);
+        rows.push({ consumption: row ? row.cost : null, today: i === 0, partial: row && row.partial, lbl: fmtDateDe(k).slice(0, 6) });
+      }
+    }
+    chart.innerHTML = rows.length && rows.some((x) => x.consumption != null) ? barChart(rows, sym, 2) : '<p class="small muted">Noch keine Werte für diesen Zeitraum. Sie entstehen aus den aufgezeichneten Tageswerten.</p>';
+  };
+  el.querySelectorAll('[data-cr]').forEach((b) => { b.onclick = () => { el.querySelectorAll('[data-cr]').forEach((o) => o.classList.toggle('on', o === b)); draw(b.dataset.cr); }; });
+  draw('d');
+  el.querySelector('[data-tedit]').onclick = () => editTariff(x, t);
+}
+function editTariff(x, t) {
+  const el = $('#c-m-' + x.id);
+  const kind = COST_KIND(x.device_class || x.device_type_name);
+  const L = COST_LBL[kind];
+  const unit = unitDe(x.unit) || 'Einheit';
+  const cur = (S.costs && S.costs.currency) || 'EUR';
+  const c = t || { tariffs: [{ from: '', price: null, extra: null, base: null }], factor: kind === 'gas' ? null : 1, billing_unit: kind === 'gas' ? 'kWh' : '', advance: null, period_start: '01-01', start_reading: null, provider: '' };
+  const tariffs = c.tariffs.map((x) => ({ ...x }));
+  const [pm, pd] = (c.period_start || '01-01').split('-').map(Number);
+  const due = x.extras && x.extras.due_value && x.extras.due_date && x.extras.due_date.date ? x.extras : null;
+  const showFactor = kind === 'gas' || (c.factor && c.factor !== 1) || c.billing_unit;
+  const bu = () => ($('#te-bu') && $('#te-bu').value.trim()) || unit;
+  const fv = (v) => (typeof v === 'string' ? esc(v) : numIn(v));  // typed text stays as typed (comma)
+  const rowsHtml = () => tariffs.map((r, i) => `<div class="tariff-row" data-i="${i}">
+      <div><label>${i === 0 ? 'Gültig ab' : 'Neuer Preis ab'}</label><input type="date" class="te-from" value="${esc(r.from || '')}"${i === 0 ? ' placeholder="immer"' : ' required'}></div>
+      <div><label>${esc(L.price)} je <span class="te-bu-l">${esc(bu())}</span> (${esc(cur)})</label><input class="te-price" inputmode="decimal" value="${fv(r.price)}" placeholder="z. B. 2,15" required></div>
+      <div><label>${esc(L.extra)} je <span class="te-bu-l">${esc(bu())}</span></label><input class="te-extra" inputmode="decimal" value="${fv(r.extra)}" placeholder="0"></div>
+      <div><label>${esc(L.base)}</label><input class="te-base" inputmode="decimal" value="${fv(r.base)}" placeholder="0"></div>
+      ${tariffs.length > 1 ? `<button type="button" class="small te-del" aria-label="Preiszeitraum entfernen">Entfernen</button>` : '<span></span>'}</div>`).join('');
+  el.innerHTML = `<form id="te-form" novalidate><div class="panel-head"><h2>Tarif: ${esc(x.name || x.id)} <small class="muted mono">${esc(x.id)}</small></h2></div>
+    <p class="hint">${esc(L.hint)}</p>
+    <fieldset class="group"><legend>Preise</legend>
+      <div id="te-rows">${rowsHtml()}</div>
+      <button type="button" class="small" id="te-add"${tariffs.length >= 4 ? ' disabled' : ''}>+ Preisänderung</button>
+      <p class="hint">Bei einer Preiserhöhung eine Zeile mit dem neuen Preis und dem Datum, ab dem er gilt, ergänzen. Ältere Tage rechnen weiter mit dem alten Preis. Höchstens 4 Zeilen.</p></fieldset>
+    <fieldset class="group"><legend>Abrechnung</legend><div class="formgrid">
+      <div><label for="te-adv">Abschlag je Monat (${esc(cur)}, optional)</label><input id="te-adv" inputmode="decimal" value="${numIn(c.advance)}" placeholder="z. B. 45"></div>
+      <div><label>Beginn des Abrechnungsjahres</label><div class="row" style="flex-wrap:nowrap"><select id="te-pd" aria-label="Tag" style="width:80px">${Array.from({ length: 31 }, (_, i) => `<option${i + 1 === pd ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>
+        <select id="te-pm" aria-label="Monat">${MONTH_DE.map((n, i) => `<option value="${i + 1}"${i + 1 === pm ? ' selected' : ''}>${['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][i]}</option>`).join('')}</select></div></div>
+      <div><label for="te-sr">Zählerstand zu Beginn (${esc(unit)}, optional)</label><input id="te-sr" inputmode="decimal" value="${numIn(c.start_reading)}" placeholder="aus der letzten Abrechnung">
+        ${due ? `<button type="button" class="small" id="te-due" style="margin-top:6px">Stichtagswert des Zählers übernehmen (${esc(fmtValue(due.due_value.value))} ${esc(unitDe(due.due_value.unit))} am ${esc(fmtDateDe(due.due_date.date))})</button>` : ''}</div>
+      <div><label for="te-prov">Versorger (optional)</label><input id="te-prov" maxlength="40" value="${esc(c.provider || '')}" placeholder="z. B. Stadtwerke"></div></div>
+      <p class="hint">Der Zählerstand zu Beginn macht die Jahreswerte vollständig, auch wenn die Aufzeichnung erst später begann. Er steht auf der letzten Abrechnung (Ablesung zum Stichtag).</p></fieldset>
+    <details class="group-fold"${showFactor ? ' open' : ''}><summary class="small">Umrechnung (z. B. Gas m³ in kWh)</summary><div class="formgrid">
+      <div><label for="te-f">${esc(bu())} je ${esc(unit)}</label><input id="te-f" inputmode="decimal" value="${numIn(c.factor)}" placeholder="${kind === 'gas' ? 'z. B. 10,3' : '1'}"></div>
+      <div><label for="te-bu">Abgerechnete Einheit</label><input id="te-bu" maxlength="8" value="${esc(c.billing_unit || '')}" placeholder="${esc(unit)}"></div></div></details>
+    <div class="field-error" id="te-err"></div>
+    <div class="actions"><button class="primary">Speichern</button><button type="button" id="te-cancel">Abbrechen</button><span class="grow"></span>${t ? '<button type="button" class="danger" id="te-clear">Tarif entfernen…</button>' : ''}</div></form>`;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const sync = () => { el.querySelectorAll('.tariff-row').forEach((row) => { const i = +row.dataset.i; tariffs[i] = { from: row.querySelector('.te-from').value, price: row.querySelector('.te-price').value, extra: row.querySelector('.te-extra').value, base: row.querySelector('.te-base').value }; }); };
+  const redrawRows = () => { $('#te-rows').innerHTML = rowsHtml(); $('#te-add').disabled = tariffs.length >= 4; bindRows(); };
+  const bindRows = () => el.querySelectorAll('.te-del').forEach((b) => { b.onclick = () => { sync(); tariffs.splice(+b.closest('.tariff-row').dataset.i, 1); redrawRows(); }; });
+  bindRows();
+  $('#te-add').onclick = () => {  // new price from today, extra and fixed fee as before
+    sync();
+    const last = tariffs[tariffs.length - 1] || {};
+    tariffs.push({ from: isoDay(new Date()), price: null, extra: last.extra ?? null, base: last.base ?? null });
+    redrawRows();
+  };
+  $('#te-bu').oninput = () => el.querySelectorAll('.te-bu-l').forEach((s) => { s.textContent = bu(); });
+  if ($('#te-due')) $('#te-due').onclick = () => { $('#te-sr').value = numIn(Number(due.due_value.value)); };
+  $('#te-cancel').onclick = () => renderCosts();
+  if ($('#te-clear')) $('#te-clear').onclick = async () => {
+    if (!await confirmDlg('Tarif entfernen', `Tarif von ${x.name || x.id} entfernen? Die Verbrauchsdaten bleiben erhalten.`, 'Entfernen', true)) return;
+    try { await api('PUT', '/costs/' + x.id, { clear: true }); toast('Tarif entfernt.'); renderCosts(); } catch (e) { toast('Fehler: ' + e.message); }
+  };
+  $('#te-form').onsubmit = async (e) => {
+    e.preventDefault();
+    sync();
+    const err = (m) => { $('#te-err').textContent = m; };
+    const out = [];
+    for (const [i, r] of tariffs.entries()) {
+      const p = parseNum(r.price), x2 = parseNum(r.extra), b = parseNum(r.base);
+      if (p == null || isNaN(p) || p < 0 || p > 1000) return err(`Zeile ${i + 1}: Preis fehlt oder ist ungültig (0 bis 1000).`);
+      if (isNaN(x2) || (x2 != null && (x2 < 0 || x2 > 1000))) return err(`Zeile ${i + 1}: Zusatz ungültig.`);
+      if (isNaN(b) || (b != null && (b < 0 || b > 10000))) return err(`Zeile ${i + 1}: Grundgebühr ungültig.`);
+      if (i > 0 && !r.from) return err(`Zeile ${i + 1}: Datum fehlt, ab dem der Preis gilt.`);
+      out.push({ from: r.from || '', price: p, extra: x2 || 0, base: b || 0 });
+    }
+    out.sort((a, b) => (a.from || '').localeCompare(b.from || ''));
+    for (let i = 1; i < out.length; i++) if (out[i].from === out[i - 1].from) return err('Zwei Preiszeilen mit demselben Datum.');
+    const adv = parseNum($('#te-adv').value), sr = parseNum($('#te-sr').value), f = parseNum($('#te-f').value);
+    if (isNaN(adv) || (adv != null && (adv < 0 || adv > 100000))) return err('Abschlag ungültig.');
+    if (isNaN(sr)) return err('Zählerstand zu Beginn ungültig.');
+    if (isNaN(f) || (f != null && (f <= 0 || f > 1000))) return err('Umrechnung ungültig (größer 0 bis 1000).');
+    let d = +$('#te-pd').value; const mo = +$('#te-pm').value;
+    d = Math.min(d, daysInMonth(2001, mo));
+    const body = { enabled: true, tariffs: out, advance: adv || 0, period_start: `${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+      start_reading: sr, factor: f || 1, billing_unit: $('#te-bu').value.trim(), provider: $('#te-prov').value.trim() };
+    try { await api('PUT', '/costs/' + x.id, body); toast('Tarif gespeichert.'); renderCosts(); } catch (e2) { err('Nicht gespeichert: ' + e2.message); }
+  };
 }
 
 /* ---------- E-Mail ---------- */
@@ -1908,15 +2237,14 @@ function featuresPanel(cap) {
   const known = new Set(FEAT_GROUPS.flatMap(([, l]) => l.map(([k]) => k)));
   const extra = Object.keys(f).filter((k) => !known.has(k)).map((k) => [k, k]);
   const groups = extra.length ? [...FEAT_GROUPS, ['Weitere', extra]] : FEAT_GROUPS;
-  const row = ([k, label]) => {
+  const item = ([k, label]) => {
     const x = f[k];
     if (!x) return '';
     const [txt, cls] = FEAT_STATE[x.state] || [x.state, ''];
-    return `<tr><td>${esc(label)}</td><td>${pill(txt, cls)}</td><td class="small muted">${esc(x.reason || '')}</td></tr>`;
+    return `<div class="feat"><span>${esc(label)}${x.reason ? `<span class="why">${esc(x.reason)}</span>` : ''}</span>${pill(txt, cls)}</div>`;
   };
-  return `<div class="panel"><h2>Funktionen</h2><p class="small muted">Was diese Firmware auf diesem Board kann, mit Grund, wenn etwas fehlt. Erkennung beim Start, Zustände live.</p>
-    <div class="tablewrap"><table><thead><tr><th>Funktion</th><th>Status</th><th>Grund</th></tr></thead><tbody>${
-      groups.map(([g, l]) => `<tr><th colspan="3">${esc(g)}</th></tr>${l.map(row).join('')}`).join('')}</tbody></table></div></div>`;
+  return `<details class="panel fold"><summary><h2>Funktionen dieser Firmware</h2></summary><p class="small muted">Was diese Firmware auf diesem Board kann, mit Grund, wenn etwas fehlt. Erkennung beim Start, Zustände live.</p>
+    <div class="feat-list">${groups.map(([g, l]) => `<h3>${esc(g)}</h3>${l.map(item).join('')}`).join('')}</div></details>`;
 }
 
 // Memory plan from /capabilities (PLAN_HARDWARE phase 2).
@@ -2267,39 +2595,52 @@ function otaBind(o, sys) {
     otaSend(file, desc.version, info, bar, sys, () => { inp.disabled = false; go.disabled = false; });
   };
 }
+// System (1.0.0-beta.8): three sub-pages instead of one long page with narrow
+// columns; the firmware update has its own page (#/update).
+const SYS_TABS = [['', 'Übersicht'], ['diag', 'Diagnose'], ['log', 'Protokoll']];
 async function renderSystem() {
+  const tab = new URLSearchParams(location.hash.split('?')[1] || '').get('tab') || '';
+  const sub = `<nav class="subnav" aria-label="Bereiche der Systemseite">${SYS_TABS.map(([k, t]) => `<a href="#/system${k ? '?tab=' + k : ''}" class="${k === tab ? 'on' : ''}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+  if (tab === 'log') return renderSystemLog(sub);
+  if (tab === 'diag') return renderSystemDiag(sub);
   // /diagnostics already contains the /system object (one request less).
-  const [d, logs, cap, pw, ota] = await Promise.all([api('GET', '/diagnostics'), api('GET', '/logs?limit=24'), api('GET', '/capabilities').catch(() => null), api('GET', '/power').catch(() => null), api('GET', '/system/update').catch(() => null)]);
-  const sys = d.system;
-  const hw = d.hardware;
-  const inv = hw.inventory || {};
-  $('#view').innerHTML = `<div class="grid">
-    <div class="panel"><h2>Firmware</h2><dl class="kv"><dt>Version</dt><dd>${esc(sys.firmware)}</dd><dt>Build</dt><dd>${esc(sys.build)}</dd><dt>IDF</dt><dd>${esc(sys.idf)}</dd>
-      <dt>Board</dt><dd>${esc(sys.board_name)}</dd><dt>Boot-ID</dt><dd class="mono">${esc(sys.boot_id)}</dd><dt>Letzter Start durch</dt><dd>${esc(RESET_DE[sys.reset_reason] || sys.reset_reason)}</dd><dt>Laufzeit</dt><dd>${fmtMs(sys.uptime_ms)}</dd></dl></div>
-    <div class="panel"><h2>Erkannte Hardware</h2><dl class="kv"><dt>MCU</dt><dd>${esc(sys.mcu.model)} rev ${esc(sys.mcu.revision)}, ${esc(sys.mcu.cores)} ${sys.mcu.cores === 1 ? 'Kern' : 'Kerne'}, ${esc(sys.mcu.cpu_mhz)} MHz</dd>
-      <dt>Flash</dt><dd>${fmtBytes(sys.memory.flash_size)}</dd><dt>PSRAM</dt><dd>${sys.memory.psram_size ? fmtBytes(sys.memory.psram_size) : 'keiner'}</dd>
-      <dt>RAM nach dem Start</dt><dd>${inv.heap_8bit_free_after_start == null ? 'wird 30 s nach dem Start gemessen' : `${fmtBytes(inv.heap_8bit_free_after_start)} frei, größter Block ${fmtBytes(inv.heap_8bit_max_block_after_start)}`}</dd>
-      <dt>Funkchip</dt><dd>${esc(hw.radio.family_detected)} (${esc(hw.radio.status)}${hw.radio.reg_version ? ', RegVersion ' + esc(hw.radio.reg_version) : ''})</dd><dt>OLED</dt><dd>${esc(hw.oled.status)}</dd>
-      <dt>SD</dt><dd>${hw.sd.present_in_profile ? esc(hw.sd.status) : 'kein Slot im Boardprofil'}</dd><dt>Akku</dt><dd>${esc(BAT_DE[hw.battery.status] || hw.battery.status)}</dd></dl></div>
+  const [d, pw, ota] = await Promise.all([api('GET', '/diagnostics'), api('GET', '/power').catch(() => null), api('GET', '/system/update').catch(() => null)]);
+  const sys = d.system, hw = d.hardware, mem = sys.memory;
+  const built = new Date(sys.build);
+  const builtTxt = isNaN(built) ? sys.build : built.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  const radioOk = hw.radio.status === 'ok';
+  const newer = ota && ota.online && ota.online.latest && ota.online.latest.newer;
+  const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  const ramPct = mem.heap_8bit_free && mem.heap_8bit_size ? Math.round(100 * mem.heap_8bit_free / mem.heap_8bit_size) : null;
+  $('#view').innerHTML = `${sub}<div class="grid grid-wide">
+    <div class="panel"><h2>Gerät</h2><dl class="kv">
+      ${row('Firmware', `<b>${esc(sys.firmware)}</b> ${newer ? pill('Update verfügbar', 'warn') : ''} <a href="#/update" class="small">Update…</a>`)}
+      ${row('Board', esc(sys.board_name))}
+      ${row('Laufzeit', fmtMs(sys.uptime_ms))}
+      ${row('Letzter Start', esc(RESET_DE[sys.reset_reason] || sys.reset_reason))}
+      ${row('Erstellt', `${esc(builtTxt)} <span class="small muted">· ESP-IDF ${esc(String(sys.idf).replace(/-dirty$/, ''))}</span>`)}</dl></div>
+    <div class="panel"><h2>Hardware</h2><dl class="kv">
+      ${row('Prozessor', `${esc(sys.mcu.model)} <span class="small muted">· ${esc(sys.mcu.cores)} ${sys.mcu.cores === 1 ? 'Kern' : 'Kerne'} · ${esc(sys.mcu.cpu_mhz)} MHz</span>`)}
+      ${row('Speicher', `${fmtBytes(mem.flash_size)} Flash · ${mem.psram_size ? fmtBytes(mem.psram_size) + ' PSRAM' : 'kein PSRAM'}`)}
+      ${row('Funkchip', `${esc(hw.radio.family_detected)} ${pill(radioOk ? 'ok' : hw.radio.status, radioOk ? 'ok' : 'err')}`)}
+      ${row('Display', hw.oled.status === 'ok' ? pill('ok', 'ok') : esc(hw.oled.status))}
+      ${row('SD-Karte', hw.sd.present_in_profile ? esc(hw.sd.status) : '<span class="muted">kein Steckplatz</span>')}
+      ${hw.battery.status !== 'available' ? row('Akku', `<span class="muted">${esc(BAT_DE[hw.battery.status] || hw.battery.status)}</span>`) : ''}</dl></div>
+    <div class="panel"><h2>Arbeitsspeicher</h2><dl class="kv">
+      ${row('Frei', `${fmtBytes(mem.heap_8bit_free)}${ramPct != null ? ` <span class="small muted">(${ramPct} %)</span>` : ''}`)}
+      ${row('Tiefster Stand', `${fmtBytes(mem.heap_8bit_min_free)} <span class="small muted">seit dem Start</span>`)}
+      ${row('Größter Block', fmtBytes(mem.heap_8bit_max_block))}</dl>
+      <p class="small muted" style="margin-top:8px">Details, Task-Stacks und Speicherplan unter <a href="#/system?tab=diag">Diagnose</a>.</p></div>
     ${powerPanel(pw)}
-    <div class="panel"><h2>Speicher und Tasks</h2><dl class="kv"><dt title="byte-adressierbarer Heap: die Grenze für Puffer, Webserver und TLS">RAM frei</dt><dd>${fmtNum(sys.memory.heap_8bit_free)} B (größter Block ${fmtNum(sys.memory.heap_8bit_max_block)} B)</dd>
-      <dt>RAM min. seit Start</dt><dd>${fmtNum(sys.memory.heap_8bit_min_free)} B</dd><dt title="inkl. IRAM, nur für Code/32-Bit-Zugriffe nutzbar">Heap gesamt frei / min.</dt><dd>${fmtNum(sys.memory.heap_free)} / ${fmtNum(sys.memory.heap_min_free)} B</dd>
-      ${Object.entries(d.task_stack_free_bytes).map(([k, v]) => `<dt>Stack ${esc(k)}</dt><dd>${fmtNum(v)} B frei</dd>`).join('')}
-      <dt>HTTP-Anfragen</dt><dd>${fmtNum(d.api.http_requests)} (Fehler ${fmtNum(d.api.http_errors)})</dd><dt>WS-Events</dt><dd>${fmtNum(d.api.ws_events_sent)} gesendet, ${fmtNum(d.api.ws_events_dropped)} verworfen</dd>
-      <dt>Auth-Fehler</dt><dd>${fmtNum(d.api.auth_failures)}</dd></dl></div>
-    <div class="panel"><h2>Aktionen</h2><div class="row"><button id="s-self">Selbsttest starten</button><button id="s-find" title="Status-LED blinkt 15 s schnell">Gerät finden</button><button class="danger" id="s-restart">Neu starten…</button>${S.tokenAuth ? '<button id="s-logout">Abmelden</button>' : ''}</div>
+    <div class="panel"><h2>Aktionen</h2><div class="row"><button id="s-self">Selbsttest</button><button id="s-find" title="Status-LED blinkt 15 s schnell">Gerät finden</button><button class="danger" id="s-restart">Neu starten…</button>${S.tokenAuth ? '<button id="s-logout">Abmelden</button>' : ''}</div>
       <div id="s-selfres" class="small" style="margin-top:8px"></div>
-      <p class="small muted">Ein getrennter Werksreset folgt in einer späteren Version. Wiederherstellung jederzeit per USB (siehe Hilfe).</p></div>
+      <p class="small muted">Wiederherstellung jederzeit per USB (siehe <a href="#/help">Hilfe</a>). Ein getrennter Werksreset folgt in einer späteren Version.</p></div>
     <div class="panel"><h2>Zugriff</h2>${S.tokenAuth ? `<p class="small">Aktuell: <b id="s-acc"></b></p>
       <p class="small muted">„Offen im WLAN“: Jeder im lokalen Netz kann Daten sehen und den Empfang bedienen; WLAN-Änderungen, Netzwerk-Reset, Neustart und dieser Schalter verlangen weiter das Token. „Token erforderlich“: Jeder Zugriff braucht das Token.</p>
       <div class="row"><button id="s-acc-open">Offen im WLAN</button><button id="s-acc-token">Token erforderlich</button></div>`
-      : '<p class="small">Offen im lokalen Netz. Die Token-Anmeldung ist in dieser Firmware abgeschaltet: Jeder im WLAN kann das Gerät bedienen, auch WLAN-Einstellungen, Neustart und Firmware-Update. Nur in einem vertrauenswürdigen Netz betreiben, kein Portforwarding.</p>'}</div>
-    ${otaPanel(ota)}</div>
-    ${featuresPanel(cap)}
-    ${resourcesPanel(cap)}
-    <div class="panel"><h2>Systemlog (redigiert)</h2><pre class="hex">${esc(logs.items.map((l) => `${fmtMs(l.uptime_ms).padStart(12)}  ${l.level.padEnd(5)}  ${l.msg}`).join('\n'))}</pre></div>`;
+      : '<p class="small">Offen im lokalen Netz: Jeder im WLAN kann das Gerät bedienen, auch WLAN-Einstellungen, Neustart und Firmware-Update. Nur in einem vertrauenswürdigen Netz betreiben, kein Portforwarding.</p>'}</div>
+  </div>`;
   $('#s-self').onclick = async () => { const r = await api('POST', '/diagnostics/selftest'); $('#s-selfres').innerHTML = `Ergebnis: ${r.result === 'pass' ? pill('bestanden', 'ok') : pill('fehlgeschlagen', 'err')} · Radio-Task ${r.radio_task_responds ? 'antwortet' : 'antwortet nicht'} · Weboberfläche ${r.web_ui_embedded ? 'ok' : 'fehlt'}`; };
-  otaBind(ota, sys);
   $('#s-find').onclick = () => api('POST', '/led/action', { action: 'locate' }).then(() => toast('Die Status-LED blinkt jetzt 15 s lang schnell.')).catch((e) => toast('Nicht möglich: ' + e.message, 6000));
   $('#s-restart').onclick = async () => { if (!await confirmDlg('Neustart', 'Gerät neu starten? Der Funkempfang ist für einige Sekunden unterbrochen. Die letzten Zählerstände werden vorher gesichert.', 'Neu starten', true)) return; try { await api('POST', '/system/restart'); toast('Neustart…'); } catch (e) { toast('Fehler: ' + e.message); } };
   if (!S.tokenAuth) return;
@@ -2311,6 +2652,41 @@ async function renderSystem() {
   };
   $('#s-acc-open').onclick = () => setAcc('open');
   $('#s-acc-token').onclick = async () => { if (await confirmDlg('Zugriffsmodus', 'Ab sofort braucht jeder Zugriff das API-Token. Fortfahren?', 'Umstellen')) setAcc('token'); };
+}
+async function renderSystemDiag(sub) {
+  const [d, cap] = await Promise.all([api('GET', '/diagnostics'), api('GET', '/capabilities').catch(() => null)]);
+  const sys = d.system, mem = sys.memory;
+  const stacks = Object.entries(d.task_stack_free_bytes).sort((a, b) => a[1] - b[1]);
+  const stackCls = (v) => (v < 512 ? 'err' : v < 1024 ? 'warn' : '');
+  $('#view').innerHTML = `${sub}<div class="grid grid-wide">
+    <div class="panel"><h2>Arbeitsspeicher</h2><dl class="kv">
+      <dt title="byte-adressierbarer Heap: die Grenze für Puffer, Webserver und TLS">RAM frei</dt><dd>${fmtBytes(mem.heap_8bit_free)} <span class="small muted">· größter Block ${fmtBytes(mem.heap_8bit_max_block)}</span></dd>
+      <dt>Tiefster Stand</dt><dd>${fmtBytes(mem.heap_8bit_min_free)} <span class="small muted">seit dem Start</span></dd>
+      <dt title="inkl. IRAM, nur für Code/32-Bit-Zugriffe nutzbar">Heap gesamt</dt><dd>${fmtBytes(mem.heap_free)} frei <span class="small muted">· min. ${fmtBytes(mem.heap_min_free)}</span></dd>
+      <dt>Boot-ID</dt><dd class="mono">${esc(sys.boot_id)}</dd></dl></div>
+    <div class="panel"><h2>Webserver</h2><dl class="kv">
+      <dt>HTTP-Anfragen</dt><dd>${fmtNum(d.api.http_requests)} <span class="small muted">· ${fmtNum(d.api.http_errors)} Fehler</span></dd>
+      <dt>Live-Ereignisse</dt><dd>${fmtNum(d.api.ws_events_sent)} gesendet <span class="small muted">· ${fmtNum(d.api.ws_events_dropped)} verworfen</span></dd>
+      <dt>Anmeldefehler</dt><dd>${fmtNum(d.api.auth_failures)}</dd></dl></div>
+    <div class="panel wide"><h2>Freier Stack je Task</h2><p class="small muted">Kleinste Reserve seit dem Start, knappste zuerst. Unter 1.024 B gelb, unter 512 B rot.</p>
+      <dl class="kvgrid">${stacks.map(([k, v]) => `<div><dt class="mono">${esc(k)}</dt><dd>${stackCls(v) ? pill(fmtNum(v) + ' B', stackCls(v)) : fmtNum(v) + ' B'}</dd></div>`).join('')}</dl></div>
+    ${resourcesPanel(cap)}
+  </div>
+  ${featuresPanel(cap)}`;
+}
+async function renderSystemLog(sub) {
+  $('#view').innerHTML = `${sub}<div class="panel"><div class="panel-head"><h2>Systemprotokoll</h2><span class="small muted">redigiert, neueste unten</span><button class="small" id="s-log-re">Neu laden</button></div><pre class="hex" id="s-log">Lade…</pre></div>`;
+  const load = async () => {
+    const logs = await api('GET', '/logs?limit=60');
+    $('#s-log').textContent = logs.items.map((l) => `${fmtMs(l.uptime_ms).padStart(12)}  ${l.level.padEnd(5)}  ${l.msg}`).join('\n') || 'keine Einträge';
+  };
+  $('#s-log-re').onclick = load;
+  await load();
+}
+async function renderUpdate() {
+  const [sys, ota] = await Promise.all([api('GET', '/system'), api('GET', '/system/update')]);
+  $('#view').innerHTML = otaPanel(ota).replace('<div class="panel wide">', '<div class="panel">');
+  otaBind(ota, sys);
 }
 
 /* ---------- Device classes, support levels, value labels (0.9.0) ---------- */
@@ -2327,7 +2703,8 @@ const CLASS_ICON = { water: 'drop', cold_water: 'drop', warm_water: 'drop', hot_
 const CERT_DE = { identified: 'eindeutig über Hersteller, Version und Typ', suspected: 'vermutet (Version nicht eindeutig)', none: 'nicht in der Datenbank' };
 const LEVEL_DE = { 1: 'Hersteller bekannt', 2: 'Gerätetyp erkannt', 3: 'Modell identifiziert', 4: 'Decoder implementiert', 5: 'mit Referenztelegrammen getestet', 6: 'mit realer Hardware verifiziert' };
 const DRIVER_DE = { none: 'kein Decoder', oms: 'OMS/EN 13757-3 generisch', qds_walkby: 'QUNDIS Kurztelegramm', techem_mkradio3: 'Techem MK Radio 3',
-  techem_mkradio4: 'Techem MK Radio 4', techem_fhkv3: 'Techem FHKV data III', ei_smoke: 'Ei Electronics Rauchwarnmelder' };
+  techem_mkradio4: 'Techem MK Radio 4', techem_fhkv3: 'Techem FHKV data III', ei_smoke: 'Ei Electronics Rauchwarnmelder',
+  diehl_izar: 'Diehl IZAR PRIOS (nur eigene Zähler)' };
 function classCell(d) {
   const ic = CLASS_ICON[d.device_class] || 'chip';
   const cls = classDe(d.device_class || d.device_type_name);
@@ -2456,7 +2833,7 @@ async function loadManufacturers() {
 
 /* ---------- Help ---------- */
 const HELP_TOC = [['h-start', 'Kurzstart'], ['h-setup', 'Einrichtung'], ['h-pages', 'Seiten'], ['h-radio', 'Funkmodi'], ['h-profile', 'Welches Profil?'], ['h-values', 'Verbrauchswerte'],
-  ['h-crypt', 'Verschlüsselung'], ['h-store', 'Aufzeichnung'], ['h-mqtt', 'MQTT'], ['h-mail', 'E-Mail'], ['h-led', 'Display und LED'], ['h-trouble', 'Fehlersuche'],
+  ['h-costs', 'Kosten'], ['h-crypt', 'Verschlüsselung'], ['h-store', 'Aufzeichnung'], ['h-mqtt', 'MQTT'], ['h-mail', 'E-Mail'], ['h-led', 'Display und LED'], ['h-trouble', 'Fehlersuche'],
   ['h-terms', 'Begriffe'], ['h-api', 'API'], ['h-usb', 'Update'], ['h-boards', 'Boards']];
 async function renderHelp() {
   const sec = (id, title, body) => `<div class="panel" id="${id}"><h2>${esc(title)}</h2>${body}</div>`;
@@ -2474,20 +2851,17 @@ async function renderHelp() {
     <li>Die neue Adresse innerhalb des Bestätigungsfensters (Standard 5 Minuten) mit „Übernehmen“ bestätigen. Ohne Bestätigung, bei falschen Daten oder nach einem Neustart vor der Bestätigung kehrt das Gerät zur vorherigen Einstellung zurück.</li></ol>
     <p>Ohne diese Schritte geht es über USB: auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a> verbinden und „Connect to Wi-Fi“ wählen.</p>
     <p class="small muted">Der Hostname lautet standardmäßig <code>wmbusscope-xxxx</code>. Ist das Heim-WLAN länger als 60 s weg, öffnet sich zusätzlich wieder das Geräte-WLAN (einstellbar). Der Funkempfang läuft in jedem Fall weiter.</p>`)}
-  ${sec('h-pages', 'Die Seiten im Überblick', `<dl class="kv hkv">
+  ${sec('h-pages', 'Die Seiten im Überblick', `<p>Am Computer steht das Menü links (mit ☰ ein- und ausblendbar). Auf dem Handy und dem hochkant gehaltenen Tablet liegen Übersicht, Zähler, Verbrauch und Kosten in der Leiste unten, alles andere unter „Mehr“. Tabellen werden auf dem Handy zu Karten, eine je Zeile.</p>
+    <dl class="kv hkv">
     <dt>Dashboard</dt><dd>Funkstatus, Zähler eigener und aller Telegramme, Verlauf je eigenem Zähler, Warnungen</dd>
-    <dt>Eigene Zähler</dt><dd>Zählerliste pflegen, Namen, AES-Schlüssel, letzter Stand, Empfangsstatistik und Messwerte</dd>
-    <dt>Verlauf</dt><dd>Tagesverbrauch und Stundenverlauf aus der Aufzeichnung</dd>
-    <dt>Geräte in Reichweite</dt><dd>alle empfangenen wM-Bus-Geräte mit Kopfdaten, nur im Arbeitsspeicher; per Klick als eigenen Zähler übernehmen</dd>
-    <dt>Live-Telegramme</dt><dd>Telegramme eigener Zähler mit Rohdaten und Feldinterpretation; „Pause“ hält nur die Anzeige an, nicht den Empfang</dd>
-    <dt>Analyse</dt><dd>Signalstärke, Sendeintervalle, CRC-Fehler und Verluste</dd>
-    <dt>Funk</dt><dd>Empfangsprofil, Expertenparameter; „Anwenden“ gilt bis zum Neustart, „Speichern“ dauerhaft</dd>
-    <dt>Netzwerk</dt><dd>WLAN, IP-Adresse, Geräte-WLAN, Hostname, Zeitserver und Zeitzone</dd>
-    <dt>MQTT / Home Assistant</dt><dd>Broker, Topics und automatische Einrichtung in Home Assistant</dd>
-    <dt>E-Mail</dt><dd>Tages-, Wochen- und Monatsberichte sowie Warnungen per E-Mail</dd>
-    <dt>Display und LED</dt><dd>Displayseiten, Einschaltdauer, Nachtmodus, Taste, eigene Display-Hardware und Status-LED</dd>
-    <dt>Aufzeichnung</dt><dd>Speicherung eigener Telegramme und Tageswerte auf SD-Karte oder im internen Flash</dd>
-    <dt>System</dt><dd>Firmware-Update, Hardware, Stromversorgung, Speicher, Protokoll, Selbsttest, Neustart und Zugriffsmodus</dd>
+    <dt>Zähler und Verbrauch</dt><dd><b>Eigene Zähler:</b> Liste pflegen, Namen, AES-Schlüssel, letzter Stand, Messwerte; neue Zähler unter „Zähler hinzufügen“.
+      <b>Verbrauch:</b> Tages- und Monatsverbrauch aus der Aufzeichnung. <b>Kosten:</b> Tarife eintragen, Kosten je Tag, Monat und Abrechnungsjahr.
+      <b>Geräte in Reichweite:</b> alle empfangenen wM-Bus-Geräte mit Kopfdaten, nur im Arbeitsspeicher; per Klick als eigenen Zähler übernehmen</dd>
+    <dt>Empfang</dt><dd><b>Live-Telegramme:</b> Telegramme eigener Zähler mit Rohdaten und Feldinterpretation; „Pause“ hält nur die Anzeige an, nicht den Empfang.
+      <b>Empfangsanalyse:</b> Signalstärke, Sendeintervalle, CRC-Fehler und Verluste. <b>Funk:</b> Empfangsprofil und Expertenparameter; „Anwenden“ gilt bis zum Neustart, „Speichern“ dauerhaft</dd>
+    <dt>Einstellungen</dt><dd>Netzwerk (WLAN, IP-Adresse, Geräte-WLAN, Mesh), MQTT / Home Assistant, E-Mail-Berichte, Display und LED, Aufzeichnung (SD-Karte oder interner Flash)</dd>
+    <dt>System</dt><dd><b>Übersicht:</b> Firmware, Hardware, Arbeitsspeicher, Stromversorgung, Selbsttest, „Gerät finden“, Neustart. <b>Diagnose:</b> Speicherdetails, freier Stack je Task, Speicherplan und welche Funktionen diese Firmware auf dem Board hat. <b>Protokoll:</b> redigiertes Systemprotokoll</dd>
+    <dt>Firmware-Update</dt><dd>neue Version aus einer Datei oder online installieren</dd>
     <dt>Kompatibilität</dt><dd>erkannte Hersteller, Gerätefamilien und Decoder mit Unterstützungsstufe</dd></dl>`)}
   ${sec('h-radio', 'Funkmodi', `<dl class="kv hkv"><dt>C1</dt><dd>868,95 MHz, 100 kcps NRZ, Frame A oder B. Häufigster Modus moderner Zähler.</dd>
     <dt>T1</dt><dd>868,95 MHz, 100 kcps, 3-aus-6-Kodierung. Wird zusammen mit C1 empfangen (Profil C1T1).</dd>
@@ -2498,16 +2872,22 @@ async function renderHelp() {
     <dl class="kv hkv"><dt>SX1276 (LILYGO T3, TTGO, Heltec V1/V2)</dt><dd>„C1T1 breit“ nur probieren, wenn der eigene Zähler stark ankommt (RSSI unter „Eigene Zähler“ besser als etwa −80 dBm) und trotzdem Telegramme fehlen. Bei so starken Signalen kamen im Test 92 statt 71 % an. Bei schwächeren Signalen ist C1T1 viel besser (72 statt 37 %), bei T1-Zählern ebenfalls (81 statt 69 %).</dd>
     <dt>SX1262 (Heltec V3/V4, T3-S3)</dt><dd>C1T1 lassen. Breitere Filter haben im Test 6 bis 8 % weniger empfangen.</dd>
     <dt>CC1101</dt><dd>C1T1 lassen. Die Firmware gleicht die Frequenzabweichung des Moduls selbst aus, einschalten muss man dafür nichts. Mit diesem Ausgleich empfängt C1T1 klar mehr als „breit“. Nach jedem Neustart lernt sie die Abweichung aus den ersten gültigen Telegrammen neu, meist in Sekunden bis wenigen Minuten. Wie weit das Modul danebenliegt, steht in <code>/api/v1/statistics</code> unter <code>freq_offset</code>.</dd></dl>
-    <p><b>So vergleichen:</b> Unter „Funkkonfiguration“ das Profil anwenden, ohne es zu speichern, und mindestens eine, besser zwei Stunden laufen lassen. Unter „Eigene Zähler“ die Anzahl am Anfang und am Ende notieren und mit gleich langer Zeit im anderen Profil vergleichen. Kurze Vergleiche täuschen, weil viele Zähler nur alle paar Minuten senden und tagsüber anders als nachts. Nur das bessere Profil speichern. Nach einem Neustart gilt das gespeicherte, „Standardprofil anwenden“ führt zurück zu C1T1.</p>`)}
+    <p><b>So vergleichen:</b> Unter „Funk“ das Profil anwenden, ohne es zu speichern, und mindestens eine, besser zwei Stunden laufen lassen. Unter „Eigene Zähler“ die Anzahl am Anfang und am Ende notieren und mit gleich langer Zeit im anderen Profil vergleichen. Kurze Vergleiche täuschen, weil viele Zähler nur alle paar Minuten senden und tagsüber anders als nachts. Nur das bessere Profil speichern. Nach einem Neustart gilt das gespeicherte, „Standardprofil anwenden“ führt zurück zu C1T1.</p>`)}
   ${sec('h-values', 'Verbrauchswerte', `<p>Aus unverschlüsselten Telegrammen dekodiert wMBusScope den Hauptwert (Volumen, Energie oder HKV-Einheiten, aktueller Stand) sowie die Uhrzeit des Zählers; bei eigenen Zählern zusätzlich alle weiteren Messwerte wie Stichtagswerte. Angezeigt wird immer der zuletzt empfangene Stand – kein Live-Wert, keine Interpolation. Werte fremder Geräte werden nur im Arbeitsspeicher gehalten und nicht weitergegeben. Bitte Fernmeldegeheimnis und Datenschutz beachten (Aussendungen, die nicht für einen selbst bestimmt sind).</p>
     <p>Bei Wärme- und Kältezählern ist die Energie der Hauptwert. Gaszähler senden ihren Stand oft als „unkorrigiert“ oder „im Normzustand“; beides gilt als Hauptwert. Sitzt ein Zähler hinter einem Funkaufsatz, trägt der äußere Kopf die Kennung des Aufsatzes. Dann wird das Modell wie bei wmbusmeters über die Kennung im Transportkopf erkannt; Adresse und Zählernummer bleiben die des Funktelegramms.</p>
     <p><b>Batterie:</b> Angezeigt wird nur, was das Gerät selbst sendet. Eine Prozentangabe kommt nur von wenigen Geräten (z. B. Axioma), andere senden die Restlaufzeit oder die Spannung, die meisten nur eine Warnung. „Kein Batteriealarm“ heißt deshalb nur, dass das Gerät keine Warnung meldet, nicht dass die Batterie voll ist. Gewarnt wird über das Statusbyte und über die Statusflags der Hersteller, deren Bedeutung aus den Treiberbeschreibungen von wmbusmeters stammt. Die gesetzten Flags stehen unter „Herstellerstatus“.</p>
     <p class="small muted">Die Werte dienen der Information und ersetzen keine Abrechnung. Maßgeblich ist die Anzeige des Zählers.</p>`)}
+  ${sec('h-costs', 'Kosten', `<p>Unter <a href="#/costs">Kosten</a> je eigenem Zähler einmal den Tarif aus dem eigenen Vertrag eintragen: Preis je Einheit (bei Wasser zusätzlich Abwasser je m³), Grundgebühr je Monat, auf Wunsch der monatliche Abschlag und der Beginn des Abrechnungsjahres. Bei einer Preisänderung eine weitere Zeile mit dem Datum ergänzen, ab dem der neue Preis gilt; ältere Tage rechnen mit dem alten Preis weiter.</p>
+    <p>Die Seite zeigt Kosten heute, im Monat und im Vormonat, den Durchschnitt je Tag, den Vergleich mit Vormonat und Vorjahresmonat und ein Diagramm über 30 Tage oder 12 Monate. Für das Abrechnungsjahr rechnet sie Kosten bisher, eine Prognose für das ganze Jahr und, mit Abschlag, die voraussichtliche Erstattung oder Nachzahlung. Alle Beträge enthalten die Grundgebühr anteilig.</p>
+    <dl class="kv hkv small"><dt>Gas</dt><dd>Gaszähler messen m³, abgerechnet wird in kWh. Unter „Umrechnung“ Brennwert × Zustandszahl von der Gasrechnung eintragen (meist etwa 10).</dd>
+      <dt>Heizkostenverteiler</dt><dd>Sie zählen Einheiten. Preis je Einheit = Verbrauchskosten geteilt durch die eigenen Einheiten der letzten Abrechnung; das Ergebnis ist eine Schätzung.</dd>
+      <dt>Ohne Aufzeichnung</dt><dd>Ohne Tageswerte rechnet die Seite nur mit dem Zählerstand zu Beginn des Abrechnungsjahres (im Tarif eintragen; zeigt der Zähler einen Stichtagswert, lässt er sich per Knopf übernehmen).</dd></dl>
+    <p class="small muted">Die Tarife liegen nur auf diesem Gerät und werden nur beim Speichern geschrieben. Die Beträge sind eine Schätzung aus den Funkdaten; maßgeblich ist die Abrechnung des Versorgers.</p>`)}
   ${sec('h-crypt', 'Verschlüsselung', `<p>„Security Mode 0“ bedeutet unverschlüsselt. Bei Mode 5 ist ein gerätespezifischer AES-Schlüssel vom Messdienstleister nötig; ohne ihn zeigt wMBusScope „Schlüssel nötig“ (API: <code>key_required</code>). Kamstrup und einige andere verschlüsseln stattdessen im erweiterten Kopf (ELL, AES-CTR); auch das wird mit dem Schlüssel entschlüsselt. Mode 7 wird erkannt, aber noch nicht entschlüsselt. Diehl/Sappel IZAR verschleiert seine Werte herstellereigen (PRIOS); wMBusScope liest sie nur für eigene, eingetragene Zähler, dafür ist kein Schlüssel nötig. Fremde IZAR-Zähler stehen in der Geräteliste mit „herstellereigen verschlüsselt“ ohne Werte. Kompakte Telegramme (CI 79, 7B, 73) werden noch nicht ausgewertet, Werte kommen dann nur aus den vollständigen Telegrammen. Es gibt keine Schlüsselsuche.</p>
     <p>Den Schlüssel unter „Eigene Zähler“ beim jeweiligen Zähler hinterlegen (32 Hexadezimalzeichen). Er lässt sich danach nur ersetzen oder löschen, nicht mehr anzeigen, und erscheint in keinem Log, Export oder MQTT-Topic.</p>
     <p class="small muted">Gespeichert wird er im internen Speicher (NVS) ohne Flash-Verschlüsselung: Wer das Gerät in die Hand bekommt, kann ihn auslesen.</p>`)}
   ${sec('h-store', 'Aufzeichnung und Verlauf', `<p>Telegramme eigener Zähler und daraus berechnete Tageswerte werden auf der SD-Karte gespeichert oder – bei Boards ohne SD-Slot und mit 8 oder 16 MB Flash (Heltec V2, V3, V4) – im internen Flash. Geschrieben wird gesammelt (Standard alle 15 Minuten), um den Flash zu schonen; vor einem geplanten Neustart wird alles geschrieben. Ist der Speicher fast voll, werden die ältesten Telegrammdateien gelöscht, die Tageswerte bleiben.</p>
-    <p class="small muted">Ohne Aufzeichnung gibt es keinen Verlauf und keine Verbrauchsseiten auf dem Display. Ohne Uhrzeit (NTP) wartet ein Telegramm bis zu 10 Minuten auf die Zeit.</p>`)}
+    <p class="small muted">Ohne Aufzeichnung gibt es keinen Verbrauchsverlauf, keine Kosten je Tag und Monat und keine Verbrauchsseiten auf dem Display. Ohne Uhrzeit (NTP) wartet ein Telegramm bis zu 10 Minuten auf die Zeit.</p>`)}
   ${sec('h-mqtt', 'MQTT und Home Assistant', `<p>wMBusScope sendet an einen MQTT-Broker im eigenen Netz. Topics beginnen mit <code>wmbusscope/&lt;MAC&gt;/</code>: <code>status</code> (online/offline), <code>state</code> (Diagnose), <code>meter/&lt;ID&gt;/value</code> und <code>meter/&lt;ID&gt;/state</code> je eigenem Zähler, optional <code>meter/&lt;ID&gt;/telegram</code> mit dem Rohtelegramm für einen eigenen Decoder.</p>
     <p>Mit „Home Assistant Discovery“ legt Home Assistant Gerät und Sensoren selbst an. Zählerstände sind als <code>total_increasing</code> gekennzeichnet und eignen sich für das Energie-Dashboard und Verbrauchszähler (Utility Meter). Zusatzwerte stehen in <code>meter/&lt;ID&gt;/extra</code>, darunter <code>battery_low</code> (Statusbyte oder Batterieflag des Herstellers) und, wenn das Gerät sie sendet, Batterie in Prozent, Restlaufzeit und Spannung.</p>
     <p>Für das Gerät selbst gibt es die Update-Entität „Firmware“ (<code>update</code>, Zustand in <code>wmbusscope/&lt;MAC&gt;/update</code>). Sie zeigt eine neue Version an, wenn das Online-Update eine gefunden hat, und „Installieren“ in Home Assistant startet es über <code>update/install</code>.</p>
@@ -2538,8 +2918,8 @@ async function renderHelp() {
     <p class="small muted">Beispiel QUNDIS Q water 5.5 (Datenblatt): C-Mode Walk-by alle 112 s (08–18 Uhr), AMR alle 450 s ganztägig; S-Mode AMR alle 4 h. Die tatsächliche Konfiguration hängt vom Zähler ab.</p>`)}
   ${sec('h-api', 'API', `<p>REST unter <code>/api/v1</code>. ${S.tokenAuth ? 'Im Modus „Offen im WLAN“ ohne Anmeldung; geschützte Aktionen und der Modus „Token erforderlich“ verlangen <code>Authorization: Bearer &lt;Token&gt;</code>.' : 'Ohne Anmeldung (Token-Prüfung in dieser Firmware abgeschaltet).'} Maschinenlesbare Beschreibung: <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>. Live-Ereignisse über WebSocket <code>/ws/live</code> mit Einmal-Ticket aus <code>POST /api/v1/ws/ticket</code>.</p>
     <p class="small muted">Zusätzlich gibt es über USB (115200 Baud) einen zeilenweisen JSON-Kanal. Das Kommandozeilenwerkzeug <code>tools/wmbusscope.py</code> im Quellcode nutzt beide Wege.</p>`)}
-  ${sec('h-usb', 'Update und Wiederherstellung', `<p><b>Update über die Weboberfläche:</b> Unter <a href="#/system">System</a> im Abschnitt „Firmware-Update“ die Datei <code>wmbusscope-…-&lt;board&gt;-firmware.bin</code> aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a> wählen. Sie enthält Firmware und Weboberfläche. Die Seite prüft vorab, ob die Datei zum Board passt, das Gerät prüft sie beim Empfang noch einmal vollständig. Während des Updates ruht der Funkempfang etwa eine Minute, danach startet das Gerät neu. Die neue Version muss eine Minute mit funktionierendem Funkchip laufen; stürzt sie vorher ab, startet das Gerät wieder mit der vorherigen Version. Einstellungen und Zähler bleiben erhalten. Eine Signaturprüfung gibt es nicht, deshalb nur Dateien aus den Releases oder eigene Builds verwenden. Versionen vor 1.0.0-beta.7 lassen sich nur über USB installieren.</p>
-    <p><b>Online-Update:</b> Das Gerät sucht alle 12 Stunden auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a> nach einer neuen Version, die erste Suche ein paar Minuten nach dem Verbinden mit dem WLAN. Gibt es eine, steht das unter System, auf der Systemseite des Displays und in Home Assistant (Entität „Firmware“, mit Knopf zum Installieren). Installiert wird nur auf Klick. Wer möchte, schaltet „Selbst installieren“ ein: Dann installiert das Gerät eine neue Version zur gewählten Stunde, nur mit gültiger Uhrzeit und nie eine Version, die schon einmal zurückgenommen wurde. Der Download läuft über HTTPS mit Prüfung des Zertifikats, das Gerät vergleicht die Datei mit der Prüfsumme aus dem Release und prüft danach dasselbe wie beim Update aus einer Datei. „Auch Beta-Versionen“ bietet Vorabversionen an. Die Suche lässt sich ausschalten; ohne Internetzugang läuft alles andere normal weiter. Bei jeder Suche sieht GitHub die IP-Adresse des Internetanschlusses.</p>
+  ${sec('h-usb', 'Update und Wiederherstellung', `<p><b>Update über die Weboberfläche:</b> Unter <a href="#/update">Firmware-Update</a> die Datei <code>wmbusscope-…-&lt;board&gt;-firmware.bin</code> aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a> wählen. Sie enthält Firmware und Weboberfläche. Die Seite prüft vorab, ob die Datei zum Board passt, das Gerät prüft sie beim Empfang noch einmal vollständig. Während des Updates ruht der Funkempfang etwa eine Minute, danach startet das Gerät neu. Die neue Version muss eine Minute mit funktionierendem Funkchip laufen; stürzt sie vorher ab, startet das Gerät wieder mit der vorherigen Version. Einstellungen und Zähler bleiben erhalten. Eine Signaturprüfung gibt es nicht, deshalb nur Dateien aus den Releases oder eigene Builds verwenden. Versionen vor 1.0.0-beta.7 lassen sich nur über USB installieren.</p>
+    <p><b>Online-Update:</b> Das Gerät sucht alle 12 Stunden auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a> nach einer neuen Version, die erste Suche ein paar Minuten nach dem Verbinden mit dem WLAN. Gibt es eine, steht das unter Firmware-Update und unter System, auf der Systemseite des Displays und in Home Assistant (Entität „Firmware“, mit Knopf zum Installieren). Installiert wird nur auf Klick. Wer möchte, schaltet „Selbst installieren“ ein: Dann installiert das Gerät eine neue Version zur gewählten Stunde, nur mit gültiger Uhrzeit und nie eine Version, die schon einmal zurückgenommen wurde. Der Download läuft über HTTPS mit Prüfung des Zertifikats, das Gerät vergleicht die Datei mit der Prüfsumme aus dem Release und prüft danach dasselbe wie beim Update aus einer Datei. „Auch Beta-Versionen“ bietet Vorabversionen an. Die Suche lässt sich ausschalten; ohne Internetzugang läuft alles andere normal weiter. Bei jeder Suche sieht GitHub die IP-Adresse des Internetanschlusses.</p>
     <p><b>Online-Update über den Browser:</b> Für eine HTTPS-Verbindung braucht das Gerät rund 64 KB freien Arbeitsspeicher. Boards mit klassischem ESP32 ohne PSRAM haben das oft nicht. Dann suchen und laden nicht das Gerät, sondern dein Browser: „Über diesen Browser suchen“ fragt die Installationsseite ab, „über den Browser installieren“ lädt die Firmware und spielt sie ein wie eine Datei. Derselbe Knopf erscheint, wenn die Suche des Geräts fehlschlägt, etwa weil das Gerät in einem Netz ohne Internetzugang hängt. Automatische Suche, automatische Installation und die Anzeige in Home Assistant gibt es auf diesem Weg nicht.</p>
     <p><b>Über USB</b> geht es immer, auch wenn das Gerät nicht mehr im WLAN erreichbar ist:</p>
     <pre class="hex">python tools/wmbusscope.py ports
@@ -2852,8 +3232,21 @@ async function refreshDisplayState() {
     ${d.config.button_gpio >= 0 ? `<dt>Taste</dt><dd>${d.button.pressed ? pill('gedrückt', 'ok') : 'nicht gedrückt'} <span class="small muted">${fmtNum(d.button.presses)}× seit Start</span></dd>` : ''}</dl>`;
 }
 
+/* ---------- stacked tables (1.0.0-beta.8) ----------
+   On phones a table.stack shows one card per row; each cell gets its column
+   title as data-l (drawn by CSS), so the templates stay plain tables. */
+function labelStackTables() {
+  document.querySelectorAll('#view table.stack').forEach((t) => {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.replace(/[▲▼]/g, '').trim());
+    t.querySelectorAll('tbody tr').forEach((tr) => [...tr.children].forEach((td, i) => { if (heads[i] && !td.hasAttribute('data-l')) td.setAttribute('data-l', heads[i]); }));
+  });
+}
+let stackQueued = false;
+new MutationObserver(() => { if (stackQueued) return; stackQueued = true; queueMicrotask(() => { stackQueued = false; labelStackTables(); }); })
+  .observe($('#view'), { childList: true, subtree: true });
+
 /* ---------- menu ---------- */
-const mobile = () => matchMedia('(max-width: 760px)').matches;
+const mobile = () => matchMedia('(max-width: 900px)').matches;  // drawer menu + tab bar (phones, tablets upright)
 function openMenu() { $('#nav').classList.add('open'); $('#backdrop').hidden = false; $('#menu-btn').setAttribute('aria-expanded', 'true'); }
 function closeMenu() { $('#nav').classList.remove('open'); $('#backdrop').hidden = true; $('#menu-btn').setAttribute('aria-expanded', 'false'); }
 function toggleMenu() {

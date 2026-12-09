@@ -2,6 +2,29 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## Unveröffentlicht
+
+Neu ist ein Bereich für die Kosten der eigenen Zähler. Menü, Systemseite und die Ansicht auf Handy und Tablet sind
+neu geordnet.
+
+* Neu: Seite „Kosten“. Je eigenem Zähler den Tarif eintragen: Preis je Einheit (bei Wasser auch Abwasser),
+  Grundgebühr, Preisänderungen mit Datum, Abschlag, Beginn des Abrechnungsjahres, Zählerstand zu Beginn und bei Gas die
+  Umrechnung von m³ in kWh. Die Seite zeigt Kosten heute, im Monat und im Vormonat, den Durchschnitt je Tag, den
+  Vergleich mit Vormonat und Vorjahresmonat, ein Diagramm über 30 Tage oder 12 Monate sowie für das Abrechnungsjahr
+  Kosten bisher, Prognose und die voraussichtliche Erstattung oder Nachzahlung. Bei mehreren Zählern gibt es Summen.
+  Gespeichert werden nur die Tarife (NVS `ms_cost`, API `/api/v1/costs`), gerechnet wird im Browser aus dem Verlauf
+  (D62).
+* Neu geordnetes Menü: Gruppe „Zähler und Verbrauch“ mit Eigene Zähler, Verbrauch, Kosten und Geräte in Reichweite.
+  Menüeintrag und Seitentitel heißen gleich („Verlauf“ heißt jetzt „Verbrauch“, „Analyse“ „Empfangsanalyse“).
+* Handy und Tablet: Bis 900 px Breite klappt das Menü aus, unten stehen Übersicht, Zähler, Verbrauch, Kosten und
+  „Mehr“. Tabellen werden auf dem Handy zu Karten statt seitlich aus dem Bild zu laufen. Kacheln stehen nicht mehr
+  einzeln in einer neuen Zeile, Werte mit Einheit brechen nicht mehr um.
+* Systemseite in Übersicht, Diagnose und Protokoll geteilt, kürzere Werte, Stack je Task als kompakte Liste,
+  Funktionen aufklappbar. Das Firmware-Update ist eine eigene Seite im Menü.
+* „Eigene Zähler“ zeigt zuerst die Liste, „Zähler hinzufügen“ ist aufklappbar.
+* Live-Telegramme zeigen den Zählernamen und bei Telegrammen von heute nur die Uhrzeit.
+* Der Decoder Diehl IZAR hat in der Weboberfläche jetzt einen Namen statt der internen Kennung.
+
 ## 1.0.0-beta.7 (2026-12-09)
 
 Schwerpunkt sind Updates ohne USB. Dazu kommen der LILYGO T-Beam, Akkuwerte, Mesh-WLAN und Diehl IZAR.

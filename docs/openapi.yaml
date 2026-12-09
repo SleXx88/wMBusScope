@@ -34,6 +34,29 @@ components:
       type: http
       scheme: bearer
   schemas:
+    MeterTariff:
+      type: object
+      properties:
+        clear: {type: boolean, description: "remove the tariff of this meter"}
+        enabled: {type: boolean, default: true}
+        tariffs:
+          type: array
+          minItems: 1
+          maxItems: 4
+          items:
+            type: object
+            required: [price]
+            properties:
+              from: {type: string, description: "YYYY-MM-DD, empty only for the first period; sorted ascending"}
+              price: {type: number, minimum: 0, maximum: 1000, description: "per billed unit (e.g. water per m3, electricity per kWh)"}
+              extra: {type: number, minimum: 0, maximum: 1000, description: "second price per billed unit, e.g. sewage per m3"}
+              base: {type: number, minimum: 0, maximum: 10000, description: "fixed fee per month"}
+        factor: {type: number, minimum: 0.0001, maximum: 1000, default: 1, description: "meter unit -> billed unit, e.g. gas m3 -> kWh (calorific value x Z-number)"}
+        billing_unit: {type: string, maxLength: 8}
+        advance: {type: number, minimum: 0, maximum: 100000, description: "advance payment per month"}
+        period_start: {type: string, default: "01-01", description: "start of the billing year, MM-DD"}
+        start_reading: {type: number, nullable: true, description: "meter reading at the start of the current billing year"}
+        provider: {type: string, maxLength: 40}
     MailConfig:
       type: object
       description: "Flat fields; omitted fields stay unchanged"
@@ -480,6 +503,24 @@ paths:
         - {name: meter_id, in: query, required: true, schema: {type: string}}
         - {name: resolution, in: query, schema: {type: string, enum: [hour, day, month], default: day}}
         - {name: count, in: query, schema: {type: integer}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /costs:
+    get: {summary: "Tariffs of the own meters (D62, NVS ms_cost): currency, max_tariffs and meters.<id> with enabled, tariffs[] (from YYYY-MM-DD or empty, price and extra per billed unit, base per month), factor (meter unit -> billed unit), billing_unit, advance per month, period_start MM-DD, start_reading (reading at the start of the billing year or null), provider. Costs and statistics are computed by the client from /history and /meters.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Change the currency (written to NVS only on this request)"
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [currency], properties: {currency: {type: string, pattern: '^[A-Z]{3}$', example: EUR}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /costs/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    put:
+      summary: "Store the tariff of one own meter (validated, canonical JSON in NVS). {clear: true} removes it. Removing the meter removes its tariff."
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MeterTariff'}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /captures:
     get: {summary: "Same as /storage/files: the continuous SD logging replaces separate captures", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}

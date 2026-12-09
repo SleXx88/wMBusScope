@@ -42,9 +42,10 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 * Dekodierung nach EN 13757-3 (OMS) sowie eigene Decoder für QUNDIS Q water, Q heat und Q caloric, Techem MK Radio 3 und 4, Techem FHKV data III, Ei Electronics Ei6500 Rauchwarnmelder und Diehl/Sappel IZAR (PRIOS)
 * AES-128 (OMS Security Mode 5 und die ELL-Verschlüsselung von z. B. Kamstrup) mit dem Schlüssel, den du von deinem Messdienst bekommst. Der Schlüssel wird nur geschrieben und nie wieder ausgegeben.
 
-**Verlauf und Auswertung**
+**Verbrauch und Kosten**
 * Aufzeichnung der eigenen Telegramme auf SD Karte (T3) oder im internen Flash (Heltec V4), mit Tageswerten und Verbrauchsverlauf über Tage, Monate und Jahre
 * Verbrauch heute, gestern, diese Woche und diesen Monat, auch direkt auf dem Display
+* Kosten je Zähler aus dem eigenen Tarif (Preis, Abwasser, Grundgebühr, Preisänderungen, Abschlag): Kosten je Tag und Monat, Vergleich mit Vormonat und Vorjahr, Prognose für das Abrechnungsjahr und voraussichtliche Erstattung oder Nachzahlung
 * Export als CSV und JSONL
 
 **Geräte in Reichweite**
@@ -53,7 +54,7 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 * Diese Liste liegt nur im Arbeitsspeicher, wird nirgends gespeichert und nicht weitergegeben (mehr dazu unter Datenschutz).
 
 **Anbindung**
-* Weboberfläche für PC und Handy, komplett auf dem Gerät, ohne externe Dateien
+* Weboberfläche für PC, Tablet und Handy (Menü unten auf dem Handy, Tabellen als Karten), komplett auf dem Gerät, ohne externe Dateien
 * MQTT mit Home Assistant Discovery: Zählerstand als Wasserzähler mit `total_increasing`, passend für das Energie Dashboard
 * REST API unter `/api/v1` mit OpenAPI Beschreibung, WebSocket für Live Daten
 * Kommandozeilenwerkzeug für USB und Netzwerk (`tools/wmbusscope.py`)
@@ -208,7 +209,7 @@ Mit Safari sowie auf iPhone und iPad geht die Installation nicht. Auf Android so
 
 ### Update über die Weboberfläche
 
-Ab 1.0.0-beta.7 geht ein Update auch ohne USB: Unter **System > Firmware-Update** die Datei `…-firmware.bin` für dein Board aus den [Releases](https://github.com/SleXx88/wMBusScope/releases) wählen und installieren. Die Seite prüft vorher, ob die Datei passt. Der Funkempfang ruht dabei etwa eine Minute, danach startet das Gerät neu. Startet die neue Version nicht sauber, kehrt das Gerät von selbst zur vorherigen zurück. Mit dem Kommandozeilenwerkzeug geht es auch:
+Ab 1.0.0-beta.7 geht ein Update auch ohne USB: Unter **Firmware-Update** (Menü System) die Datei `…-firmware.bin` für dein Board aus den [Releases](https://github.com/SleXx88/wMBusScope/releases) wählen und installieren. Die Seite prüft vorher, ob die Datei passt. Der Funkempfang ruht dabei etwa eine Minute, danach startet das Gerät neu. Startet die neue Version nicht sauber, kehrt das Gerät von selbst zur vorherigen zurück. Mit dem Kommandozeilenwerkzeug geht es auch:
 ```
 python tools/wmbusscope.py update --host 192.168.x.y --file wmbusscope-<version>-heltec-v4-firmware.bin
 ```
@@ -216,7 +217,7 @@ Die Datei wird nicht auf eine Signatur geprüft. Nimm deshalb nur Dateien aus de
 
 ### Online-Update
 
-Ab 1.0.0-beta.7 sucht das Gerät alle 12 Stunden selbst nach einer neuen Version. Es fragt dazu die Datei `update.json` auf der [Installationsseite](https://slexx88.github.io/wMBusScope/) ab. Eine neue Version erscheint unter **System > Firmware-Update**, auf der Systemseite des Displays und in Home Assistant als Update-Entität „Firmware“. Installiert wird sie mit einem Klick, in der Weboberfläche oder in Home Assistant. Wer möchte, lässt das Gerät neue Versionen zu einer festen Stunde in der Nacht selbst installieren. Das passiert nur mit gültiger Uhrzeit und nie mit einer Version, die schon einmal zurückgenommen wurde.
+Ab 1.0.0-beta.7 sucht das Gerät alle 12 Stunden selbst nach einer neuen Version. Es fragt dazu die Datei `update.json` auf der [Installationsseite](https://slexx88.github.io/wMBusScope/) ab. Eine neue Version erscheint unter **Firmware-Update**, auf der Systemseite des Displays und in Home Assistant als Update-Entität „Firmware“. Installiert wird sie mit einem Klick, in der Weboberfläche oder in Home Assistant. Wer möchte, lässt das Gerät neue Versionen zu einer festen Stunde in der Nacht selbst installieren. Das passiert nur mit gültiger Uhrzeit und nie mit einer Version, die schon einmal zurückgenommen wurde.
 
 * Der Download läuft über HTTPS mit Prüfung des Zertifikats. Das Gerät vergleicht Größe und SHA-256 mit `update.json` und prüft danach dasselbe wie beim Update aus einer Datei.
 * Eine Signatur gibt es auch hier nicht. Wer das GitHub-Konto übernähme, könnte eine eigene Firmware verteilen.

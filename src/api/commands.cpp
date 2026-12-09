@@ -40,6 +40,7 @@
 #include "wmbus_flags.h"
 #include "wmbus_values.h"
 #include "core/resource_plan.h"
+#include "costs/costs.h"
 
 namespace api {
 
@@ -1464,6 +1465,30 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     const CmdError e = meterResult(scanner::metersRemove(argStr(args, "id")));
     if (e.code) return e;
     data["removed"] = argStr(args, "id");
+    costs::forget(argStr(args, "id"));  // its tariff goes with it
+    return {};
+  }
+  // Tariffs of own meters (D62). The costs themselves are computed in the browser.
+  if (!strcmp(cmd, "costs") || !strcmp(cmd, "costs_set")) {
+    const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
+    char ids[scanner::kMaxMeters][9];
+    for (size_t i = 0; i < n; ++i) strlcpy(ids[i], g_meter_snap[i].cfg.id, sizeof(ids[i]));
+    if (!strcmp(cmd, "costs_set")) {
+      const char* mid = argStr(args, "id");
+      if (mid && *mid) {
+        char id[9];
+        if (!scanner::normaliseMeterId(mid, id)) return err("invalid_argument", "meter id");
+        bool own = false;
+        for (size_t i = 0; i < n && !own; ++i) own = !strcmp(ids[i], id);
+        if (!own) return err("not_found", "not an own meter");
+        const costs::Result r = costs::applyMeter(id, args, data);
+        if (r.code) return err(r.code, r.message);
+        return {};
+      }
+      const costs::Result r = costs::applyGlobal(args);
+      if (r.code) return err(r.code, r.message);
+    }
+    costs::fill(data, ids, n);
     return {};
   }
   if (!strcmp(cmd, "meters_rename")) {
@@ -1547,7 +1572,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
                           "display_action", "display_scan", "led", "led_set", "led_action", "power", "hardware",
                           "hardware_set", "hardware_test", "hardware_discard", "hardware_reset", "hardware_sd_set",
                           "storage_set", "storage_action",
-                          "storage_format", "storage_files", "history", "mail", "mail_set", "mail_test", "mail_send",
+                          "storage_format", "storage_files", "history", "costs", "costs_set", "mail", "mail_set", "mail_test", "mail_send",
                           "meter_key_set", "meter_key_clear", "catalog", "catalog_manufacturers", "catalog_families",
                           "catalog_lookup", "help"})
       a.add(c);

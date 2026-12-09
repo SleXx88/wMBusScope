@@ -47,6 +47,8 @@ window.addEventListener('load',function(){if(!window.msFail)try{sessionStorage.r
     <symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9z"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l2 2M14 9l2 2"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7"/></symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.6A4 4 0 1 0 15.5 15.4M7 10.5h6M7 13.5h6"/></symbol>
+    <symbol id="i-upd" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></symbol>
   </defs>
 </svg>
@@ -57,23 +59,25 @@ window.addEventListener('load',function(){if(!window.msFail)try{sessionStorage.r
       <span class="brand-text">wMBusScope<small id="nav-board">wM-Bus-Empfänger</small></span>
       <button class="icon-btn nav-close" id="nav-close" aria-label="Menü schließen"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
-    <div class="nav-group">Übersicht</div>
     <a href="#/dashboard"><svg class="i"><use href="#i-dash"/></svg>Dashboard</a>
+    <div class="nav-group">Zähler und Verbrauch</div>
     <a href="#/meters"><svg class="i"><use href="#i-meter"/></svg>Eigene Zähler</a>
-    <a href="#/history"><svg class="i"><use href="#i-chart"/></svg>Verlauf</a>
+    <a href="#/history"><svg class="i"><use href="#i-chart"/></svg>Verbrauch</a>
+    <a href="#/costs"><svg class="i"><use href="#i-coin"/></svg>Kosten</a>
     <a href="#/devices"><svg class="i"><use href="#i-devices"/></svg>Geräte in Reichweite</a>
     <div class="nav-group">Empfang</div>
     <a href="#/telegrams"><svg class="i"><use href="#i-list"/></svg>Live-Telegramme</a>
-    <a href="#/stats"><svg class="i"><use href="#i-stats"/></svg>Analyse</a>
+    <a href="#/stats"><svg class="i"><use href="#i-stats"/></svg>Empfangsanalyse</a>
     <a href="#/radio"><svg class="i"><use href="#i-radio"/></svg>Funk</a>
     <div class="nav-group">Einstellungen</div>
     <a href="#/network"><svg class="i"><use href="#i-wifi"/></svg>Netzwerk</a>
     <a href="#/mqtt"><svg class="i"><use href="#i-home"/></svg>MQTT / Home Assistant</a>
-    <a href="#/mail"><svg class="i"><use href="#i-mail"/></svg>E-Mail</a>
+    <a href="#/mail"><svg class="i"><use href="#i-mail"/></svg>E-Mail-Berichte</a>
     <a href="#/display"><svg class="i"><use href="#i-screen"/></svg>Display und LED</a>
     <a href="#/captures"><svg class="i"><use href="#i-disk"/></svg>Aufzeichnung</a>
     <div class="nav-group">System</div>
     <a href="#/system"><svg class="i"><use href="#i-cpu"/></svg>System</a>
+    <a href="#/update"><svg class="i"><use href="#i-upd"/></svg>Firmware-Update</a>
     <a href="#/compat"><svg class="i"><use href="#i-book"/></svg>Kompatibilität</a>
     <a href="#/help"><svg class="i"><use href="#i-help"/></svg>Hilfe</a>
     <a href="#/info"><svg class="i"><use href="#i-info"/></svg>Info</a>
@@ -96,8 +100,8 @@ window.addEventListener('load',function(){if(!window.msFail)try{sessionStorage.r
 <nav class="tabbar" id="tabbar" aria-label="Schnellnavigation">
   <a href="#/dashboard"><svg class="i"><use href="#i-dash"/></svg><span>Übersicht</span></a>
   <a href="#/meters"><svg class="i"><use href="#i-meter"/></svg><span>Zähler</span></a>
-  <a href="#/telegrams"><svg class="i"><use href="#i-list"/></svg><span>Telegramme</span></a>
-  <a href="#/devices"><svg class="i"><use href="#i-devices"/></svg><span>Geräte</span></a>
+  <a href="#/history"><svg class="i"><use href="#i-chart"/></svg><span>Verbrauch</span></a>
+  <a href="#/costs"><svg class="i"><use href="#i-coin"/></svg><span>Kosten</span></a>
   <button id="tab-more" aria-controls="nav"><svg class="i"><use href="#i-more"/></svg><span>Mehr</span></button>
 </nav>
 <!-- app.js only after this page has arrived completely (0.9.17): on boards without PSRAM two file

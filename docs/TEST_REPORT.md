@@ -1957,3 +1957,29 @@ probeweise lokal erzeugt (`update.json` mit 15 Boards).
 
 Das Primärgerät (Heltec V4 mit MQTT) ist nicht aktualisiert. Das Online-Update gegen GitHub Pages lässt sich erst
 nach der Veröffentlichung prüfen.
+
+## 2026-12-10 – Kosten, Menü und Ansicht auf Handy, Tablet und Computer (unveröffentlicht, D62)
+
+Gebaut für Heltec V4 und LILYGO T3 V1.6 (beide ohne Fehler), per Datei-Update über das Netz auf dem Test-Heltec-V4.
+
+* **Durchsicht aller Seiten** mit Edge (Playwright) bei 390 × 844 (Handy), 820 × 1180 (Tablet) und 1366 × 900
+  (Computer), vor und nach dem Umbau, jeweils mit Prüfung auf seitlichen Überlauf. Vorher: Tablet mit festem Menü und
+  Kacheln 3 + 1, Tabellen auf dem Handy seitlich abgeschnitten, Systemseite auf dem Handy 5 392 px hoch, Werte mit
+  Einheit umgebrochen, auf dem Tablet Überlauf unter „Eigene Zähler“. Nachher: kein Überlauf, Systemseite 1 327 px,
+  Diagnose 1 395 px, Geräteliste mit 10 Geräten als Karten.
+* **Kosten-API:** Tarif mit zwei Preiszeiträumen gespeichert und wieder gelesen; ungültiges Datum (`2026-13-01`)
+  abgelehnt (`invalid_argument`), Tarif für eine fremde Nummer abgelehnt (`not_found`). Ein Fehler beim Ausgeben der
+  Zähler-ID (Zeichensalat, Seite meldete „Antwort unvollständig“) wurde dabei gefunden und behoben.
+* **Rechnung über den Zählerstand** auf dem Gerät nachgerechnet: 0,978 m³ × 5,40 €/m³ + Grundgebühr 9 € × 12 / 365 ×
+  344 Tage = 107,07 €, Prognose 113,60 €, Abschläge 360 €, Erstattung 246,40 €, wie angezeigt.
+* **Rechnung über den Verlauf** mit erzeugten Tages- und Monatswerten in Node nachgerechnet (heute, Ø je Tag bei
+  Preiswechsel, laufender Monat mit anteiliger Grundgebühr, Vormonat, Vorjahresmonat, Abrechnungsjahr aus
+  Monatswerten, Prognose mit altem Preis für die Vergangenheit und neuem für den Rest, Abschläge, Abrechnungsbeginn
+  1. Juli und 15. Dezember). Dabei korrigiert: Die Prognose rechnete anfangs das ganze Jahr zum heutigen Preis.
+* **Tarif-Editor im Browser** (Handygröße) automatisiert: Preise mit Komma eingegeben, Preisänderung ergänzt,
+  Abschlag und Beginn 1. Juli gewählt, gespeichert, per API geprüft und wieder entfernt; keine Skriptfehler. Dabei
+  behoben: Beim Hinzufügen einer Preiszeile gingen getippte Werte mit Komma verloren.
+
+**Nicht geprüft:** Kosten aus echten Tages- und Monatswerten (das Testgerät hat noch keinen Verlauf), Entfernen eines
+Zählers mit Tarif (Zähler des Nutzers nicht angetastet), Boards ohne PSRAM im Browser, helles Design.
+Der Test-V4 hat beim ersten Zähler weiter den Beispieltarif „Test“.

@@ -1601,3 +1601,56 @@ Hinweis nötig, und es gibt keine wiederkehrenden Warnungen.
   Testtelegrammen von wmbusmeters: 6 von 6 Hauptwerten stimmen, dazu Einzelwerte in `test_diehl_izar`.
 - **Nicht umgesetzt:** PRIOS-Telegramme mit CI B1–B3 (PRIOS_SCR) werden erkannt, aber nicht gelesen, dafür
   gibt es keine Testtelegramme. Nicht auf echter Hardware geprüft.
+
+## D62 – Kosten je Zähler und neue Menüstruktur (2026-12-10, Nutzerwunsch)
+
+**Wunsch:** Kosten der eigenen Zähler ermitteln, mit Werten, die der Nutzer selbst einträgt, und mit Statistik. Dazu
+eine übersichtlichere Systemseite und ein Menü, das auf Handy, Tablet und Computer gleich gut funktioniert.
+
+**Kosten – was der Nutzer einträgt (je eigenem Zähler):**
+
+- Preis je abgerechneter Einheit und ein zweiter Preis je Einheit (bei Wasser das Abwasser, sonst frei, z. B. Abgaben),
+  Grundgebühr je Monat. Bis zu vier Preiszeiträume mit „gültig ab“, damit eine Preisänderung ältere Tage nicht
+  verfälscht.
+- Umrechnung von der Zählereinheit in die abgerechnete Einheit (Gas: m³ in kWh über Brennwert × Zustandszahl) und
+  deren Name.
+- Monatlicher Abschlag, Beginn des Abrechnungsjahres (Tag und Monat, nicht der 29. Februar), Zählerstand zu Beginn des
+  Abrechnungsjahres (optional, per Knopf aus dem Stichtagswert des Zählers übernehmbar) und der Name des Versorgers.
+- Währung für alle Zähler (ISO-Code, Standard EUR).
+
+**Statistik:** Kosten heute, im laufenden Monat, im Vormonat, Durchschnitt je Tag über die letzten 30 vollen Tage,
+Vergleich je Tag mit Vormonat und Vorjahresmonat, Diagramm über 30 Tage oder 12 Monate. Für das Abrechnungsjahr
+Verbrauch und Kosten bisher, Prognose für das ganze Jahr (bisher plus Durchschnitt je Tag für den Rest), Abschläge
+bisher und die voraussichtliche Erstattung oder Nachzahlung. Bei mehreren Zählern zusätzlich Summen. Alle Beträge
+enthalten die Grundgebühr anteilig (Monatsbetrag × 12 / 365 je Tag), damit sich Tage, Monate und Jahr addieren lassen.
+
+**Umsetzung:**
+
+- Die Firmware speichert nur die Tarife (NVS-Namensraum `ms_cost`, je Zähler ein geprüfter JSON-Text bis 700 Byte,
+  dazu die Währung). Geschrieben wird nur beim Speichern; wird ein Zähler entfernt, verschwindet sein Tarif. API:
+  `GET /costs`, `PUT /costs` (Währung), `PUT /costs/{id}` (Tarif, `{clear: true}` löscht), seriell `costs` und
+  `costs_set`. Tarife gibt es nur für eingetragene Zähler (D10).
+- Gerechnet wird im Browser aus `GET /history` (Tage und Monate) und dem aktuellen Zählerstand. Die Firmware braucht
+  keine Kosten (kein MQTT, kein Display), und Rechnen im Browser kostet den ESP32 weder Zeit noch Speicher.
+- Ohne Aufzeichnung (kein Verlauf) rechnet die Seite nur mit Zählerstand jetzt minus Stand zu Beginn des
+  Abrechnungsjahres.
+- **Grenzen:** Schätzung aus den Funkdaten, keine Abrechnung. Tage ohne Empfang werden nicht geschätzt, ihr Verbrauch
+  fällt auf den nächsten Tag mit Empfang (wie im Verlauf). Monate rechnen mit dem Preis zur Monatsmitte.
+  Heizkostenverteiler zählen Einheiten; der Preis je Einheit kommt aus der letzten Abrechnung und bleibt ungenau.
+  Kosten gehen nicht an MQTT oder E-Mail, das wäre ein späterer Schritt.
+
+**Menü und Seiten:**
+
+- Gruppen: Dashboard, „Zähler und Verbrauch“ (Eigene Zähler, Verbrauch, Kosten, Geräte in Reichweite), Empfang
+  (Live-Telegramme, Empfangsanalyse, Funk), Einstellungen, System (System, Firmware-Update, Kompatibilität, Hilfe,
+  Info). Menüeintrag und Seitentitel heißen jetzt gleich.
+- Bis 900 px Breite (Handy und hochkant gehaltenes Tablet) ist das Menü eine ausklappbare Leiste, unten stehen
+  Übersicht, Zähler, Verbrauch, Kosten und „Mehr“. „Mehr“ leuchtet, wenn die offene Seite nur im Menü steht. Vorher
+  lag die Grenze bei 760 px, auf dem Tablet blieb neben dem festen Menü zu wenig Platz.
+- Tabellen (Eigene Zähler, Geräte, Telegramme) werden auf dem Handy zu Karten, eine je Zeile, mit dem Spaltentitel
+  über jedem Wert, statt seitlich aus dem Bild zu laufen.
+- Systemseite mit drei Unterseiten: Übersicht (Gerät, Hardware, Arbeitsspeicher, Stromversorgung, Aktionen, Zugriff),
+  Diagnose (Speicherdetails, Stack je Task, Speicherplan, Funktionen aufklappbar) und Protokoll. Das Firmware-Update
+  ist eine eigene Seite. Auf dem Handy ist die Übersicht damit etwa 1 300 statt 5 400 Pixel hoch.
+- „Eigene Zähler“ zeigt zuerst die Liste, „Zähler hinzufügen“ ist aufklappbar (offen, solange kein Zähler eingetragen
+  ist).
