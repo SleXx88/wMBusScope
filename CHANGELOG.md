@@ -2,7 +2,9 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
-## Noch nicht veröffentlicht
+## 1.0.0-beta.7 (2026-12-09)
+
+Schwerpunkt sind Updates ohne USB. Dazu kommen der LILYGO T-Beam, Akkuwerte, Mesh-WLAN und Diehl IZAR.
 
 * Neu: Firmware-Update über die Weboberfläche (System > Firmware-Update) und mit `tools/wmbusscope.py update`. Die
   Datei `…-firmware.bin` wird vor dem Senden im Browser und beim Empfang im Gerät geprüft (Chip, Board, Prüfsumme).

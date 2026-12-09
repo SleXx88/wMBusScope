@@ -17,7 +17,7 @@ wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip oder
 
 Alles läuft lokal auf dem kleinen Board. Es gibt keine Cloud, kein Konto und keine App. Das Board sendet nichts auf 868 MHz, es empfängt nur.
 
-Aktuelle Version: **1.0.0-beta.6**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
+Aktuelle Version: **1.0.0-beta.7**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
 
 **[Direkt im Browser installieren](https://slexx88.github.io/wMBusScope/)**, ohne Python und ohne eigenen Build.
 
@@ -39,7 +39,7 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 **Eigene Zähler**
 * Bis zu 8 eigene Zähler, eingetragen über die achtstellige Nummer vom Typenschild oder per Klick aus der Liste der Geräte in Reichweite
 * Zählerstand, Empfangsstatistik, Signalstärke, Sendeintervalle und die letzten Telegramme mit allen Feldern
-* Dekodierung nach EN 13757-3 (OMS) sowie eigene Decoder für QUNDIS Q water, Q heat und Q caloric, Techem MK Radio 3 und 4, Techem FHKV data III und Ei Electronics Ei6500 Rauchwarnmelder
+* Dekodierung nach EN 13757-3 (OMS) sowie eigene Decoder für QUNDIS Q water, Q heat und Q caloric, Techem MK Radio 3 und 4, Techem FHKV data III, Ei Electronics Ei6500 Rauchwarnmelder und Diehl/Sappel IZAR (PRIOS)
 * AES-128 (OMS Security Mode 5 und die ELL-Verschlüsselung von z. B. Kamstrup) mit dem Schlüssel, den du von deinem Messdienst bekommst. Der Schlüssel wird nur geschrieben und nie wieder ausgegeben.
 
 **Verlauf und Auswertung**
@@ -172,9 +172,9 @@ Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an.
 | ![Analyse](docs/screenshots/analyse.png) | ![Funk](docs/screenshots/funk.png) |
 | Empfangsstatistik und Signalverlauf | Funkprofile und Empfängereinstellungen |
 | ![Netzwerk](docs/screenshots/netzwerk.png) | ![MQTT und Home Assistant](docs/screenshots/mqtt.png) |
-| Netzwerk mit DHCP oder fester Adresse | MQTT und Home Assistant |
+| Netzwerk mit DHCP oder fester Adresse, Mesh und Repeater | MQTT und Home Assistant |
 | ![Display und LED](docs/screenshots/display.png) | ![System](docs/screenshots/system.png) |
-| Einstellungen für Display und LED | System und Diagnose |
+| Einstellungen für Display und LED | System und Diagnose mit Stromversorgung |
 | ![Kompatibilität](docs/screenshots/kompatibilitaet.png) | ![Funkmodul](docs/screenshots/funkmodul.png) |
 | Erkannte Gerätefamilien und Stand der Decoder | Funkmodul anschließen beim selbst gebauten Gerät, hier mit CC1101 |
 | ![Hilfe: Welches Profil?](docs/screenshots/hilfe-profil.png) | |

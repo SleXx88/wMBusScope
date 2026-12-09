@@ -1943,3 +1943,17 @@ Katalogtest `test_catalog` auf dem LILYGO T3 (`pio test -e t3_v1_6_sx1276 -f tes
   dem vertauschten Adressfeld wie bei wmbusmeters, Zählerstand 16,76 m³.
 
 **Nicht geprüft:** ein echter IZAR-Zähler über Funk, die Anzeige im Browser.
+
+## 2026-12-09 – 1.0.0-beta.7 auf drei Boards
+
+Release-Dateien aller 15 Boards mit `tools/make_release.py` gebaut, Installationsseite mit `tools/make_installer.py`
+probeweise lokal erzeugt (`update.json` mit 15 Boards).
+
+| Gerät | Weg | Ergebnis |
+|---|---|---|
+| Heltec V4 (Testgerät) | Datei-Update über das Netz (`wmbusscope.py update --file`) | 1,65 MB in 10 s übertragen, nach 19 s läuft beta.7, Empfang aktiv |
+| Eigenbau ESP32 mit CC1101 | Datei-Update über das Netz | 1,80 MB in 17 s, nach 27 s läuft beta.7 |
+| LILYGO T3 V1.6 | USB wie in `FLASHEN.txt` (otadata löschen, Firmware an 0x10000) | läuft beta.7, Empfang aktiv |
+
+Das Primärgerät (Heltec V4 mit MQTT) ist nicht aktualisiert. Das Online-Update gegen GitHub Pages lässt sich erst
+nach der Veröffentlichung prüfen.
