@@ -1,5 +1,7 @@
 # Hardware und Boardprofile
 
+Hier stehen Pinbelegungen und Hardwaredetails. Welche Funktionen auf welchem Board gehen (Aufzeichnung, verschlüsselte E-Mail, Online-Update, Akkuwerte, Größe der Geräteliste), zeigt die Tabelle [Was geht auf welchem Board](../README.md#was-geht-auf-welchem-board) in der README.
+
 ## Tatsächlich vorhandenes Gerät (Stand 2026-12-01)
 
 Ausgelesen per `esptool flash_id` und wMBusScope-Diagnose über USB:

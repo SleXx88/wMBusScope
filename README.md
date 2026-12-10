@@ -31,49 +31,32 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 
 ## Was das Gerät kann
 
-**Empfang**
-* Wireless M-Bus im Modus C1 (Frame A und B) und T1 gleichzeitig auf 868,95 MHz
-* CRC Prüfung, Auswertung der Kopfdaten (Hersteller, ID, Version, Gerätetyp), Erkennung der Verschlüsselung
-* Der Funkempfang hat Vorrang vor allem anderen. WLAN, Weboberfläche, MQTT oder ein langsamer Browser können ihn nicht ausbremsen, und Verluste werden gezählt statt verschwiegen.
+Die Tabelle zeigt alle Kernfunktionen auf einen Blick. Die Spalte rechts sagt, ob es sie auf jedem Board gibt. Wo ein Board etwas nicht kann, steht es genauer unter [Was geht auf welchem Board](#was-geht-auf-welchem-board).
 
-**Eigene Zähler**
-* Bis zu 8 eigene Zähler, eingetragen über die achtstellige Nummer vom Typenschild oder per Klick aus der Liste der Geräte in Reichweite
-* Zählerstand, Empfangsstatistik, Signalstärke, Sendeintervalle und die letzten Telegramme mit allen Feldern
-* Dekodierung nach EN 13757-3 (OMS) sowie eigene Decoder für QUNDIS Q water, Q heat und Q caloric, Techem MK Radio 3 und 4, Techem FHKV data III, Ei Electronics Ei6500 Rauchwarnmelder und Diehl/Sappel IZAR (PRIOS)
-* AES-128 (OMS Security Mode 5 und die ELL-Verschlüsselung von z. B. Kamstrup) mit dem Schlüssel, den du von deinem Messdienst bekommst. Der Schlüssel wird nur geschrieben und nie wieder ausgegeben.
-
-**Verbrauch und Kosten**
-* Aufzeichnung der eigenen Telegramme auf SD Karte (T3) oder im internen Flash (Heltec V4), mit Tageswerten und Verbrauchsverlauf über Tage, Monate und Jahre
-* Verbrauch heute, gestern, diese Woche und diesen Monat, auch direkt auf dem Display
-* Zählerwechsel ohne Bruch in der Historie: Jeder eigene Zähler ist eine Messstelle. Nach dem Tausch läuft der Stand mit Endstand des alten und Anfangsstand des neuen Zählers fortlaufend weiter (z. B. 128,450 m³ + 2,350 m³ = 130,800 m³), ebenso Tageswerte, Tarif, Kosten und Home Assistant. Dazu Korrekturen nach einem Rücksetzen und vom Display abgelesene Referenzstände
-* Kosten je Zähler aus dem eigenen Tarif (Preis, Abwasser, Grundgebühr, Preisänderungen, Abschlag): Kosten je Tag und Monat, Vergleich mit Vormonat und Vorjahr, Prognose für das Abrechnungsjahr und voraussichtliche Erstattung oder Nachzahlung, auch per MQTT in Home Assistant und in den E-Mail-Berichten
-* Export als CSV und JSONL
-
-**Geräte in Reichweite**
-* Liste aller empfangenen Geräte mit Hersteller, Geräteart, Modell, Verschlüsselung, Signalstärke und letzter Sichtung
-* Erkennung über einen Katalog mit 1644 Herstellerkennungen und 140 Gerätefamilien
-* Diese Liste liegt nur im Arbeitsspeicher, wird nirgends gespeichert und nicht weitergegeben (mehr dazu unter Datenschutz).
-
-**Anbindung**
-* Weboberfläche für PC, Tablet und Handy (Menü unten auf dem Handy, Tabellen als Karten), komplett auf dem Gerät, ohne externe Dateien
-* MQTT mit Home Assistant Discovery: Zählerstand als Wasserzähler mit `total_increasing`, passend für das Energie Dashboard
-* REST API unter `/api/v1` mit OpenAPI Beschreibung, WebSocket für Live Daten
-* Kommandozeilenwerkzeug für USB und Netzwerk (`tools/wmbusscope.py`)
-* E-Mail Berichte (täglich, wöchentlich, monatlich) mit Verbrauch und Kosten, dazu Warnungen, zum Beispiel bei Dauerverbrauch
-
-**Bedienung am Gerät**
-* OLED Display mit wählbaren Seiten: Übersicht, Zählerstände, Verbrauch, 7 Tage Diagramm, Funk, Netzwerk, System
-* Bei der ersten Inbetriebnahme zeigt das Display WLAN Name, Passwort und einen QR Code, mit dem sich das Handy direkt verbindet
-* Status LED, die bei jedem Telegramm eines eigenen Zählers kurz aufblitzt und Probleme durch Blinkmuster anzeigt
-* Optionaler Taster zum Blättern
-
-**Netzwerk und Betrieb**
-* WLAN als Client, als eigener Access Point oder beides, mit DHCP oder fester IPv4 Adresse
-* Neue Netzwerkeinstellungen werden zuerst getestet und müssen bestätigt werden. Klappt die Verbindung nicht, kehrt das Gerät von selbst zur letzten funktionierenden Einstellung zurück. Aussperren kann man sich damit nicht.
-* Firmware-Update über die Weboberfläche mit Prüfung der Datei und automatischer Rückkehr zur vorherigen Version, falls die neue nicht sauber startet
-* Online-Update: sucht selbst nach neuen Versionen, Installation per Klick, aus Home Assistant oder nachts automatisch (auf Boards ohne PSRAM über den Browser, siehe [Was geht auf welchem Board](#was-geht-auf-welchem-board))
-* Wiederherstellung jederzeit über USB, abgesicherter Modus nach wiederholten Abstürzen, Watchdog bleibt aktiv
-* Sicherung aller Einstellungen als Datei, auf Wunsch verschlüsselt mit AES-Schlüsseln und Passwörtern und mit Verbrauchshistorie; Wiederherstellung auch auf einem anderen Board, zum Beispiel beim Wechsel vom T3 auf einen Heltec V4
+| Bereich | Funktion | Boards |
+|---|---|---|
+| **Empfang** | Wireless M-Bus C1 (Frame A und B) und T1 gleichzeitig auf 868,95 MHz, CRC-Prüfung, Kopfdaten (Hersteller, ID, Version, Gerätetyp), Erkennung der Verschlüsselung | alle |
+| | Der Funkempfang hat Vorrang vor allem anderen. WLAN, Weboberfläche, MQTT oder ein langsamer Browser bremsen ihn nicht, Verluste werden gezählt statt verschwiegen | alle |
+| **Eigene Zähler** | Bis zu 8 eigene Zähler, eingetragen über die Nummer vom Typenschild oder per Klick aus der Geräteliste. Zählerstand, Empfangsstatistik, Signalstärke, Sendeintervalle, letzte Telegramme mit allen Feldern | alle |
+| | Dekodierung nach EN 13757-3 (OMS) und eigene Decoder für QUNDIS Q water, Q heat und Q caloric, Techem MK Radio 3 und 4, Techem FHKV data III, Ei Electronics Ei6500 und Diehl/Sappel IZAR (PRIOS) | alle |
+| | AES-128 (OMS Security Mode 5, ELL z. B. von Kamstrup) mit dem Schlüssel vom Messdienst. Der Schlüssel wird nur geschrieben und nie wieder ausgegeben | alle |
+| | **Zählerwechsel ohne Bruch:** Jeder eigene Zähler ist eine Messstelle. Nach dem Tausch läuft der Stand fortlaufend weiter (Endstand alt 128,450 m³ + neuer Zähler 2,350 m³ = 130,800 m³), ebenso Tageswerte, Tarif, Kosten und Home Assistant. Dazu Korrektur nach einem Rücksetzen und vom Display abgelesene Referenzstände *(neu, ab der nächsten Version)* | alle; Tageswerte nur mit Aufzeichnung |
+| **Verbrauch und Kosten** | Aufzeichnung der eigenen Telegramme mit Tageswerten und Verlauf über Tage, Monate und Jahre, Export als CSV und JSONL | mit SD Karte oder großem Flash |
+| | Verbrauch heute, gestern, diese Woche und diesen Monat, auch auf dem Display | mit Aufzeichnung |
+| | Kosten je Zähler aus dem eigenen Tarif (Preis, Abwasser, Grundgebühr, Preisänderungen, Abschlag): je Tag und Monat, Vergleich mit Vormonat und Vorjahr, Prognose für das Abrechnungsjahr mit voraussichtlicher Erstattung oder Nachzahlung, auch per MQTT und E-Mail | alle; je Tag und Monat nur mit Aufzeichnung |
+| **Geräte in Reichweite** | Liste aller empfangenen Geräte mit Hersteller, Geräteart, Modell, Verschlüsselung, Signalstärke und letzter Sichtung; Katalog mit 1644 Herstellerkennungen und 140 Gerätefamilien. Nur im Arbeitsspeicher, nirgends gespeichert oder weitergegeben | alle (160 oder 1000 Geräte) |
+| **Anbindung** | Weboberfläche für PC, Tablet und Handy, komplett auf dem Gerät, ohne externe Dateien | alle |
+| | MQTT mit Home Assistant Discovery, Zählerstand mit `total_increasing` für das Energie Dashboard | alle |
+| | REST API unter `/api/v1` mit OpenAPI Beschreibung, WebSocket für Live Daten, Kommandozeilenwerkzeug `tools/wmbusscope.py` für USB und Netzwerk | alle |
+| | E-Mail Berichte (täglich, wöchentlich, monatlich) mit Verbrauch und Kosten, Warnungen z. B. bei Dauerverbrauch oder ausbleibendem Empfang | alle; verschlüsselt (TLS) nicht auf jedem Board |
+| **Am Gerät** | OLED Display mit wählbaren Seiten (Übersicht, Zählerstände, Verbrauch, 7 Tage Diagramm, Funk, Netzwerk, System); bei der Einrichtung WLAN Name, Passwort und QR Code | alle mit Display (T-Beam: gesteckt oder ohne) |
+| | Status LED: blitzt bei jedem Telegramm eines eigenen Zählers, Blinkmuster bei Problemen; Taste zum Blättern | Boards mit LED bzw. Taste |
+| | Akkuwerte (Spannung, beim T-Beam auch Ladestatus) | T3 V1.x, T3-S3, Heltec V4, T-Beam |
+| **Netzwerk und Betrieb** | WLAN als Client, Access Point oder beides, DHCP oder feste IPv4. Neue Einstellungen werden getestet und müssen bestätigt werden, sonst kehrt das Gerät zur letzten funktionierenden zurück | alle |
+| | Firmware-Update über die Weboberfläche mit Prüfung der Datei und Rückkehr zur alten Version, falls die neue nicht sauber startet | alle |
+| | Online-Update: sucht neue Versionen, Installation per Klick, aus Home Assistant oder nachts automatisch | Boards mit PSRAM; sonst über den Browser |
+| | Sicherung aller Einstellungen als Datei, auf Wunsch verschlüsselt mit Schlüsseln und Passwörtern und mit Verbrauchshistorie; Wiederherstellung auch auf einem anderen Board *(neu, ab der nächsten Version)* | alle; Historie nur mit Aufzeichnung |
+| | Wiederherstellung über USB, abgesicherter Modus nach wiederholten Abstürzen, Watchdog bleibt aktiv | alle |
 
 ## Was es nicht kann
 
@@ -126,25 +109,31 @@ Ein paar Unterschiede aus der Praxis:
 
 ### Was geht auf welchem Board
 
-Funkempfang (C1, T1, S1 je nach Funkchip), Dekodierung, eigene Zähler, Weboberfläche, API, MQTT mit Home Assistant, E-Mail an einen Server im eigenen Netz, Update per Datei und die Sicherung der Einstellungen gibt es auf allen Boards. Unterschiede machen Arbeitsspeicher (PSRAM), Flash und SD Slot. Reicht der Speicher eines Boards für eine Funktion nicht, fällt nur diese Funktion weg, nicht das Board.
+**Auf jedem Board:** Funkempfang C1 und T1, Dekodierung und AES-Entschlüsselung, eigene Zähler mit Zählerwechsel, Geräte in Reichweite, Weboberfläche, REST API, WebSocket und Kommandozeilenwerkzeug, MQTT mit Home Assistant, E-Mail an einen Server im eigenen Netz, Kosten aus dem Tarif, Netzwerk mit Test und Rückfall, Update per Datei und die Sicherung der Einstellungen.
 
-| Board | Speicher | Aufzeichnung, Verbrauch, Kosten je Tag | E-Mail verschlüsselt (TLS) | Online-Update durch das Gerät | Geräteliste / Telegramme im RAM |
-|---|---|---|---|---|---|
-| Heltec V4 | ESP32-S3, 2 MB PSRAM, 16 MB Flash | ja, im internen Flash | ja | ja | 1000 / 500 |
-| LILYGO T3-S3 | ESP32-S3, 2 MB PSRAM, 4 MB Flash, SD Slot | ja, auf SD Karte | ja | ja | 1000 / 500 |
-| LILYGO T-Beam | ESP32, 8 MB PSRAM, 4 MB Flash | nein | ja | ja | 1000 / 500 |
-| Heltec V3 | ESP32-S3, kein PSRAM, 8 MB Flash | ja, im internen Flash | je nach freiem RAM¹ | je nach freiem RAM¹ | 160 / 24 |
-| Heltec V2 | ESP32, kein PSRAM, 8 MB Flash | ja, im internen Flash | nein¹ | über den Browser² | 160 / 24 |
-| LILYGO T3 V1.6 / V1.6.1, TTGO LoRa32 V2.0 | ESP32, kein PSRAM, 4 MB Flash, SD Slot | ja, auf SD Karte | nein | über den Browser² | 160 / 24 |
-| LILYGO T3 V1.3, TTGO LoRa32 V1.0, Heltec V1 | ESP32, kein PSRAM, 4 MB Flash | nein | nein | über den Browser² | 160 / 24 |
-| Selbst gebaut mit ESP32-S3 | je nach Modul | mit SD Karte oder 8 MB Flash | mit PSRAM ja, sonst je nach freiem RAM¹ | je nach freiem RAM¹ | mit PSRAM 1000 / 500, sonst 160 / 24 |
-| Selbst gebaut mit ESP32 | je nach Modul | mit SD Karte oder 8 MB Flash | nein³ | über den Browser² | mit PSRAM 1000 / 500, sonst 160 / 24 |
+**Je nach Board:** Unterschiede machen Arbeitsspeicher (PSRAM), Flash, SD Slot und die Bauteile auf der Platine. Reicht der Speicher eines Boards für eine Funktion nicht, fällt nur diese Funktion weg, nicht das Board.
 
-¹ Das Gerät prüft beim Start, ob genug Arbeitsspeicher frei ist (TLS braucht rund 60 KB). Auf dem T3 V1.6 reicht es nicht. Was das eigene Board kann, steht in der Weboberfläche unter System → Diagnose → „Funktionen dieser Firmware“, jeweils mit Grund.
+| Board | Prozessor und Speicher | Aufzeichnung (Verbrauch und Kosten je Tag, Verlauf) | E-Mail verschlüsselt (TLS) | Online-Update durch das Gerät | Akkuwerte | Geräte / Telegramme im RAM |
+|---|---|---|---|---|---|---|
+| Heltec V4 | ESP32-S3, 2 MB PSRAM, 16 MB Flash | ✓ im internen Flash | ✓ | ✓ | ✓ Spannung | 1000 / 500 |
+| LILYGO T3-S3 (SX1262, SX1276) | ESP32-S3, 2 MB PSRAM, 4 MB Flash, SD Slot | ✓ auf SD Karte | ✓ | ✓ | ✓ Spannung | 1000 / 500 |
+| LILYGO T-Beam (SX1276, SX1262) | ESP32, 8 MB PSRAM, 4 MB Flash | – | ✓ | ✓ | ✓ über den Ladechip | 1000 / 500 |
+| Heltec V3 | ESP32-S3, kein PSRAM, 8 MB Flash | ✓ im internen Flash | je nach freiem RAM¹ | je nach freiem RAM¹ | – | 160 / 24 |
+| Heltec V2 | ESP32, kein PSRAM, 8 MB Flash | ✓ im internen Flash | –¹ | über den Browser² | – | 160 / 24 |
+| LILYGO T3 V1.6 / V1.6.1 (auch TCXO) | ESP32, kein PSRAM, 4 MB Flash, SD Slot | ✓ auf SD Karte | –¹ | über den Browser² | ✓ Spannung | 160 / 24 |
+| TTGO LoRa32 V2.0 | ESP32, kein PSRAM, 4 MB Flash, SD Slot | ✓ auf SD Karte | –¹ | über den Browser² | – | 160 / 24 |
+| LILYGO T3 V1.3 | ESP32, kein PSRAM, 4 MB Flash | – | –¹ | über den Browser² | ✓ Spannung | 160 / 24 |
+| TTGO LoRa32 V1.0, Heltec V1 | ESP32, kein PSRAM, 4 MB Flash | – | –¹ | über den Browser² | – | 160 / 24 |
+| Selbst gebaut mit ESP32-S3 | je nach Modul | ✓ mit SD Karte oder 8 MB Flash | mit PSRAM ✓, sonst je nach freiem RAM¹ | mit PSRAM ✓, sonst je nach freiem RAM¹ | – | mit PSRAM 1000 / 500, sonst 160 / 24 |
+| Selbst gebaut mit ESP32 | je nach Modul | ✓ mit SD Karte oder 8 MB Flash | –³ | über den Browser² | – | mit PSRAM 1000 / 500, sonst 160 / 24 |
+
+✓ = vorhanden, – = nicht vorhanden
+
+¹ Das Gerät prüft beim Start, ob genug Arbeitsspeicher frei ist (TLS braucht rund 60 KB). Auf Boards mit klassischem ESP32 ohne PSRAM reicht es nicht. Was das eigene Board kann, steht in der Weboberfläche unter System → Diagnose → „Funktionen dieser Firmware“, jeweils mit Grund.
 ² Das Gerät sucht keine neue Version selbst. Die Weboberfläche fragt die Installationsseite über deinen Browser und spielt die Datei dann auf.
 ³ Die Firmware für selbst gebaute Geräte mit klassischem ESP32 enthält kein TLS, weil ihr Programmbereich (1,81 MB) dafür nicht mehr reicht und sich per Update nicht vergrößern lässt. E-Mail geht dort nur unverschlüsselt an einen Mailserver oder Relay im eigenen Netz.
 
-Ohne Aufzeichnung gibt es keinen Verbrauch je Tag und Monat, bei den Kosten nur Preis und Abrechnungsjahr aus dem Zählerstand zu Beginn. Eine Sicherung kann dann keine Verbrauchshistorie enthalten. Neue Funktionen, die für kleine Boards zu viel Speicher brauchen, werden dort abgeschaltet und in dieser Tabelle ergänzt.
+Ohne Aufzeichnung gibt es keinen Verbrauch je Tag und Monat, bei den Kosten nur Preis und Abrechnungsjahr aus dem Zählerstand zu Beginn, und eine Sicherung enthält keine Verbrauchshistorie. Zählerwechsel funktionieren auch ohne Aufzeichnung, nur gibt es dann keine Tageswerte, die weiterlaufen. Neue Funktionen, die für kleine Boards zu viel Speicher brauchen, werden dort abgeschaltet und in dieser Tabelle ergänzt.
 
 ### Selbst gebaute Geräte
 
