@@ -2110,11 +2110,14 @@ Ablesungen dienten nur synthetische Zählernummern (99999901, 99999902, 99999903
   Zähler + 0,001, Zählernummer und Schlüssel unverändert. Danach rückgängig gemacht, alles wie vorher.
 * **Sicherung:** Der Zähler mit Wechsel und Ablesung steht mit Feld `point` (Kennung, Versatz, Wechsel, Ablesung) in
   der Datei. Zähler gelöscht und nur „Zähler“ wiederhergestellt: `added 1, points 1`, Messstelle vollständig zurück.
+* **Browser (Test-V4):** Zähler → „Wechsel“ öffnet die Messstelle, Formular mit Vorschau „Neuer Versatz: 128,450“,
+  Bestätigung, Wechsel in der Tabelle; Ablesung 2,350 am neuen Zähler zeigt Stand der Messstelle 130,8; „Rückgängig“
+  mit Bestätigung stellt die alte Nummer und Versatz 0 wieder her. Keine Fehler in der Konsole. Ohne Live-Wert zeigt
+  die Seite Endnullen nicht an (128,45 statt 128,450), mit Live-Wert gelten dessen Nachkommastellen.
 * **Speicher:** statischer RAM +2,9 KB auf dem V4 (größere Zählereinträge in vier Kopien und ein Arbeitspuffer). Die
   Puffer für API und Sicherung werden nur bei Bedarf belegt; ein erster Stand mit festen Puffern lag bei +6,5 KB.
 
 **Nicht geprüft:**
 * Verschieben schon aufgezeichneter Tageswerte (`shiftDays`): Das Testgerät hat keine Tageswerte.
 * Weiterlaufender Zählerstand in Home Assistant über einen echten Wechsel.
-* Bedienung der neuen Ansicht im Browser: Die Browserfreigabe war über die Fernsteuerung nicht erreichbar.
 * Eigenbau- und T-Beam-Firmware auf Hardware.
