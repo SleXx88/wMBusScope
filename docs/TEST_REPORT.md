@@ -2026,5 +2026,9 @@ Release-Build aller 15 Boards ohne Fehler (`tools/make_release.py`, `dist/1.0.0`
 * **LILYGO T3 V1.6:** per USB (`otadata` gelöscht, `…-firmware.bin` an 0x10000), Empfang C1T1 nach wenigen Sekunden,
   Heap 94 kB frei (Minimum 84 kB). Ohne WLAN und ohne eingetragene Zähler.
 
-Das Haupt-Gerät des Nutzers ist nicht aktualisiert. Das Online-Update von einer Beta auf 1.0.0 ist erst nach der
-Veröffentlichung prüfbar.
+Nach der Veröffentlichung: `update.json` der Installationsseite nennt 1.0.0 mit `prerelease: false` und 15 Boards.
+Der Test-V4 findet 1.0.0 online („aktuell“), Größe und SHA-256 stimmen mit `SHA256SUMS.txt` überein. Das Eigenbau-Gerät
+(klassischer ESP32, 48 kB frei, 64 kB nötig) lädt wie vorgesehen nicht selbst, sondern über den Browser.
+
+Das Haupt-Gerät des Nutzers ist nicht aktualisiert. Ein Online-Update von einer Beta auf 1.0.0 gibt es nicht: Betas
+bis 1.0.0-beta.6 haben noch kein Online-Update und aktualisieren einmal per USB.
