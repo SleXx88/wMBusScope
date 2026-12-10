@@ -7,7 +7,7 @@ Inputs (read only, nothing is executed):
     taken over: detection triples (manufacturer, version, type), which data
     record carries the flags (DIF/VIF key or VIF range), the bit masks and the
     flag names. No code or text of wmbusmeters (GPL-3.0) is copied
-    (docs/DECISIONS.md D21, D43).
+    (docs/dev/DECISIONS.md D21, D43).
 
 Outputs:
   * lib/wmbus/src/wmbus_flags_data.inc     flash tables for the firmware

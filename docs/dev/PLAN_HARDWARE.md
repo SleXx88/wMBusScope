@@ -2,7 +2,7 @@
 
 Stand: 03.12.2026. Status: **Phase 0 (0.1–0.7 und gestaffelte MQTT-Discovery) umgesetzt in Firmware 0.9.1.**
 Abnahme **nicht vollständig**: Beim gleichzeitigen Neuladen von 3 Ansichten mit voller Geräteliste fällt das Byte-Heap-Minimum unter
-8 KB (2,9 KB in 0.9.1, 6,8 KB in 0.9.2, 7,3 KB in 0.9.3; siehe `docs/TEST_REPORT.md`). 0.8 ist neu zu bewerten.
+8 KB (2,9 KB in 0.9.1, 6,8 KB in 0.9.2, 7,3 KB in 0.9.3; siehe `docs/dev/TEST_REPORT.md`). 0.8 ist neu zu bewerten.
 **Phase 1 umgesetzt in Firmware 0.9.2, Phase 2 in 0.9.3, Phase 4 Schritt a (Funkschnittstelle mit SX1276) in 0.9.4,
 Phase 4 Schritt b (SX1262) und Phase 6 (Heltec V4) in 0.9.5.** Phasen 3 und 5: Plan.
 
@@ -85,7 +85,7 @@ Reihenfolge nach Wirkung zu Aufwand. Jede Maßnahme einzeln messbar.
 - Kein gegenseitiges Verdrängen: Anzahl der WS-Neuverbindungen über 15 min ≤ Anzahl der Tab-Wechsel.
 - Byte-Heap-Minimum über 1 h Normalbetrieb **≥ 8 KB** (heute 1,5 KB).
 - Funk unverändert: 0 FIFO-Overruns, 0 Queue-Verluste, IRQ-Latenz wie vorher.
-- Messung im `docs/TEST_REPORT.md` dokumentieren.
+- Messung im `docs/dev/TEST_REPORT.md` dokumentieren.
 
 ---
 
@@ -216,7 +216,7 @@ Keine Verhaltensänderung, nur erkennen und melden. Vollständig auf dem T3 test
 
 - Boardprofile erweitern: PSRAM, Flashgröße, SD-Slot, Frontend-Steuerpins, USB-Art (UART-Brücke oder natives
   USB-CDC).
-- **Generisches Profil** für Eigenbauten (umgesetzt mit Pins zur Laufzeit, siehe `docs/PLAN_EIGENBAU.md`): Pins aus einer
+- **Generisches Profil** für Eigenbauten (umgesetzt mit Pins zur Laufzeit, siehe `docs/dev/PLAN_EIGENBAU.md`): Pins aus einer
   validierten Konfigurationsdatei. Der Funk startet nur, wenn der Chip an diesen Pins tatsächlich antwortet; sonst
   Fehlermeldung statt blind geschalteter GPIOs.
 - Realistischer Umfang:

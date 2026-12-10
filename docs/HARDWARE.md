@@ -1,6 +1,6 @@
 # Hardware und Boardprofile
 
-Hier stehen Pinbelegungen und Hardwaredetails. Welche Funktionen auf welchem Board gehen (Aufzeichnung, verschlüsselte E-Mail, Online-Update, Akkuwerte, Größe der Geräteliste), zeigt die Tabelle [Was geht auf welchem Board](../README.md#was-geht-auf-welchem-board) in der README.
+Hier stehen Pinbelegungen und Hardwaredetails. Welche Funktionen auf welchem Board gehen (Aufzeichnung, verschlüsselte E-Mail, Online-Update, Akkuwerte, Größe der Geräteliste), steht unter [Boards](boards.md#was-geht-auf-welchem-board).
 
 ## Tatsächlich vorhandenes Gerät (Stand 2026-12-01)
 
@@ -33,7 +33,7 @@ gelesen und war beide Male identisch. Wiederherstellen:
 ## Eigenbau
 
 Die Envs `custom_esp32` und `custom_esp32s3` haben kein festes Boardprofil. Funkchip und Pins werden zur Laufzeit
-eingetragen (D48 bis D53, `docs/PLAN_EIGENBAU.md`), in der Weboberfläche unter „Funkmodul“ oder mit dem CLI. Ohne
+eingetragen (D48 bis D53, `docs/dev/PLAN_EIGENBAU.md`), in der Weboberfläche unter „Funkmodul“ oder mit dem CLI. Ohne
 Eintrag wird kein Funkpin geschaltet. Beide laufen auf jedem ESP32 oder ESP32-S3 ab 4 MB Flash.
 
 **Verdrahtung, wie sie die Weboberfläche vorschlägt.** Andere Pins sind möglich. Funkmodule vertragen nur 3,3 V.

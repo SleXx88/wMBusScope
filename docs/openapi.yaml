@@ -5,7 +5,7 @@ info:
   description: |
     Local API of the wMBusScope (formerly WMBusRadar, MeterScope) wireless M-Bus diagnostics receiver.
     Since 0.9.5 token authentication is switched off in the firmware
-    (docs/DECISIONS.md D24): GET /access reports token_auth false, mode
+    (docs/dev/DECISIONS.md D24): GET /access reports token_auth false, mode
     "open" and an empty token_required_for list, no endpoint asks for the
     token and PUT /access answers not_supported. The rest of this paragraph
     applies only to builds with core::kTokenAuthEnabled = true.

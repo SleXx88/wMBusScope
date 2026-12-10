@@ -153,7 +153,7 @@ void process(const RxFrame& f) {
   if (!wmbus::parseHeader(g_data, sr.data_len, h)) return;
   const int idx = metersMatch(h);
   // Decode the application layer of unencrypted telegrams (user decision
-  // D12: values for all devices in range; RAM only, see docs/DECISIONS.md).
+  // D12: values for all devices in range; RAM only, see docs/dev/DECISIONS.md).
   // Own meters with a stored key are decrypted first (in place, g_data).
   // Foreign telegrams are never decrypted.
   ValueSnapshot val;
@@ -220,7 +220,7 @@ void processorTask(void*) {
       process(g_in);
     }
     // Persist changed own-meter readings, rate limited (flash writes stall
-    // both cores briefly; see docs/DECISIONS.md D13).
+    // both cores briefly; see docs/dev/DECISIONS.md D13).
     metersPersistIfDue(false);
   }
 }

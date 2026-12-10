@@ -38,7 +38,7 @@ CLASS_DE = {
     "voltage_sensor": "Spannungssensor", "repeater": "Repeater",
 }
 # Families whose telegrams use OMS security mode 7, which wMBusScope cannot
-# decrypt yet (result of the stage 3 check, docs/DECISIONS.md D46).
+# decrypt yet (result of the stage 3 check, docs/dev/DECISIONS.md D46).
 MODE7 = {"hagersmoke", "xeeny", "elster", "pipersberggas"}
 
 

@@ -1247,7 +1247,7 @@ erkennbar sein.
 ## D48 – Eigenbau-Hardware, Phase 1: Funkchip und Pins zur Laufzeit (2026-12-06, Nutzerwunsch)
 
 **Auftrag:** Selbst verdrahtete ESP32 mit Funkmodul sollen ohne eigenen Build laufen, später auch mit CC1101
-(`docs/PLAN_EIGENBAU.md`). Phase 1 schafft die Grundlage mit den beiden vorhandenen Treibern.
+(`docs/dev/PLAN_EIGENBAU.md`). Phase 1 schafft die Grundlage mit den beiden vorhandenen Treibern.
 
 **Entscheidung:**
 * Je ESP-Typ eine Firmware (`custom_esp32`, `custom_esp32s3`, Flag `MS_BOARD_CUSTOM`) mit beiden Treibern. Zugriff
@@ -1275,7 +1275,7 @@ erkennbar sein.
 (Phase 2). README, Hilfe und Info bleiben bis zur Veröffentlichung unverändert, weil Nutzer die Firmware vorher nicht
 bekommen. Der Plan hat dafür einen eigenen Doku-Abschluss.
 
-**Status:** auf T3 V1.6 und Heltec V4.2 geprüft, siehe `docs/TEST_REPORT.md`.
+**Status:** auf T3 V1.6 und Heltec V4.2 geprüft, siehe `docs/dev/TEST_REPORT.md`.
 
 ## D49 – Eigenbau-Hardware, Phase 2: CC1101-Treiber ohne eigenes Modul (2026-12-06, Nutzerentscheidung)
 
@@ -1283,7 +1283,7 @@ bekommen. Der Plan hat dafür einen eigenen Doku-Abschluss.
 
 **Entscheidung:**
 * Eigener Treiber. Registerwerte aus TI AN067, abgeglichen mit zwei Projekten, die den CC1101 für wM-Bus nutzen
-  (`docs/WMBUS.md`). Kein Code übernommen.
+  (`docs/dev/WMBUS.md`). Kein Code übernommen.
 * Die Logik liegt in `lib/cc1101` hinter einer kleinen Busschnittstelle. So lässt sie sich gegen einen simulierten Chip
   testen, der auch die Fehler aus den Errata nachbildet.
 * Der CC1101 ist nur in der Eigenbau-Firmware enthalten, die elf festen Boards bleiben ohne ihn.
@@ -1722,7 +1722,7 @@ den Tarif, holt das Datum und liest die Tageswerte. So prüft der Gerätetest `t
 erzeugten Daten.
 
 **Status:** `test_costs` auf dem Heltec V4: 6 von 6 Tests bestanden, Ergebnisse gleich der bisherigen
-Browser-Rechnung. MQTT-Entitäten und E-Mail gegen Mitschnitt-Server auf dem PC geprüft (siehe `docs/TEST_REPORT.md`).
+Browser-Rechnung. MQTT-Entitäten und E-Mail gegen Mitschnitt-Server auf dem PC geprüft (siehe `docs/dev/TEST_REPORT.md`).
 
 ## D65 – Konfigurationssicherung und Wiederherstellung, auch auf ein anderes Board (2026-12-10, Nutzerwunsch)
 
@@ -1776,7 +1776,7 @@ gehören zu den geschützten Aktionen wie Neustart. Ergebnis je Bereich: `applie
 **Pflege:** Wer eine Einstellung hinzufügt oder ändert, ergänzt Export (`runExport` in `src/core/backup.cpp`) und
 Wiederherstellung (`applyLine`) und hebt bei einer inkompatiblen Formatänderung `kSchema` an.
 
-**Status:** auf Heltec V4 (Testgerät) und T3 V1.6 geprüft, siehe `docs/TEST_REPORT.md`. Echter Umzug T3 → V4,
+**Status:** auf Heltec V4 (Testgerät) und T3 V1.6 geprüft, siehe `docs/dev/TEST_REPORT.md`. Echter Umzug T3 → V4,
 Netzwerk auf ein Gerät ohne WLAN und die Verbrauchshistorie sind noch nicht auf Hardware geprüft.
 
 **Boards mit wenig Speicher (Nutzerentscheidung 10.12.):** Boards ohne PSRAM bleiben unterstützt. Reicht der Speicher

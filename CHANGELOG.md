@@ -23,8 +23,12 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
   Auch per CLI: `wmbusscope.py backup export|inspect|restore|decrypt`.
 * Geändert: Die Firmware für selbst gebaute Geräte mit klassischem ESP32 (`custom_esp32`) enthält kein TLS mehr, weil
   ihr Programmbereich sonst nicht mehr reicht (D66). E-Mail geht dort nur unverschlüsselt an einen Server im eigenen
-  Netz, Online-Updates lädt der Browser. Alle anderen Boards sind unverändert. Die README zeigt in einer Tabelle, was
-  auf welchem Board geht.
+  Netz, Online-Updates lädt der Browser. Alle anderen Boards sind unverändert. Was auf welchem Board geht, steht in
+  `docs/boards.md`.
+* Dokumentation neu gegliedert: Die README ist kurz und zeigt Funktionen, Boards und den Schnellstart. Die
+  Anleitungen stehen in `docs/` (Übersicht `docs/README.md`: Installation, Einrichtung, Boards, Eigenbau, Zähler,
+  Verbrauch und Kosten, Home Assistant, E-Mail, Sicherung, Schnittstellen, Entwickeln, Bilder), die Unterlagen für
+  Entwickler in `docs/dev/`. Hilfe und Info der Weboberfläche verlinken die neuen Seiten.
 * Entwicklung: `tools/build_all.py` baut mehrere Boards gleichzeitig; die Versionsnummer steht in
   `include/fw_version.h`, das Release-Skript ändert `platformio.ini` nicht mehr. Beides vermeidet, dass alle Boards
   das Framework neu übersetzen müssen.
@@ -194,7 +198,7 @@ Warum Beta: Der Empfang läuft auf drei Boards im Alltag, aber der 24-Stunden-Da
 
 ## Interne Entwicklung vor der Veröffentlichung
 
-Die folgenden Versionen sind in einem privaten Repository entstanden. Ihre einzelnen Commits enthalten Messdaten aus der Wohnung des Entwicklers und wurden deshalb nicht übernommen. Was sich geändert hat, steht hier zusammengefasst; die Begründungen stehen in [docs/DECISIONS.md](docs/DECISIONS.md) (D1 bis D40), die Messungen in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+Die folgenden Versionen sind in einem privaten Repository entstanden. Ihre einzelnen Commits enthalten Messdaten aus der Wohnung des Entwicklers und wurden deshalb nicht übernommen. Was sich geändert hat, steht hier zusammengefasst; die Begründungen stehen in [docs/dev/DECISIONS.md](docs/dev/DECISIONS.md) (D1 bis D40), die Messungen in [docs/dev/TEST_REPORT.md](docs/dev/TEST_REPORT.md).
 
 ### 0.9.18 bis 0.9.20 (4. Dezember 2026)
 * Neuer Name wMBusScope und eigenes Logo (vorher MeterScope und kurz WMBusRadar)

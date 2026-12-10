@@ -3,7 +3,7 @@
 // Boot sequence (this revision): serial protocol up -> hardware self test
 // (radio SPI/RegVersion, OLED I2C presence) -> serial command task.
 // Radio reception, network, web UI etc. follow in later steps; see
-// docs/DECISIONS.md and docs/TEST_REPORT.md for the current status.
+// docs/dev/DECISIONS.md and docs/dev/TEST_REPORT.md for the current status.
 
 #include <Arduino.h>
 #include "fw_version.h"

@@ -1,7 +1,7 @@
 # Offenes Problem: Heltec V4 (SX1262) empfängt weniger als der T3 (SX1276)
 
 Stand 2026-12-04, Firmware 0.9.10 (Nachträge bis 0.9.12 in den Tabellen). Diese Datei ist der Einstieg für die weitere Arbeit am Empfang der
-Heltec-Boards. Messdetails stehen im [Testbericht](TEST_REPORT.md), Hardwaredetails in [HARDWARE.md](HARDWARE.md).
+Heltec-Boards. Messdetails stehen im [Testbericht](TEST_REPORT.md), Hardwaredetails in [HARDWARE.md](../HARDWARE.md).
 
 ## Problem
 

@@ -16,7 +16,7 @@ const ProfileParams kProfiles[] = {
 #ifdef MS_TEST_BW_PROFILES
     // A/B test only (build flag): C1T1 with other SX126x filter widths or
     // centre frequencies;
-    // SX1276 values identical to C1T1. docs/ISSUE_HELTEC_EMPFANG.md
+    // SX1276 values identical to C1T1. docs/dev/ISSUE_HELTEC_EMPFANG.md
     {"C1T1_BW312", "Test: C1/T1, SX126x-Filter 312 kHz", "C1,T1", 868950000, 100000, 50000, 0x02, 0x02, 0x19, 0x07, 2,
      {0x54, 0x3D, 0x00}, true, "test variant of C1T1 (RadioLib RADIOLIB_SX126X_GFSK_RX_BW_312_0)"},
     {"C1T1_BW234", "Test: C1/T1, SX126x-Filter 234 kHz (bis 0.9.10)", "C1,T1", 868950000, 100000, 50000, 0x02, 0x02,

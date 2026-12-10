@@ -6,7 +6,7 @@
 // (flag kRecSynthetic) so that the primary reading, the additional values
 // (Extras), MQTT/Home Assistant and the value list all use the same path.
 // Layouts and field meanings of the manufacturer specific formats follow
-// the public documentation in wmbusmeters (see docs/DECISIONS.md D21); they
+// the public documentation in wmbusmeters (see docs/dev/DECISIONS.md D21); they
 // were re-implemented and are checked against the published test telegrams
 // (test/test_catalog). Nothing is decoded that is not documented there.
 //

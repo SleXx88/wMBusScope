@@ -17,7 +17,7 @@
 // the radio supply on and the GPS supply off (the firmware does not use GPS).
 // Charge current and charge voltage of the PMU are left as they are.
 // poll() runs in the display task, the only other user of the I2C bus (D-power
-// in docs/DECISIONS.md). The radio and processor tasks never call into this module.
+// in docs/dev/DECISIONS.md). The radio and processor tasks never call into this module.
 
 #include <ArduinoJson.h>
 #include <stdint.h>

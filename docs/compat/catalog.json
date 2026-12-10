@@ -5013,7 +5013,7 @@
     "vectors": 23,
     "wired": 0
    },
-   "verified_real": "QUNDIS Q water 5.5, eigener Zähler des Entwicklers (Display-Abgleich, docs/ANALYSIS.md)",
+   "verified_real": "QUNDIS Q water 5.5, eigener Zähler des Entwicklers (Display-Abgleich, docs/dev/ANALYSIS.md)",
    "mvts": [
     {
      "m": "QDS",

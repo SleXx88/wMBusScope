@@ -8,7 +8,7 @@
 //
 // Tiers:
 //   no_psram   (no PSRAM or < 2 MB): exactly the values used up to 0.9.2 on
-//              the T3 V1.6 (measured, see docs/TEST_REPORT.md).
+//              the T3 V1.6 (measured, see docs/dev/TEST_REPORT.md).
 //   psram      (>= 2 MB PSRAM): larger lists and pages; not yet tested on
 //              hardware (Heltec V4 pending).
 // Each value can be overridden per board with a build flag (MS_PLAN_*),

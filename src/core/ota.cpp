@@ -248,7 +248,7 @@ void begin() {
 
 void loopOnce(uint32_t now) {
 #ifdef MS_OTA_TEST_CRASH
-  // Test build only (rollback test, docs/TEST_REPORT.md): crash 15 s after boot.
+  // Test build only (rollback test, docs/dev/TEST_REPORT.md): crash 15 s after boot.
   if (now > 15000) {
     api::serialLog("error", "MS_OTA_TEST_CRASH: deliberate crash");
     delay(100);

@@ -1,6 +1,6 @@
 #pragma once
 // Validated receive profiles. Values are taken from established SX1276
-// wM-Bus receivers (see docs/WMBUS.md for sources); nothing here is guessed.
+// wM-Bus receivers (see docs/dev/WMBUS.md for sources); nothing here is guessed.
 
 #include <stddef.h>
 #include <stdint.h>

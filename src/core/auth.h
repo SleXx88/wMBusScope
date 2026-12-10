@@ -22,14 +22,14 @@ const char* authApPassword();
 bool authRotateToken();      // new random API token (persisted)
 bool authRotateApPassword(); // new random AP password (persisted)
 
-// Access mode (user decision 2026-12-01, docs/DECISIONS.md D11):
+// Access mode (user decision 2026-12-01, docs/dev/DECISIONS.md D11):
 //  Open  - normal operation without token from the local network; only
 //          critical actions (network changes/reset, restart, access mode)
 //          still require the API token.
 //  Token - every API call except health/openapi/access requires the token.
 //
 // Token authentication is switched off as a whole (user decision 2026-12-03,
-// docs/DECISIONS.md D24): the device runs in the user's own LAN, so the HTTP
+// docs/dev/DECISIONS.md D24): the device runs in the user's own LAN, so the HTTP
 // API never asks for the token and the access mode is fixed to "open". The
 // code stays; setting this to true restores the behaviour of D11.
 constexpr bool kTokenAuthEnabled = false;

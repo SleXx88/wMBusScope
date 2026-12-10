@@ -103,7 +103,7 @@ L C M(2, LE) ID(4, BCD LE) VER TYPE
 * Die ID-Zeichenkette sind die ID-Bytes in umgekehrter Reihenfolge.
 * Erwartete Werte für den eigenen Zähler laut Typenschild: Hersteller QDS =
   0x4493, auf dem Funkweg `93 44`; ID `12345678` = `78 56 34 12`. Durch den
-  Empfang am 01.12.2026 bestätigt (docs/ANALYSIS.md).
+  Empfang am 01.12.2026 bestätigt (docs/dev/ANALYSIS.md).
 * Gültige C-Felder laut WM: 0x44 und 0x46.
 
 CI-Werte:
@@ -169,7 +169,7 @@ sind, ist ungeprüft. Den tatsächlichen Funkmodus muss der Empfang zeigen.
 ## Decoder und Geräteerkennung (ab 0.9.0)
 
 Welche Hersteller, Geräte und Formate wMBusScope erkennt und dekodiert, steht
-in [COMPATIBILITY.md](COMPATIBILITY.md) (erzeugt aus `tools/gen_catalog.py`).
+in [COMPATIBILITY.md](../COMPATIBILITY.md) (erzeugt aus `tools/gen_catalog.py`).
 Architektur und Quellen: [D21](DECISIONS.md), Schlüssel: [D22](DECISIONS.md).
 
 * Medium 0x31 ist ein Kommunikationsgerät, 0x36/0x37 sind Funkkonverter

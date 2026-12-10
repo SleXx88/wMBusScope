@@ -2,7 +2,7 @@
 
 > Revision 2 – vollständige Spezifikation einschließlich Referenzgerät und konkreter Live-Teststrategie.
 
-> **Nutzerentscheidungen vom 01.12.2026 (gehen den folgenden Abschnitten vor, Details in `docs/DECISIONS.md` D10/D11):**
+> **Nutzerentscheidungen vom 01.12.2026 (gehen den folgenden Abschnitten vor, Details in `docs/dev/DECISIONS.md` D10/D11):**
 > 1. *Geräteliste:* Alle empfangenen wM-Bus-Geräte in Reichweite werden mit Kopfdaten (ID, Hersteller, Medium, Version, Modus, Verschlüsselungsstatus, RSSI, Anzahl, letzte Sichtung) in UI/API angezeigt, damit weitere eigene Zähler gefunden und per Klick übernommen werden können. Nur RAM, nach Neustart leer, keine Rohdaten/Nutzdaten fremder Geräte, keine Weitergabe an MQTT/Logs. Abschaltbar. Telegrammspeicherung, Statistik und Rohdaten weiterhin nur für eingetragene Zähler. Verbrauchswerte werden für **alle** Geräte aus unverschlüsselten Telegrammen dekodiert und angezeigt (Entscheidung D12), ebenfalls nur im RAM und ohne Weitergabe an MQTT/Logs/KI-Ausgaben.
 > 2. *Zugriff im LAN:* Standardmodus „offen“ – Dashboard und normale Bedienung ohne Token im lokalen Netz. WLAN-Änderungen, Netzwerk-Reset, Neustart und Änderung des Zugriffsmodus verlangen weiterhin das API-Token. Modus „Token erforderlich“ bleibt wählbar.
 > 3. *Name (04.12.2026, D34/D37):* Das Produkt heißt **wMBusScope** (genau diese Schreibweise: kleines „w“, großes „M“, „B“ und „S“). „MeterScope“ ist anderweitig vergeben, der Zwischenname „WMBusRadar“ wurde verworfen. Wo diese Spezifikation „MeterScope“ nennt, gilt wMBusScope; das CLI heißt `tools/wmbusscope.py`. Kleingeschriebene Kennungen (Hostname `wmbusscope-xxxx`, MQTT-Präfix `wmbusscope`) bleiben klein. Interne Kennungen (NVS-Namensräume `ms_*`, Ordner `/meterscope` auf SD/Flash, MQTT-Node-ID `meterscope_<mac>`) bleiben aus Kompatibilitätsgründen.
@@ -95,7 +95,7 @@ Die Zählernummer ist als konfigurierbarer eigener Zählereintrag beim ersten Se
 3. Messung mindestens über mehrere AMR-Intervalle (z.B. 30 Minuten) durchführen; am Abend keine Walk-by-Telegramme voraussetzen. Bei ausbleibendem Empfang Hardware, IRQ, Frequenzprofil und Parser getrennt untersuchen; danach ggf. S1 über mindestens ein vollständiges vierstündiges AMR-Intervall plus Reserve, besser mehrere Intervalle. Nur tatsächlich unterstützte Profile testen.
 4. Beim ersten eigenen gültigen Frame Zeitstempel, vollständige Adresse, RSSI, CRC, Profil, Länge, Frameformat, CI und Security Mode soweit erkennbar dokumentieren. Unbekannte Nutzdatenformate eigener Frames als solche kennzeichnen und begrenzt lokal aufzeichnen. Empfang nicht mit erfolgreicher Nutzdatendekodierung verwechseln.
 5. Lokalen Decoder mit autorisierten eigenen Frames testen. Bei verschlüsseltem Frame ohne bereitgestellten Schlüssel `key_required` anzeigen; keine Schlüsselsuche oder Umgehung von Zugriffsschutz. Nach Erhalt eines legitimen Schlüssels Verbrauchswert mit zeitnah abgelesenem Display vergleichen; Einheit und Skalierung prüfen.
-6. Dieselbe Empfängerkonfiguration unter WebSocket-/HTTP-/WLAN-/Speicherlast prüfen. Ergebnisse samt Messdauer und tatsächlicher Stichprobengröße in `docs/ANALYSIS.md` dokumentieren. Keine absolute Empfangsquote aus unbekannter Anzahl ausgesendeter Frames ableiten.
+6. Dieselbe Empfängerkonfiguration unter WebSocket-/HTTP-/WLAN-/Speicherlast prüfen. Ergebnisse samt Messdauer und tatsächlicher Stichprobengröße in `docs/dev/ANALYSIS.md` dokumentieren. Keine absolute Empfangsquote aus unbekannter Anzahl ausgesendeter Frames ableiten.
 
 ### Telegrammdaten
 
@@ -279,19 +279,18 @@ MeterScope/
   tools/                # CLI, Serial, Analyzer, Build-Helfer
   test/                 # PlatformIO-/Host-Tests
   captures/             # lokale eigene Messungen, gitignored
-  docs/
-    HARDWARE.md
-    ARCHITECTURE.md
-    API.md
+  docs/                 # Nutzerdoku (Stand 10.12.2026, Index docs/README.md)
+    README.md installation.md einrichtung.md boards.md eigenbau.md zaehler.md
+    verbrauch-und-kosten.md home-assistant.md email.md sicherung.md
+    schnittstellen.md entwickeln.md bilder.md
+    HARDWARE.md NETWORK_RECOVERY.md GERAETE.md COMPATIBILITY.md TEST_CC1101.md
     openapi.yaml
-    WMBUS.md
-    NETWORK_RECOVERY.md
-    TEST_REPORT.md
-    ANALYSIS.md
-    DECISIONS.md
+    dev/                # Entwicklerdoku
+      ARCHITECTURE.md WMBUS.md TEST_REPORT.md ANALYSIS.md DECISIONS.md
+      PLAN_HARDWARE.md PLAN_EIGENBAU.md ISSUE_HELTEC_EMPFANG.md
 ```
 
-README enthält Installation, Python-Umgebung, Build/Flash, Boardprofile, erste WLAN-Einrichtung, Whitelist, CLI-Beispiele, HA-Anbindung und Recovery. API als OpenAPI-Schema dokumentieren und mit Implementierung synchron halten. `docs/ANALYSIS.md` enthält echte Messergebnisse, Unsicherheiten und nächste Schritte, keine Geheimnisse. `.gitignore` für Tokens, WLAN-Konfiguration, AES-Keys, personenbezogene Captures und Buildartefakte. Drittanbieter-Lizenzen beachten.
+README enthält Installation, Python-Umgebung, Build/Flash, Boardprofile, erste WLAN-Einrichtung, Whitelist, CLI-Beispiele, HA-Anbindung und Recovery. API als OpenAPI-Schema dokumentieren und mit Implementierung synchron halten. `docs/dev/ANALYSIS.md` enthält echte Messergebnisse, Unsicherheiten und nächste Schritte, keine Geheimnisse. `.gitignore` für Tokens, WLAN-Konfiguration, AES-Keys, personenbezogene Captures und Buildartefakte. Drittanbieter-Lizenzen beachten.
 
 ## 14. Tests und Abnahmekriterien
 

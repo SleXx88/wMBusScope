@@ -291,7 +291,7 @@ Datensatz als Hauptwert nimmt (bfw240radio, itronheat, supercal,
 qheat_55_us). Diese Familien stehen deshalb auf Stufe 3.
 
 **Unterstützungsstufen der 139 Familien:** Stufe 3: 38, Stufe 4: 66,
-Stufe 5: 34, Stufe 6: 1 (siehe [COMPATIBILITY.md](COMPATIBILITY.md)).
+Stufe 5: 34, Stufe 6: 1 (siehe [COMPATIBILITY.md](../COMPATIBILITY.md)).
 
 **Befund aus den Referenzdaten:** Bei QUNDIS-Funkmodulen (Typ 0x37) muss der IV
 des Kurztelegramms aus der Enhanced-ID des Zählers gebildet werden; mit der

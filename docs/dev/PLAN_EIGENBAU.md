@@ -3,8 +3,8 @@
 Stand: 09.12.2026. Status: **Phase 1 umgesetzt** (D48), **Phase 2 auf eigener Hardware getestet** (D49, D55,
 1.0.0-beta.6: Starthänger behoben, Frequenzausgleich), **Phase 3 umgesetzt** (D50 bis D53). Veröffentlicht mit 1.0.0-beta.5. Installation
 im Browser und WLAN-Verbindung hat der Nutzer danach erfolgreich getestet, der Rest des Gesamttests steht noch aus.
-Ergebnisse in `docs/TEST_REPORT.md`.
-Führt Phase 5 aus `docs/PLAN_HARDWARE.md`
+Ergebnisse in `docs/dev/TEST_REPORT.md`.
+Führt Phase 5 aus `docs/dev/PLAN_HARDWARE.md`
 („Generisches Profil“) aus und ergänzt den CC1101.
 
 ## Ziel
@@ -219,12 +219,12 @@ Letzter Schritt vor der Veröffentlichung ist die Durchsicht der gesamten Doku. 
 | `README.md` | Eigenbau bei den unterstützten Boards, Flashen über die Installationsseite, Einrichtung ohne Display, Warnung vor 433-MHz-Modulen |
 | `docs/HARDWARE.md` | Verdrahtung je Funkchip, geprüfte Vorlagen, gesperrte Pins je ESP, Teststatus |
 | `docs/NETWORK_RECOVERY.md` | beide Einrichtungswege, BOOT-Taste, neues WLAN über USB |
-| `docs/ARCHITECTURE.md` | Laufzeitprofil, Treiberwahl, CC1101 im Zeitbudget |
-| `docs/WMBUS.md` | CC1101-Einstellungen und Quellen |
+| `docs/dev/ARCHITECTURE.md` | Laufzeitprofil, Treiberwahl, CC1101 im Zeitbudget |
+| `docs/dev/WMBUS.md` | CC1101-Einstellungen und Quellen |
 | `docs/openapi.yaml`, Hilfe des CLI | stimmen mit der Firmware überein |
 | Hilfe und Info in `web/app.js` | Eigenbau erklärt, neue Bibliotheken und Lizenzen genannt |
 | `FLASHEN.txt` (aus `tools/make_release.py`) | Eigenbau-Dateien |
-| `CHANGELOG.md`, `docs/PLAN_HARDWARE.md`, dieser Plan | Stand aktuell, Erledigtes als erledigt markiert |
+| `CHANGELOG.md`, `docs/dev/PLAN_HARDWARE.md`, dieser Plan | Stand aktuell, Erledigtes als erledigt markiert |
 
 Vorgehen: Eine Ersteinrichtung nur nach der fertigen Anleitung durchspielen und jede Lücke nachtragen.
 

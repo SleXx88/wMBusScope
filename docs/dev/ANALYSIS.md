@@ -113,7 +113,7 @@ Bewertung:
 
 ## Messung 2 – dieselbe Empfängerkonfiguration unter Netzwerklast, 2026-12-01 abends
 
-Die Details stehen in `docs/TEST_REPORT.md` (Lasttest). Kurzfassung:
+Die Details stehen in `docs/dev/TEST_REPORT.md` (Lasttest). Kurzfassung:
 
 * Unter 5–6 HTTP-Anfragen/s und 3 WebSocket-Clients traten keine FIFO-Overruns, Queue-Verluste oder Timeouts auf.
   Die IRQ-Latenz lag nach dem Fix bei max. 58 µs, bei einem Budget von etwa 5 ms bis zum FIFO-Überlauf.

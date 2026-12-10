@@ -50,7 +50,7 @@ void OffsetTracker::add(int steps) {
 //   PKTCTRL1   0x00  no appended status bytes
 //   PKTCTRL0   0x02  infinite length until the length is known (AN067 7.4)
 //   MDMCFG4          channel filter from the profile
-//   MDMCFG2    0x06  16/16 sync bits + carrier sense, as in both reference receivers (docs/WMBUS.md)
+//   MDMCFG2    0x06  16/16 sync bits + carrier sense, as in both reference receivers (docs/dev/WMBUS.md)
 void registerImage(const RfConfig& c, uint8_t image[kImageLen]) {
   const uint32_t f = frequencyWord(c.frequency_hz);
   const uint8_t v[kImageLen] = {

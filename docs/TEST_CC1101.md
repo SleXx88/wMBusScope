@@ -1,7 +1,7 @@
 # CC1101 testen
 
 Der CC1101 ist ab Version 1.0.0-beta.5 in der Firmware für selbst gebaute Geräte enthalten. Seit 1.0.0-beta.6 ist er mit
-einem Modul an einem ESP32 getestet (C1 über mehrere Stunden, siehe `docs/TEST_REPORT.md`). Module gibt es viele, und
+einem Modul an einem ESP32 getestet (C1 über mehrere Stunden, siehe `docs/dev/TEST_REPORT.md`). Module gibt es viele, und
 nicht alle verhalten sich gleich. Wer eines hat, kann mit dieser Anleitung prüfen, ob der Empfang funktioniert, und das
 Ergebnis melden. Bitte vorher auf 1.0.0-beta.6 oder neuer aktualisieren, beta.5 bleibt mit GDO0 beim Start hängen. Das
 Gerät empfängt nur, es sendet nie auf 868 MHz.
@@ -42,7 +42,7 @@ egal. Die Anschlüsse sind je nach Modul anders angeordnet, maßgeblich ist der 
 
 Ohne die Installationsseite geht es mit den Dateien `eigenbau-esp32` oder `eigenbau-esp32s3` aus dem
 [Release](https://github.com/SleXx88/wMBusScope/releases), die Befehle stehen dort in `FLASHEN.txt`. Wie das WLAN ohne USB
-eingerichtet wird, steht in der [README](../README.md#erste-einrichtung).
+eingerichtet wird, steht in der [Einrichtung](einrichtung.md#selbst-gebautes-gerät).
 
 ## Funkmodul im Browser einrichten
 

@@ -162,7 +162,7 @@ size_t rssiBin(int16_t dbm_x2) {
   return i >= static_cast<int>(Counters::kRssiBins) ? Counters::kRssiBins - 1 : static_cast<size_t>(i);
 }
 
-// Sort a rejected frame start into causes (docs/ISSUE_HELTEC_EMPFANG.md,
+// Sort a rejected frame start into causes (docs/dev/ISSUE_HELTEC_EMPFANG.md,
 // candidate 3). Mirrors frameLength(); only counters change.
 void classifyHeaderInvalid(const uint8_t* b) {
   if (b[0] == 0x54) {

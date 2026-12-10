@@ -19,7 +19,7 @@ namespace backup {
 
 constexpr size_t kHeaderLen = 48;
 constexpr size_t kTagLen = 32;
-constexpr uint32_t kIterations = 20000;  // 4.1 s ESP32-S3, 4.8 s ESP32 (measured, docs/TEST_REPORT.md)
+constexpr uint32_t kIterations = 20000;  // 4.1 s ESP32-S3, 4.8 s ESP32 (measured, docs/dev/TEST_REPORT.md)
 constexpr uint32_t kMinIterations = 1000, kMaxIterations = 1000000;
 constexpr size_t kMinPassphrase = 8, kMaxPassphrase = 64;
 

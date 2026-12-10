@@ -11,7 +11,7 @@
 namespace scanner {
 
 // Capacity from the memory plan (core/resource_plan): 24 without PSRAM (~9 KB,
-// 0.9.0: was 32, heap headroom for the web server, docs/DECISIONS.md D23).
+// 0.9.0: was 32, heap headroom for the web server, docs/dev/DECISIONS.md D23).
 
 enum class DecodeStatus : uint8_t {
   NotAttempted, KeyRequired, Unencrypted, UnknownFormat, Decoded,

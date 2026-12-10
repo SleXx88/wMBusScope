@@ -23,7 +23,7 @@
 // only then applies anything; the network comes last.
 //
 // MAINTENANCE: every new setting must be added to export AND restore here
-// (and to docs/API.md "Konfigurationsbackup"), see docs/DECISIONS.md D65.
+// (and to docs/API.md "Konfigurationsbackup"), see docs/dev/DECISIONS.md D65.
 
 #include <ArduinoJson.h>
 #include <memory>

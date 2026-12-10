@@ -3,7 +3,7 @@
 // clock. costs.cpp loads the tariff, asks for the local date and feeds the
 // recorded days; test/test_costs feeds synthetic days and checks the
 // figures against values computed independently (scratchpad JS port of the
-// former browser computation, see docs/TEST_REPORT.md).
+// former browser computation, see docs/dev/TEST_REPORT.md).
 
 #include <math.h>
 #include <stddef.h>

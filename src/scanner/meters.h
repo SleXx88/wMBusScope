@@ -122,7 +122,7 @@ void metersRecord(int idx, const wmbus::Header& h, uint32_t uptime_ms, int16_t r
 
 // AES-128 key of an own meter (OMS mode 5 / QUNDIS walk-by), provided by
 // the user (CLAUDE.md §5: only legitimately provided, device specific keys).
-// Stored in NVS "ms_keys" (not encrypted, see docs/DECISIONS.md D22), held in
+// Stored in NVS "ms_keys" (not encrypted, see docs/dev/DECISIONS.md D22), held in
 // RAM for the processor. Write-only towards the API: no function returns it
 // except the copy-out for decryption, which the caller must wipe.
 MeterResult metersSetKey(const char* id, const uint8_t key[16]);

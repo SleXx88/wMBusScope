@@ -2,7 +2,7 @@
 // Discovery table: every wM-Bus device received in range (own and foreign),
 // keyed by its full link-layer address (manufacturer, ID, version, type).
 //
-// User decision 2026-12-01 (see docs/DECISIONS.md D10): all devices in range
+// User decision 2026-12-01 (see docs/dev/DECISIONS.md D10): all devices in range
 // are listed so that further own meters can be found and added. The table
 // lives in RAM only (cleared at reboot), holds header metadata and reception
 // statistics, no payload, and is never sent to MQTT or the serial log.
@@ -16,7 +16,7 @@
 namespace scanner {
 
 // 0.9.0: 160 (was 192, 112 B each on the heap) - least recently seen entries
-// are evicted; see docs/DECISIONS.md D23
+// are evicted; see docs/dev/DECISIONS.md D23
 // Capacity comes from the memory plan (core/resource_plan): 160 without PSRAM
 // (~18 KB; 119 devices seen within 4 min at the reference site).
 size_t discoveryCapacity();

@@ -2,7 +2,7 @@
 
 Automatisch erzeugt von `tools/gen_catalog.py` – nicht von Hand ändern. Maschinenlesbar: [`docs/compat/catalog.json`](compat/catalog.json), im Gerät: `GET /api/v1/catalog/...`. Eine lesbare Liste nach Geräteart steht in [GERAETE.md](GERAETE.md).
 
-Quelle der Erkennungsdaten: wmbusmeters `f502bf0fca` (nur Fakten: Herstellerkennung, Version, Gerätetyp; siehe [D21](DECISIONS.md)). Herstellerliste: 1644 Einträge (DLMS-FLAG-Kennungen aus wmbusmeters, CC0, ergänzt um 53 neuere Kennungen aus dem DLMS-FLAG-Verzeichnis).
+Quelle der Erkennungsdaten: wmbusmeters `f502bf0fca` (nur Fakten: Herstellerkennung, Version, Gerätetyp; siehe [D21](dev/DECISIONS.md)). Herstellerliste: 1644 Einträge (DLMS-FLAG-Kennungen aus wmbusmeters, CC0, ergänzt um 53 neuere Kennungen aus dem DLMS-FLAG-Verzeichnis).
 
 ## Unterstützungsstufen
 
