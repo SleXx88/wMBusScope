@@ -20,6 +20,8 @@ SHOTS = [
     ("dashboard", "dashboard", 6, None),
     ("eigene-zaehler", "meters", 5, None),
     ("verlauf", "history", 6, None),
+    ("kosten", "costs", 12, None),
+    ("firmware-update", "update", 5, None),
     ("geraete-in-reichweite", "devices", 6, None),
     ("live-telegramme", "telegrams", 6, None),
     ("analyse", "stats", 6, None),
@@ -33,6 +35,7 @@ SHOTS = [
     ("funkmodul", "hardware", 5, None),
     ("handy-dashboard", "dashboard", 6, (390, 844)),
     ("handy-zaehler", "meters", 5, (390, 844)),
+    ("handy-kosten", "costs", 12, (390, 844)),
 ]
 DESKTOP = (1366, 900)
 # keys whose string values are personal or device specific

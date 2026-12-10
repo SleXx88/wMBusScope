@@ -1831,7 +1831,7 @@ Telegramme lag im Median bei +77 kHz (66 bis 85), über der Grenze von 58 kHz, d
 **Nicht geprüft:** Lasttest mit Weboberfläche und MQTT auf dem CC1101, Dauerbetrieb über Tage, `custom_esp32s3` mit
 CC1101, T1 mit dem CC1101.
 
-## 2026-12-09 – T-Beam-Profil und Akkuwerte (noch unveröffentlicht, D57)
+## 2026-12-09 – T-Beam-Profil und Akkuwerte (in 1.0.0, D57)
 
 Firmwarestand nach 1.0.0-beta.6 (Versionsnummer noch unverändert). Testgeräte: Heltec V4 (zweites Board, COM9) und
 LILYGO T3 V1.6 (COM7), beide per USB als Update geflasht (Einstellungen blieben erhalten). Einen T-Beam gibt es hier nicht.
@@ -1851,7 +1851,7 @@ LILYGO T3 V1.6 (COM7), beide per USB als Update geflasht (Einstellungen blieben 
 
 Offen: Rückmeldung von einem T-Beam (Issue 6), Vergleich der ADC-Spannung mit einem Multimeter bei angeschlossenem Akku.
 
-## 2026-12-09 – Firmware-Update über die Weboberfläche (noch unveröffentlicht, D58)
+## 2026-12-09 – Firmware-Update über die Weboberfläche (in 1.0.0, D58)
 
 Firmwarestand nach 1.0.0-beta.6 mit eingebetteter Weboberfläche. Für die Tests wurden Abbilder mit den Versionen
 `1.0.0-beta.7-test` und `1.0.0-beta.7-crash` gebaut (nur die Versionsnummer geändert, beim zweiten zusätzlich
@@ -1879,7 +1879,7 @@ ist `custom_esp32` mit 92,8 % des App-Bereichs (1,76 von 1,81 MB).
 
 **Nicht geprüft:** Update über ein langsames WLAN, das Zeitlimit für hängende Übertragungen (20 s ohne Daten), Update mit eingeschalteter Token-Prüfung (in dieser Firmware abgeschaltet), T-Beam.
 
-## 2026-12-09 – Online-Update (noch unveröffentlicht, D59)
+## 2026-12-09 – Online-Update (in 1.0.0, D59)
 
 Testgeräte: Heltec V4 (zweites Board, ESP32-S3 mit PSRAM, rund 160 KB interner RAM frei) und das Eigenbau-Gerät mit
 CC1101 (ESP32 ohne PSRAM, rund 49 KB frei). Für die Tests zeigte `MS_UPDATE_URL` per Build-Flag auf einen lokalen
@@ -1908,7 +1908,7 @@ App-Bereichs.
 Assistant, Umstellung der Uhr über die Stunde der automatischen Installation, T-Beam und Boards ohne Test-Hardware.
 
 
-## 2026-12-09 – Mesh: Zugangspunkte anzeigen und Wechsel zum stärkeren (noch unveröffentlicht, D60)
+## 2026-12-09 – Mesh: Zugangspunkte anzeigen und Wechsel zum stärkeren (in 1.0.0, D60)
 
 Aufbau wie beim Test zu Issue 5: zwei ESP32 als Test-Zugangspunkte mit demselben Namen, einer auf Kanal 1 mit
 2 dBm Sendeleistung (LILYGO T3), einer auf Kanal 11 mit 19,5 dBm (Eigenbau-Board), der erst per USB-Befehl
@@ -1931,7 +1931,7 @@ nicht unter −58 dBm), ein fehlgeschlagener Wechsel mit Sperre des Zugangspunkt
 Mesh-System mit eigenem Client Steering, die Anzeige in der Weboberfläche im Browser (nur Syntaxprüfung des
 JavaScripts und die Daten der API).
 
-## 2026-12-09 – Diehl IZAR (PRIOS) für eigene Zähler (noch unveröffentlicht, D61)
+## 2026-12-09 – Diehl IZAR (PRIOS) für eigene Zähler (in 1.0.0, D61)
 
 Katalogtest `test_catalog` auf dem LILYGO T3 (`pio test -e t3_v1_6_sx1276 -f test_catalog`): 12 Tests, 0 Fehler.
 
@@ -1958,7 +1958,7 @@ probeweise lokal erzeugt (`update.json` mit 15 Boards).
 Das Primärgerät (Heltec V4 mit MQTT) ist nicht aktualisiert. Das Online-Update gegen GitHub Pages lässt sich erst
 nach der Veröffentlichung prüfen.
 
-## 2026-12-10 – Kosten, Menü und Ansicht auf Handy, Tablet und Computer (unveröffentlicht, D62)
+## 2026-12-10 – Kosten, Menü und Ansicht auf Handy, Tablet und Computer (in 1.0.0, D62)
 
 Gebaut für Heltec V4 und LILYGO T3 V1.6 (beide ohne Fehler), per Datei-Update über das Netz auf dem Test-Heltec-V4.
 
@@ -1983,3 +1983,48 @@ Gebaut für Heltec V4 und LILYGO T3 V1.6 (beide ohne Fehler), per Datei-Update �
 **Nicht geprüft:** Kosten aus echten Tages- und Monatswerten (das Testgerät hat noch keinen Verlauf), Entfernen eines
 Zählers mit Tarif (Zähler des Nutzers nicht angetastet), Boards ohne PSRAM im Browser, helles Design.
 Der Test-V4 hat beim ersten Zähler weiter den Beispieltarif „Test“.
+
+## 2026-12-10 – Kosten im Gerät, per MQTT und in den E-Mail-Berichten (in 1.0.0, D64)
+
+Gebaut für Heltec V4 und LILYGO T3 V1.6 (beide ohne Fehler; T3: RAM 31,6 %, Flash 89,3 % der App-Partition), auf dem
+Test-Heltec-V4 per USB aufgespielt.
+
+* **Gerätetest `test_costs`** auf dem Test-V4 (`pio test -e heltec_v4_sx1262 -f test_costs`): 6 Tests, 0 Fehler.
+  Die Rechnung (`src/costs/cost_calc.cpp`) bekommt erzeugte Tageswerte: 60 Tage mit zwei Tagen ohne Empfang,
+  Preiswechsel am 1. November, Faktor 1,2, Abschlag, Abrechnungsbeginn 15. Oktober. Die Erwartungswerte stammen aus
+  der bisherigen Browser-Rechnung (`web/app.js` von Commit 15deeaf) mit denselben Zeilen, also aus einer unabhängigen
+  Umsetzung: heute, Monat, Vormonat, Ø je Tag (32 Tage), Abrechnungsjahr, Prognose, Abschläge und Saldo stimmen auf
+  1e-5 überein. Dazu von Hand gerechnet: Rechnung über den Zählerstand, Zählerwechsel (Stand unter Anfangsstand),
+  nur ein Teil des Jahres aufgezeichnet, Abrechnungsjahr über den Jahreswechsel und im Schaltjahr, Kosten eines
+  Zeitraums mit Preiswechsel (E-Mail). Dabei behoben: Ein wiederverwendetes Ergebnis wurde nicht ganz zurückgesetzt.
+* **API `/costs`** liefert je Zähler `summary`; Rechnung über den Zählerstand nachgerechnet (0,982 m³ × 5,05 €/m³ +
+  6,50 € × 12 / 365 × 344 Tage = 78,47 €), Seite „Kosten“ zeigt dieselben Werte in allen drei Größen.
+* **MQTT** gegen einen Mitschnitt-Broker auf dem PC (Test-V4 vorübergehend umgestellt, danach wieder aus): je Zähler
+  mit Tarif 8 Entitäten (Preis `EUR/m³` mit `measurement`, sieben Geldbeträge `monetary` ohne `state_class`) und
+  der Zustand `…/meter/<id>/costs` (retained) mit denselben Zahlen wie die API. Tarif entfernt: alle 8 Entitäten und
+  der Zustand werden leer überschrieben; Tarif wieder angelegt: 8 Entitäten und Zustand erneut gesendet.
+* **E-Mail** gegen einen Mitschnitt-SMTP-Server auf dem PC: Monatsbericht als Vorschau mit „Kosten seit 01.01.2026“,
+  „Prognose Abrechnungsjahr“ und „Voraussichtlich Erstattung“, Werte wie API und Seite. Schalter „Kosten“ unter
+  „Inhalt der Berichte“ vorhanden (Textumbruch mit Verweis dabei korrigiert).
+* **Lasttest der API** (je Runde 4 parallele Abrufe von `/meters`, `/costs`, `/storage`, `/status`, bei 429 kurz
+  warten): Vorher war in jeder 25. bis 35. Runde die Antwort von `/costs` kaputt (`"currency":""` statt `"EUR"`, danach
+  Restbytes). Ursache: ArduinoJson speichert Texte aus `const char[N]` nur als Zeiger, die Kostenübersicht lag beim
+  Senden schon nicht mehr im Speicher. Nach dem Umbau auf ausdrückliches Kopieren an allen solchen Stellen: 80 Runden
+  (320 Antworten) und weitere 50 Runden über 12 Endpunkte ohne Fehler.
+
+**Nicht geprüft:** Kosten aus echten aufgezeichneten Tageswerten auf dem Gerät (Testgerät ohne Verlauf; die Rechnung
+selbst ist durch den Gerätetest abgedeckt), Kosten-Entitäten in einem echten Home Assistant, E-Mail über einen echten
+Mailserver mit Kosten, Heap des T3 mit eingerichtetem Tarif.
+
+## 2026-12-10 – 1.0.0 auf drei Boards
+
+Release-Build aller 15 Boards ohne Fehler (`tools/make_release.py`, `dist/1.0.0`). Die Release-Dateien laufen auf:
+
+* **Heltec V4 (Testgerät):** per Datei-Update über das Netz von 1.0.0-Entwicklungsstand, bestätigt, Empfang C1T1.
+* **Eigenbau ESP32 + CC1101:** per Datei-Update über das Netz von 1.0.0-beta.7 auf 1.0.0, bestätigt, Empfang C1T1,
+  Heap 83 kB frei (Minimum 72 kB).
+* **LILYGO T3 V1.6:** per USB (`otadata` gelöscht, `…-firmware.bin` an 0x10000), Empfang C1T1 nach wenigen Sekunden,
+  Heap 94 kB frei (Minimum 84 kB). Ohne WLAN und ohne eingetragene Zähler.
+
+Das Haupt-Gerät des Nutzers ist nicht aktualisiert. Das Online-Update von einer Beta auf 1.0.0 ist erst nach der
+Veröffentlichung prüfbar.

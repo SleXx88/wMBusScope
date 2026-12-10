@@ -7,6 +7,7 @@
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 
+#include <math.h>
 #include <time.h>
 
 #include "app_context.h"
@@ -79,7 +80,7 @@ uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 bool profileSupported(const radio::ProfileParams& p) { return p.implemented && radio::boardDriver().supports(p); }
 
 void fillProfile(JsonObject o, const radio::ProfileParams& p) {
-  o["id"] = p.id;
+  o["id"] = static_cast<const char*>(p.id);
   o["description"] = p.description;
   o["modes"] = p.modes;
   o["frequency_hz"] = p.frequency_hz;
@@ -168,7 +169,7 @@ void fillValue(JsonObject o, const scanner::ValueSnapshot& v, uint32_t now) {
     char b[32];
     wmbus::formatDecimal(v.mantissa, v.exp10, b, sizeof(b));
     o["value"] = b;  // exact decimal text
-    o["unit"] = v.unit;
+    o["unit"] = static_cast<const char*>(v.unit);
     o["quantity"] = wmbus::toString(static_cast<wmbus::Quantity>(v.quantity));
     o["value_restored"] = v.restored;  // true: last reading from before the restart
     if (!v.restored) {
@@ -283,7 +284,7 @@ void fillExtras(JsonObject o, const scanner::ExtrasSnapshot& x, uint32_t now, bo
     } else {
       wmbus::formatDecimal(v.mantissa, v.exp10, b, sizeof(b));
       j["value"] = b;
-      j["unit"] = v.unit;
+      j["unit"] = static_cast<const char*>(v.unit);
     }
     if (v.storage) j["storage"] = v.storage;
     if (with_age) j["age_ms"] = now - v.at_ms;
@@ -333,7 +334,7 @@ void fillIdentity(JsonObject o, uint16_t m, uint8_t version, uint8_t type, uint8
   if (id.family >= 0) {
     const wmbus::FamilyRow& f = wmbus::familyAt(static_cast<size_t>(id.family));
     o["model"] = f.model;
-    if (!compact) o["family"] = f.id;
+    if (!compact) o["family"] = static_cast<const char*>(f.id);
     // compact: "identified" is the default and omitted
     if (!compact || id.certainty != wmbus::Certainty::Identified) o["model_certainty"] = wmbus::toString(id.certainty);
   } else if (!compact) {
@@ -353,9 +354,9 @@ void fillSecurity(JsonObject o, uint8_t sec) {
 
 void fillMeter(JsonObject o, const scanner::MeterEntry& e) {
   const scanner::MeterStats& s = e.stats;
-  o["id"] = e.cfg.id;
+  o["id"] = static_cast<const char*>(e.cfg.id);
   o["manufacturer_filter"] = e.cfg.manufacturer[0] ? e.cfg.manufacturer : nullptr;
-  o["name"] = e.cfg.name;
+  o["name"] = static_cast<const char*>(e.cfg.name);
   o["count"] = s.count;
   o["crc_fail"] = s.crc_fail;
   const uint32_t now = nowMs();
@@ -373,7 +374,7 @@ void fillMeter(JsonObject o, const scanner::MeterEntry& e) {
   o["last_seen_ms_ago"] = now - s.last_ms;
   o["last_rssi_dbm"] = s.last_rssi_x2 / 2.0;
   o["last_mode"] = scanner::toString(static_cast<scanner::RxMode>(s.last_mode));
-  o["manufacturer"] = s.last_manufacturer;
+  o["manufacturer"] = static_cast<const char*>(s.last_manufacturer);
   o["version"] = s.last_version;
   char t[5];
   snprintf(t, sizeof(t), "0x%02X", s.last_type);
@@ -478,7 +479,7 @@ void fillTelegram(JsonObject o, const scanner::TelegramRecord& r, bool with_valu
     o["time_quality"] = "unsynced";
   }
   o["uptime_ms"] = r.uptime_ms;
-  o["meter_id"] = h.id;
+  o["meter_id"] = static_cast<const char*>(h.id);
   o["meter_name"] = me ? me->cfg.name : "";
   o["manufacturer"] = h.manufacturer[0] ? h.manufacturer : nullptr;
   snprintf(t, sizeof(t), "0x%04X", h.m_field);
@@ -533,7 +534,7 @@ void fillTelegram(JsonObject o, const scanner::TelegramRecord& r, bool with_valu
             VCtx& c = *static_cast<VCtx*>(cp);
             if (++c.n > 40) return false;
             JsonObject x = c.a.add<JsonObject>();
-            x["key"] = v.key;
+            x["key"] = static_cast<const char*>(v.key);
             x["quantity"] = wmbus::toString(v.quantity);
             x["kind"] = wmbus::toString(v.kind);
             char b[40];
@@ -541,7 +542,7 @@ void fillTelegram(JsonObject o, const scanner::TelegramRecord& r, bool with_valu
               case wmbus::ValueKind::Number:
                 wmbus::formatDecimal(v.mantissa, v.exp10, b, sizeof(b));
                 x["value"] = b;
-                if (v.unit && v.unit[0]) x["unit"] = v.unit;
+                if (v.unit && v.unit[0]) x["unit"] = static_cast<const char*>(v.unit);
                 break;
               case wmbus::ValueKind::Date:
               case wmbus::ValueKind::DateTime:
@@ -556,7 +557,7 @@ void fillTelegram(JsonObject o, const scanner::TelegramRecord& r, bool with_valu
                 }
                 break;
               default:
-                x["value"] = v.text;
+                x["value"] = static_cast<const char*>(v.text);
                 if (!v.valid) x["raw"] = true;
                 break;
             }
@@ -613,7 +614,7 @@ void fillTelegram(JsonObject o, const scanner::TelegramRecord& r, bool with_valu
             } else if (rec.has_value) {
               wmbus::formatDecimal(rec.mantissa, rec.exp10, b, sizeof(b));
               x["value"] = b;
-              x["unit"] = rec.unit;
+              x["unit"] = static_cast<const char*>(rec.unit);
             } else {
               x["value"] = nullptr;
             }
@@ -892,7 +893,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
       }
       if (matched++ < offset || a.size() >= limit) continue;
       JsonObject x = a.add<JsonObject>();
-      x["id"] = f.id;
+      x["id"] = static_cast<const char*>(f.id);
       x["model"] = f.model;
       x["brand"] = f.brand;
       x["class"] = wmbus::toString(static_cast<wmbus::DeviceClass>(f.cls));
@@ -1361,7 +1362,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     const scanner::RadioStatus s = scanner::radioStatus();
     if (s.profile) fillProfile(data["active"].to<JsonObject>(), *s.profile);
     const scanner::RadioSettings saved = scanner::loadRadioSettings();
-    data["saved"]["profile"] = saved.profile->id;
+    data["saved"]["profile"] = static_cast<const char*>(saved.profile->id);
     data["saved"]["autostart"] = saved.autostart;
     data["state"] = scanner::toString(s.state);
     return {};
@@ -1468,11 +1469,17 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     costs::forget(argStr(args, "id"));  // its tariff goes with it
     return {};
   }
-  // Tariffs of own meters (D62). The costs themselves are computed in the browser.
+  // Tariffs and costs of own meters (D62, D64): the summary per meter comes
+  // from costs::summarize (daily values + current reading).
   if (!strcmp(cmd, "costs") || !strcmp(cmd, "costs_set")) {
     const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
     char ids[scanner::kMaxMeters][9];
-    for (size_t i = 0; i < n; ++i) strlcpy(ids[i], g_meter_snap[i].cfg.id, sizeof(ids[i]));
+    double readings[scanner::kMaxMeters];
+    for (size_t i = 0; i < n; ++i) {
+      strlcpy(ids[i], g_meter_snap[i].cfg.id, sizeof(ids[i]));
+      const scanner::ValueSnapshot& v = g_meter_snap[i].stats.value;
+      readings[i] = v.has_value ? static_cast<double>(v.mantissa) * pow(10.0, v.exp10) : NAN;
+    }
     if (!strcmp(cmd, "costs_set")) {
       const char* mid = argStr(args, "id");
       if (mid && *mid) {
@@ -1488,7 +1495,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
       const costs::Result r = costs::applyGlobal(args);
       if (r.code) return err(r.code, r.message);
     }
-    costs::fill(data, ids, n);
+    costs::fill(data, ids, readings, n);
     return {};
   }
   if (!strcmp(cmd, "meters_rename")) {

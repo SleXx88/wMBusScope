@@ -2,9 +2,12 @@
 
 #include <Preferences.h>
 #include <math.h>
+#include <new>
 #include <string.h>
 
+#include "../network/net_manager.h"
 #include "../scanner/meters.h"
+#include "../storage/sd_log.h"
 
 namespace costs {
 namespace {
@@ -27,12 +30,6 @@ void currency(char out[4]) {
   if (p.isKey(kGlobalKey)) p.getString(kGlobalKey, buf, sizeof(buf));
   p.end();
   if (validCurrency(buf)) strcpy(out, buf);
-}
-
-int daysIn(int y, int m) {
-  static const int d[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-  if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) return 29;
-  return d[m - 1];
 }
 
 // "YYYY-MM-DD" (2000..2099) -> true
@@ -71,9 +68,71 @@ bool num(JsonVariantConst v, double lo, double hi, double& out) {
   return true;
 }
 
+
+volatile uint32_t g_gen = 1;
+
+using calc::Period;
+using calc::Tariff;
+using calc::at;
+
+int32_t parseDay(const char* s) {  // "YYYY-MM-DD" (validated) -> day number
+  return dayNumber(atoi(s), atoi(s + 5), atoi(s + 8));
+}
+
+bool loadTariff(const char* id, Tariff& t, char cur[4]) {
+  currency(cur);
+  Preferences p;
+  if (!p.begin(kNs, true)) return false;
+  char buf[kMaxJson + 1] = {0};
+  const size_t len = p.isKey(id) ? p.getString(id, buf, sizeof(buf)) : 0;
+  p.end();
+  if (!len) return false;
+  JsonDocument d;
+  if (deserializeJson(d, buf) != DeserializationError::Ok) return false;
+  t.enabled = d["enabled"] | true;
+  for (JsonObjectConst x : d["tariffs"].as<JsonArrayConst>()) {
+    if (t.n == kMaxTariffs) break;
+    const char* from = x["from"] | "";
+    Period& q = t.p[t.n++];
+    q.from = *from ? parseDay(from) : INT32_MIN;
+    q.price = x["price"] | 0.0;
+    q.extra = x["extra"] | 0.0;
+    q.base = x["base"] | 0.0;
+  }
+  t.factor = d["factor"] | 1.0;
+  if (!(t.factor > 0)) t.factor = 1;
+  t.advance = d["advance"] | 0.0;
+  t.start_reading = d["start_reading"].isNull() ? NAN : d["start_reading"].as<double>();
+  const char* ps = d["period_start"] | "01-01";
+  if (validMonthDay(ps)) {
+    t.ps_month = static_cast<uint8_t>(atoi(ps));
+    t.ps_day = static_cast<uint8_t>(atoi(ps + 3));
+  }
+  return t.enabled && t.n > 0;
+}
+
+// storage::DayRow -> calc::Day, called under the log lock
+void onDay(const storage::DayRow& r, void* vp) {
+  calc::add(*static_cast<calc::Walk*>(vp), calc::Day{r.date, r.first, r.last, r.has_value});
+}
+
+double round2(double v) { return isfinite(v) ? round(v * 100.0) / 100.0 : v; }
+void putMoney(JsonObject o, const char* k, double v) {
+  if (isfinite(v)) o[k] = round2(v);
+  else o[k] = nullptr;
+}
+void putNum(JsonObject o, const char* k, double v, int dec) {
+  if (!isfinite(v)) {
+    o[k] = nullptr;
+    return;
+  }
+  const double f = pow(10.0, dec);
+  o[k] = round(v * f) / f;
+}
+
 }  // namespace
 
-void fill(JsonObject o, const char (*ids)[9], size_t n) {
+void fill(JsonObject o, const char (*ids)[9], const double* readings, size_t n) {
   char cur[4];
   currency(cur);
   o["currency"] = cur;
@@ -93,6 +152,15 @@ void fill(JsonObject o, const char (*ids)[9], size_t n) {
     m[static_cast<const char*>(ids[i])].set(d.as<JsonObjectConst>());
   }
   p.end();
+  // summaries after closing the namespace (summarize opens it again)
+  Summary* sum = new (std::nothrow) Summary();
+  if (!sum) return;
+  for (size_t i = 0; i < n; ++i) {
+    JsonObject x = m[static_cast<const char*>(ids[i])].as<JsonObject>();
+    if (x.isNull()) continue;
+    if (summarize(ids[i], readings ? readings[i] : NAN, *sum)) fillSummary(x["summary"].to<JsonObject>(), *sum);
+  }
+  delete sum;
 }
 
 Result applyGlobal(JsonObjectConst in) {
@@ -102,6 +170,7 @@ Result applyGlobal(JsonObjectConst in) {
   if (!p.begin(kNs, false)) return {"storage_error", "NVS not writable"};
   const bool ok = p.putString(kGlobalKey, c) > 0;
   p.end();
+  g_gen = g_gen + 1;
   return ok ? Result{} : Result{"storage_error", "NVS write failed"};
 }
 
@@ -175,6 +244,7 @@ Result applyMeter(const char* meter_id, JsonObjectConst in, JsonObject out) {
   const bool ok = p.putString(id, buf) == len;
   p.end();
   if (!ok) return {"storage_error", "NVS write failed (full?)"};
+  g_gen = g_gen + 1;
   out["meter_id"] = id;
   out["settings"].set(c);
   return {};
@@ -187,6 +257,89 @@ void forget(const char* meter_id) {
   if (!p.begin(kNs, false)) return;
   if (p.isKey(id)) p.remove(id);
   p.end();
+  g_gen = g_gen + 1;
+}
+
+// ---- computation --------------------------------------------------------------
+
+uint32_t generation() { return g_gen; }
+
+const char* currencySymbol(const char* code) {
+  if (!strcmp(code, "EUR")) return "€";
+  if (!strcmp(code, "GBP")) return "£";
+  if (!strcmp(code, "USD")) return "$";
+  return code;
+}
+
+bool summarize(const char* meter_id, double reading, Summary& s) {
+  s = Summary{};
+  char id[9];
+  if (!meter_id || !scanner::normaliseMeterId(meter_id, id)) return false;
+  Tariff t;
+  if (!loadTariff(id, t, s.currency)) return false;
+  s.tariff = true;
+  struct tm lt;
+  if (!net::localTime(lt)) {  // no date: only today's price is known
+    s.price = NAN;
+    return true;
+  }
+  s.time_ok = true;
+  calc::Walk* w = new (std::nothrow) calc::Walk();
+  if (!w) return true;
+  calc::begin(*w, t, lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday);
+  storage::forEachDay(id, onDay, w);
+  calc::finish(*w, reading, s);
+  delete w;
+  return true;
+}
+
+void fillSummary(JsonObject o, const Summary& s) {
+  o["currency"] = static_cast<const char*>(s.currency);  // copy: a const char[4] would be kept as a pointer
+  o["time_ok"] = s.time_ok;
+  o["recorded"] = s.data;
+  putNum(o, "price", s.price, 4);
+  putMoney(o, "base_month", s.base_month);
+  putMoney(o, "today", s.today);
+  putMoney(o, "month", s.month);
+  if (s.month_partial) o["month_partial"] = true;
+  putMoney(o, "prev_month", s.prev_month);
+  putMoney(o, "avg_day", s.avg_day);
+  o["avg_days"] = s.avg_days;
+  JsonObject y = o["year"].to<JsonObject>();
+  char d[11];
+  if (s.time_ok) {
+    dateOf(s.year_start, d);
+    y["start"] = d;
+    dateOf(s.year_end, d);
+    y["end"] = d;
+    dateOf(s.data_from, d);
+    y["from"] = d;
+  }
+  y["days"] = s.year_days;
+  y["elapsed"] = s.elapsed;
+  if (s.method) y["method"] = s.method;
+  else y["method"] = nullptr;
+  putNum(y, "consumption", s.year_cons, 4);
+  putMoney(y, "cost", s.year_cost);
+  putNum(y, "forecast_consumption", s.forecast_cons, 4);
+  putMoney(y, "forecast", s.forecast);
+  putMoney(y, "advance_paid", s.advance_paid);
+  putMoney(y, "advance_year", s.advance_year);
+  putMoney(y, "balance", s.balance);
+  if (s.note) o["note"] = s.note;
+  else o["note"] = nullptr;
+}
+
+bool periodCost(const char* meter_id, double cons, time_t from_utc, time_t to_utc, double& out, char cur[4]) {
+  char id[9];
+  if (!meter_id || !scanner::normaliseMeterId(meter_id, id)) return false;
+  Tariff t;
+  if (!loadTariff(id, t, cur)) return false;
+  struct tm a, b;
+  if (to_utc <= from_utc || !net::localTimeAt(from_utc, a) || !net::localTimeAt(to_utc, b)) return false;
+  out = calc::periodCost(t, cons, dayNumber(a.tm_year + 1900, a.tm_mon + 1, a.tm_mday),
+                         dayNumber(b.tm_year + 1900, b.tm_mon + 1, b.tm_mday), difftime(to_utc, from_utc) / 86400.0);
+  return isfinite(out);
 }
 
 }  // namespace costs

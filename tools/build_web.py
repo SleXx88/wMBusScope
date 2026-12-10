@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the web interface from web/ and docs/openapi.yaml.
 
-Since 1.0.0-beta.7 the web interface is part of the firmware (D58): the
+Since 1.0.0 the web interface is part of the firmware (D58): the
 PlatformIO extra script tools/pio_web_embed.py calls assets() and compiles the
 result into the image, so one file updates firmware and web interface
 together, also over the network.

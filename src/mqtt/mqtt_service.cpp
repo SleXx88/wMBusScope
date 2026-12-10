@@ -6,6 +6,7 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <esp_mac.h>
+#include <math.h>
 #include <string.h>
 #include <sys/time.h>
 
@@ -15,6 +16,7 @@
 #include "core/lazy_mutex.h"
 #include "core/ota.h"
 #include "core/ota_online.h"
+#include "costs/costs.h"
 #include "network/net_manager.h"
 #include "scanner/meters.h"
 #include "scanner/radio_task.h"
@@ -268,6 +270,12 @@ struct MeterPub {  // per own meter, task only
   char unit[8];        // unit of the announced value entity ("" = none)
   bool cfg_done;
   uint32_t ann_extras;  // announced additional entities (bit per extra slot, see kStatusBits)
+  // costs (D64): published at most every 5 min, after a telegram at most every minute
+  uint32_t cost_ms;      // last computation (0 = never)
+  uint32_t cost_gen;     // costs::generation() at that time
+  uint32_t cost_count;   // stats.updates at that time
+  bool cost_ann;         // cost entities announced
+  char cost_unit[16];    // unit of the announced price entity
 };
 MeterPub g_mp[scanner::kMaxMeters];
 size_t g_mp_n = 0;
@@ -429,7 +437,7 @@ void addMeterDevice(JsonObject dev, const scanner::MeterEntry& e) {
     dev["model"] = id.certainty == wmbus::Certainty::Identified ? wmbus::familyAt(id.family).model
                                                                 : modelName(e.stats.ident_type);
   }
-  dev["serial_number"] = e.cfg.id;
+  dev["serial_number"] = static_cast<const char*>(e.cfg.id);
   dev["via_device"] = g_node;
 }
 
@@ -474,11 +482,11 @@ constexpr const char* kMeterValueKey = "value";
 void fillSensor(JsonDocument& d, const SensorSpec& s, const char* uid_node, const char* state_topic) {
   char uid[64];
   snprintf(uid, sizeof(uid), "%s_%s", uid_node, s.key);
-  d["name"] = s.name;
+  d["name"] = static_cast<const char*>(s.name);
   d["unique_id"] = uid;
   d["state_topic"] = state_topic;
   d["value_template"] = s.tmpl;
-  if (s.unit) d["unit_of_measurement"] = s.unit;
+  if (s.unit) d["unit_of_measurement"] = static_cast<const char*>(s.unit);
   if (s.device_class) d["device_class"] = s.device_class;
   if (s.state_class) d["state_class"] = s.state_class;
   if (s.diagnostic) d["entity_category"] = "diagnostic";
@@ -744,7 +752,7 @@ void announceExtras(const scanner::MeterEntry& e, const scanner::ExtrasSnapshot&
     if (!(mask & b.bit)) continue;
     JsonDocument d;
     snprintf(uid, sizeof(uid), "%s_%s", node, b.key);
-    d["name"] = b.name;
+    d["name"] = static_cast<const char*>(b.name);
     d["unique_id"] = uid;
     d["state_topic"] = st;
     d["value_template"] = b.tmpl;
@@ -756,6 +764,98 @@ void announceExtras(const scanner::MeterEntry& e, const scanner::ExtrasSnapshot&
     topicCfg(topic, sizeof(topic), "binary_sensor", node, b.key);
     pubDiscovery(topic, d);
   }
+}
+
+// ---- costs (D64) --------------------------------------------------------------
+// One retained JSON per meter (<base>/meter/<id>/costs, costs::fillSummary),
+// entities only while the meter has a tariff. Money without state_class: the
+// values restart every day/month/billing year, HA's "total" would count the
+// drop as negative cost. The price entity suits the HA energy dashboard.
+struct CostSpec {
+  const char* key;
+  const char* name;
+  const char* tmpl;
+  bool price;
+};
+constexpr CostSpec kCostSensors[] = {
+    {"cost_price", "Preis", "{{ value_json.price }}", true},
+    {"cost_today", "Kosten heute", "{{ value_json.today }}", false},
+    {"cost_month", "Kosten Monat", "{{ value_json.month }}", false},
+    {"cost_prev_month", "Kosten Vormonat", "{{ value_json.prev_month }}", false},
+    {"cost_avg_day", "Kosten pro Tag (Ø 30 Tage)", "{{ value_json.avg_day }}", false},
+    {"cost_year", "Kosten Abrechnungsjahr", "{{ value_json.year.cost }}", false},
+    {"cost_forecast", "Prognose Abrechnungsjahr", "{{ value_json.year.forecast }}", false},
+    {"cost_balance", "Erstattung (+) / Nachzahlung (−)", "{{ value_json.year.balance }}", false},
+};
+
+void removeCosts(const char* id, const char* disc_prefix) {
+  char node[40], topic[160];
+  meterNode(id, node, sizeof(node));
+  for (const auto& c : kCostSensors) {
+    snprintf(topic, sizeof(topic), "%s/sensor/%s/%s/config", disc_prefix, node, c.key);
+    pub(topic, "", 0, true);
+  }
+  snprintf(topic, sizeof(topic), "%s/meter/%s/costs", g_base, id);
+  pub(topic, "", 0, true);
+}
+
+void announceCosts(const scanner::MeterEntry& e, const char* cur, const char* price_unit) {
+  char node[40], topic[160], st[96], avail[96];
+  meterNode(e.cfg.id, node, sizeof(node));
+  snprintf(avail, sizeof(avail), "%s/status", g_base);
+  snprintf(st, sizeof(st), "%s/meter/%s/costs", g_base, e.cfg.id);
+  for (const auto& c : kCostSensors) {
+    const SensorSpec s = {c.key, c.name, c.tmpl, c.price ? price_unit : cur, c.price ? nullptr : "monetary",
+                          c.price ? "measurement" : nullptr, false};
+    JsonDocument d;
+    fillSensor(d, s, node, st);
+    d["availability_topic"] = avail;
+    d["suggested_display_precision"] = c.price ? 4 : 2;
+    addMeterDevice(d["device"].to<JsonObject>(), e);
+    topicCfg(topic, sizeof(topic), "sensor", node, c.key);
+    pubDiscovery(topic, d);
+  }
+}
+
+costs::Summary g_cost_sum;  // task only
+
+void publishCosts(const scanner::MeterEntry& e, MeterPub& mp) {
+  // first run after (re)connect or a tariff change: entities of a removed
+  // tariff disappear even if they were announced before a restart
+  const bool recheck = !mp.cost_ms || mp.cost_gen != costs::generation();
+  mp.cost_ms = nowMs() | 1;
+  mp.cost_gen = costs::generation();
+  mp.cost_count = e.stats.updates;
+  const scanner::ValueSnapshot& v = e.stats.value;
+  const double reading = v.has_value ? static_cast<double>(v.mantissa) * pow(10.0, v.exp10) : NAN;
+  if (!costs::summarize(e.cfg.id, reading, g_cost_sum)) {
+    if (mp.cost_ann || recheck) {
+      removeCosts(e.cfg.id, g_cur.disc_prefix);
+      mp.cost_ann = false;
+    }
+    return;
+  }
+  if (g_cur.discovery) {
+    char unit[16];
+    if (v.unit[0]) snprintf(unit, sizeof(unit), "%s/%s", g_cost_sum.currency, v.unit);
+    else strlcpy(unit, g_cost_sum.currency, sizeof(unit));
+    if (!mp.cost_ann || strcmp(mp.cost_unit, unit) != 0) {
+      announceCosts(e, g_cost_sum.currency, unit);
+      strlcpy(mp.cost_unit, unit, sizeof(mp.cost_unit));
+      mp.cost_ann = true;
+    }
+  }
+  JsonDocument d;
+  costs::fillSummary(d.to<JsonObject>(), g_cost_sum);
+  char t[96];
+  snprintf(t, sizeof(t), "%s/meter/%s/costs", g_base, e.cfg.id);
+  pubJson(t, d, true);
+}
+
+bool costsDue(const scanner::MeterEntry& e, const MeterPub& mp) {
+  const uint32_t age = nowMs() - mp.cost_ms;
+  return !mp.cost_ms || mp.cost_gen != costs::generation() || age >= 300000UL ||
+         (mp.cost_count != e.stats.updates && age >= 60000UL);
 }
 
 // Remove all discovery entries and retained topics of a meter.
@@ -782,6 +882,7 @@ void removeMeter(const char* id, const char* disc_prefix) {
   }
   snprintf(topic, sizeof(topic), "%s/meter/%s/extra", g_base, id);
   pub(topic, "", 0, true);
+  removeCosts(id, disc_prefix);
 }
 
 // ---- announced meters (NVS, written only when the set changes) ----------------
@@ -880,7 +981,7 @@ void removeAllDiscovery(const Config& old) {
     p = c + 1;
   }
   saveAnnounced("");
-  for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].cfg_done = false;
+  for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].cfg_done = g_mp[i].cost_ann = false, g_mp[i].cost_ms = 0;
 }
 
 // ---- state topics ---------------------------------------------------------------
@@ -925,7 +1026,7 @@ void publishUpdateState() {
   d["installed_version"] = MS_FW_VERSION;
   d["latest_version"] = s.available ? s.latest : MS_FW_VERSION;
   d["title"] = "wMBusScope";
-  if (s.available && s.release_url[0]) d["release_url"] = s.release_url;
+  if (s.available && s.release_url[0]) d["release_url"] = static_cast<const char*>(s.release_url);
   d["in_progress"] = s.in_progress;
   if (s.in_progress && s.percent >= 0) d["update_percentage"] = s.percent;
   else d["update_percentage"] = nullptr;
@@ -956,7 +1057,7 @@ void publishMeter(const scanner::MeterEntry& e) {
     d["count"] = s.count;
     d["crc_fail"] = s.crc_fail;
     d["mode"] = scanner::toString(static_cast<scanner::RxMode>(s.last_mode));
-    d["manufacturer"] = s.last_manufacturer;
+    d["manufacturer"] = static_cast<const char*>(s.last_manufacturer);
     d["version"] = s.last_version;
     if (s.last_security_mode >= 0) d["security_mode"] = s.last_security_mode;
     d["value_status"] = scanner::valueStatusString(s.value);
@@ -1011,7 +1112,7 @@ void publishMeter(const scanner::MeterEntry& e) {
   char num[32];
   wmbus::formatDecimal(v.mantissa, v.exp10, num, sizeof(num));
   d["value"] = serialized(num);  // exact decimal, JSON number
-  d["unit"] = v.unit;
+  d["unit"] = static_cast<const char*>(v.unit);
   d["quantity"] = wmbus::toString(static_cast<wmbus::Quantity>(v.quantity));
   if (v.has_dt) {
     char b[24];
@@ -1037,7 +1138,10 @@ void pollMeters(bool force_all) {
     g_meters_gen_seen = gen;
     syncDiscovery(n);
     if (force_all)
-      for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].pub_count = UINT32_MAX;
+      for (size_t i = 0; i < g_mp_n; ++i) {
+        g_mp[i].pub_count = UINT32_MAX;
+        g_mp[i].cost_ms = 0;  // costs again, too
+      }
   }
   for (size_t i = 0; i < n; ++i) {
     const scanner::MeterEntry& e = g_snap[i];
@@ -1064,6 +1168,7 @@ void pollMeters(bool force_all) {
       publishMeter(e);
       mp.pub_count = e.stats.updates;
     }
+    if (costsDue(e, mp)) publishCosts(e, mp);
   }
 }
 
@@ -1085,8 +1190,8 @@ void pollRaw() {
     g_raw_after = r.seq;
     JsonDocument d;
     d["seq"] = r.seq;
-    d["meter_id"] = r.hdr.id;
-    d["manufacturer"] = r.hdr.manufacturer;
+    d["meter_id"] = static_cast<const char*>(r.hdr.id);
+    d["manufacturer"] = static_cast<const char*>(r.hdr.manufacturer);
     d["rssi_dbm"] = r.rssi_dbm_x2 / 2.0;
     d["mode"] = scanner::toString(r.mode);
     d["frame_format"] = r.format == wmbus::FrameFormat::B ? "B" : "A";
@@ -1179,7 +1284,7 @@ void onConnected() {
     g_client.subscribe(sub);
   }
   publishUpdateState();
-  for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].cfg_done = false;
+  for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].cfg_done = g_mp[i].cost_ann = false, g_mp[i].cost_ms = 0;
   publishGatewayState();
   pollMeters(true);
 }
@@ -1313,7 +1418,7 @@ void task(void*) {
         if (g_ha_birth) {  // Home Assistant restarted
           g_ha_birth = false;
           if (g_cur.discovery) announceGateway();
-          for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].cfg_done = false;
+          for (size_t i = 0; i < g_mp_n; ++i) g_mp[i].cfg_done = g_mp[i].cost_ann = false, g_mp[i].cost_ms = 0;
           publishGatewayState();
           publishUpdateState();
           pollMeters(true);

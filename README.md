@@ -5,7 +5,7 @@
 
 # wMBusScope
 
-[![Release](https://img.shields.io/github/v/release/SleXx88/wMBusScope?include_prereleases&sort=semver&logo=github&label=Release&color=orange)](https://github.com/SleXx88/wMBusScope/releases)
+[![Release](https://img.shields.io/github/v/release/SleXx88/wMBusScope?sort=semver&logo=github&label=Release&color=green)](https://github.com/SleXx88/wMBusScope/releases)
 [![Downloads](https://img.shields.io/github/downloads/SleXx88/wMBusScope/total?logo=github&label=Downloads)](https://github.com/SleXx88/wMBusScope/releases)
 [![Sterne](https://img.shields.io/github/stars/SleXx88/wMBusScope?logo=github&label=Sterne)](https://github.com/SleXx88/wMBusScope/stargazers)
 [![Issues](https://img.shields.io/github/issues/SleXx88/wMBusScope?logo=github&label=Issues)](https://github.com/SleXx88/wMBusScope/issues)
@@ -17,7 +17,7 @@ wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip oder
 
 Alles läuft lokal auf dem kleinen Board. Es gibt keine Cloud, kein Konto und keine App. Das Board sendet nichts auf 868 MHz, es empfängt nur.
 
-Aktuelle Version: **1.0.0-beta.7**. Das ist eine Beta: Im Alltag läuft sie stabil, aber noch nicht alles ist auf jeder Hardware geprüft. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
+Aktuelle Version: **1.0.0**, die erste stabile Version. Welche Boards auf echter Hardware geprüft sind, steht in der Tabelle unten. Was sich wann geändert hat, steht im [Changelog](CHANGELOG.md).
 
 **[Direkt im Browser installieren](https://slexx88.github.io/wMBusScope/)**, ohne Python und ohne eigenen Build.
 
@@ -45,7 +45,7 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 **Verbrauch und Kosten**
 * Aufzeichnung der eigenen Telegramme auf SD Karte (T3) oder im internen Flash (Heltec V4), mit Tageswerten und Verbrauchsverlauf über Tage, Monate und Jahre
 * Verbrauch heute, gestern, diese Woche und diesen Monat, auch direkt auf dem Display
-* Kosten je Zähler aus dem eigenen Tarif (Preis, Abwasser, Grundgebühr, Preisänderungen, Abschlag): Kosten je Tag und Monat, Vergleich mit Vormonat und Vorjahr, Prognose für das Abrechnungsjahr und voraussichtliche Erstattung oder Nachzahlung
+* Kosten je Zähler aus dem eigenen Tarif (Preis, Abwasser, Grundgebühr, Preisänderungen, Abschlag): Kosten je Tag und Monat, Vergleich mit Vormonat und Vorjahr, Prognose für das Abrechnungsjahr und voraussichtliche Erstattung oder Nachzahlung, auch per MQTT in Home Assistant und in den E-Mail-Berichten
 * Export als CSV und JSONL
 
 **Geräte in Reichweite**
@@ -58,7 +58,7 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 * MQTT mit Home Assistant Discovery: Zählerstand als Wasserzähler mit `total_increasing`, passend für das Energie Dashboard
 * REST API unter `/api/v1` mit OpenAPI Beschreibung, WebSocket für Live Daten
 * Kommandozeilenwerkzeug für USB und Netzwerk (`tools/wmbusscope.py`)
-* E-Mail Berichte (täglich, wöchentlich, monatlich) und Warnungen, zum Beispiel bei Dauerverbrauch
+* E-Mail Berichte (täglich, wöchentlich, monatlich) mit Verbrauch und Kosten, dazu Warnungen, zum Beispiel bei Dauerverbrauch
 
 **Bedienung am Gerät**
 * OLED Display mit wählbaren Seiten: Übersicht, Zählerstände, Verbrauch, 7 Tage Diagramm, Funk, Netzwerk, System
@@ -166,16 +166,18 @@ Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an.
 
 | | |
 |---|---|
-| ![Eigene Zähler](docs/screenshots/eigene-zaehler.png) | ![Verbrauchsverlauf](docs/screenshots/verlauf.png) |
-| Eigene Zähler mit Stand, Monatswert und Zählerstatus | Verbrauchsverlauf aus den aufgezeichneten Tageswerten |
+| ![Eigene Zähler](docs/screenshots/eigene-zaehler.png) | ![Verbrauch](docs/screenshots/verlauf.png) |
+| Eigene Zähler mit Stand, Monatswert und Zählerstatus | Verbrauch aus den aufgezeichneten Tageswerten |
+| ![Kosten](docs/screenshots/kosten.png) | ![Firmware-Update](docs/screenshots/firmware-update.png) |
+| Kosten je Zähler mit eigenem Tarif, Abrechnungsjahr und Prognose | Firmware-Update aus einer Datei oder online |
 | ![Geräte in Reichweite](docs/screenshots/geraete-in-reichweite.png) | ![Live-Telegramme](docs/screenshots/live-telegramme.png) |
 | Geräte in Reichweite mit Erkennung und Verschlüsselungsstatus | Empfangene Telegramme der eigenen Zähler |
-| ![Analyse](docs/screenshots/analyse.png) | ![Funk](docs/screenshots/funk.png) |
+| ![Empfangsanalyse](docs/screenshots/analyse.png) | ![Funk](docs/screenshots/funk.png) |
 | Empfangsstatistik und Signalverlauf | Funkprofile und Empfängereinstellungen |
 | ![Netzwerk](docs/screenshots/netzwerk.png) | ![MQTT und Home Assistant](docs/screenshots/mqtt.png) |
 | Netzwerk mit DHCP oder fester Adresse, Mesh und Repeater | MQTT und Home Assistant |
 | ![Display und LED](docs/screenshots/display.png) | ![System](docs/screenshots/system.png) |
-| Einstellungen für Display und LED | System und Diagnose mit Stromversorgung |
+| Einstellungen für Display und LED | System mit Übersicht, Diagnose und Protokoll |
 | ![Kompatibilität](docs/screenshots/kompatibilitaet.png) | ![Funkmodul](docs/screenshots/funkmodul.png) |
 | Erkannte Gerätefamilien und Stand der Decoder | Funkmodul anschließen beim selbst gebauten Gerät, hier mit CC1101 |
 | ![Hilfe: Welches Profil?](docs/screenshots/hilfe-profil.png) | |
@@ -184,6 +186,7 @@ Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an.
 <p>
   <img src="docs/screenshots/handy-dashboard.png" width="260" alt="Dashboard auf dem Handy">
   <img src="docs/screenshots/handy-zaehler.png" width="260" alt="Eigene Zähler auf dem Handy">
+  <img src="docs/screenshots/handy-kosten.png" width="260" alt="Kosten auf dem Handy">
 </p>
 
 Zählernummern, Adressen und Netzwerknamen sind in den Bildern unkenntlich gemacht.
@@ -209,19 +212,19 @@ Mit Safari sowie auf iPhone und iPad geht die Installation nicht. Auf Android so
 
 ### Update über die Weboberfläche
 
-Ab 1.0.0-beta.7 geht ein Update auch ohne USB: Unter **Firmware-Update** (Menü System) die Datei `…-firmware.bin` für dein Board aus den [Releases](https://github.com/SleXx88/wMBusScope/releases) wählen und installieren. Die Seite prüft vorher, ob die Datei passt. Der Funkempfang ruht dabei etwa eine Minute, danach startet das Gerät neu. Startet die neue Version nicht sauber, kehrt das Gerät von selbst zur vorherigen zurück. Mit dem Kommandozeilenwerkzeug geht es auch:
+Ab 1.0.0 geht ein Update auch ohne USB: Unter **Firmware-Update** (Menü System) die Datei `…-firmware.bin` für dein Board aus den [Releases](https://github.com/SleXx88/wMBusScope/releases) wählen und installieren. Die Seite prüft vorher, ob die Datei passt. Der Funkempfang ruht dabei etwa eine Minute, danach startet das Gerät neu. Startet die neue Version nicht sauber, kehrt das Gerät von selbst zur vorherigen zurück. Mit dem Kommandozeilenwerkzeug geht es auch:
 ```
 python tools/wmbusscope.py update --host 192.168.x.y --file wmbusscope-<version>-heltec-v4-firmware.bin
 ```
-Die Datei wird nicht auf eine Signatur geprüft. Nimm deshalb nur Dateien aus den Releases oder eigene Builds.
+Die Datei wird nicht auf eine Signatur geprüft. Nimm deshalb nur Dateien aus den Releases oder eigene Builds. Wer noch eine Beta bis 1.0.0-beta.6 hat, aktualisiert einmal über die [Installationsseite](https://slexx88.github.io/wMBusScope/), danach geht es ohne Kabel.
 
 ### Online-Update
 
-Ab 1.0.0-beta.7 sucht das Gerät alle 12 Stunden selbst nach einer neuen Version. Es fragt dazu die Datei `update.json` auf der [Installationsseite](https://slexx88.github.io/wMBusScope/) ab. Eine neue Version erscheint unter **Firmware-Update**, auf der Systemseite des Displays und in Home Assistant als Update-Entität „Firmware“. Installiert wird sie mit einem Klick, in der Weboberfläche oder in Home Assistant. Wer möchte, lässt das Gerät neue Versionen zu einer festen Stunde in der Nacht selbst installieren. Das passiert nur mit gültiger Uhrzeit und nie mit einer Version, die schon einmal zurückgenommen wurde.
+Ab 1.0.0 sucht das Gerät alle 12 Stunden selbst nach einer neuen Version. Es fragt dazu die Datei `update.json` auf der [Installationsseite](https://slexx88.github.io/wMBusScope/) ab. Eine neue Version erscheint unter **Firmware-Update**, auf der Systemseite des Displays und in Home Assistant als Update-Entität „Firmware“. Installiert wird sie mit einem Klick, in der Weboberfläche oder in Home Assistant. Wer möchte, lässt das Gerät neue Versionen zu einer festen Stunde in der Nacht selbst installieren. Das passiert nur mit gültiger Uhrzeit und nie mit einer Version, die schon einmal zurückgenommen wurde.
 
 * Der Download läuft über HTTPS mit Prüfung des Zertifikats. Das Gerät vergleicht Größe und SHA-256 mit `update.json` und prüft danach dasselbe wie beim Update aus einer Datei.
 * Eine Signatur gibt es auch hier nicht. Wer das GitHub-Konto übernähme, könnte eine eigene Firmware verteilen.
-* „Auch Beta-Versionen“ bietet Vorabversionen an. Auf einer Beta-Firmware ist das von Anfang an eingeschaltet.
+* „Auch Beta-Versionen“ bietet zusätzlich Vorabversionen an. Ab 1.0.0 ist das ausgeschaltet; wer vorher eine Beta hatte und die Einstellung gespeichert hat, behält seine Wahl.
 * Die Suche lässt sich ausschalten. Ohne Internetzugang läuft alles andere normal weiter. Bei jeder Suche sieht GitHub die IP-Adresse deines Internetanschlusses.
 * Für HTTPS braucht das Gerät rund 64 KB freien Arbeitsspeicher. Boards mit klassischem ESP32 ohne PSRAM haben das oft nicht. Dann suchen und laden nicht das Gerät, sondern dein Browser („Über diesen Browser suchen“). Das geht auch, wenn das Gerät selbst keinen Internetzugang hat. Automatik und Anzeige in Home Assistant gibt es auf diesem Weg nicht.
 
@@ -233,7 +236,7 @@ python tools/wmbusscope.py update --host 192.168.x.y --set '{"auto_install":true
 
 ### Von Hand flashen
 
-Wer die Seite nicht nutzen kann oder will, nimmt die Dateien aus den [Releases](https://github.com/SleXx88/wMBusScope/releases). Für jedes Board gibt es zwei, für selbst gebaute Geräte heißen sie `eigenbau-esp32` und `eigenbau-esp32s3`. Die Weboberfläche steckt seit 1.0.0-beta.7 in der Firmware:
+Wer die Seite nicht nutzen kann oder will, nimmt die Dateien aus den [Releases](https://github.com/SleXx88/wMBusScope/releases). Für jedes Board gibt es zwei, für selbst gebaute Geräte heißen sie `eigenbau-esp32` und `eigenbau-esp32s3`. Die Weboberfläche steckt seit 1.0.0 in der Firmware:
 
 | Datei | Adresse | Wofür |
 |---|---|---|
@@ -316,6 +319,8 @@ Mehr zur Einrichtung und zur Wiederherstellung, falls etwas schiefgeht: [docs/NE
 1. In der Weboberfläche unter „MQTT / Home Assistant“ Broker, Port, Benutzer und Passwort eintragen, „Verbindung testen“ und dann „Speichern und verbinden“.
 2. In Home Assistant muss die MQTT Integration mit demselben Broker verbunden sein. Das Gerät wMBusScope und je eigenem Zähler ein weiteres Gerät erscheinen dann von selbst, sobald der Zähler nach dem Start sein erstes Telegramm geschickt hat.
 3. Der Zählerstand kommt in m³ als `total_increasing` und lässt sich im Energie Dashboard als Wasserzähler eintragen. Tages und Monatsverbrauch bekommst du über den Helfer „Verbrauchszähler“ (Utility Meter).
+
+4. Ist unter „Kosten“ ein Tarif eingetragen, kommen je Zähler Preis, Kosten heute, Monat, Vormonat, Ø pro Tag, Kosten im Abrechnungsjahr, Prognose und voraussichtliche Erstattung (+) oder Nachzahlung (−) dazu. Die Entität „Preis“ (zum Beispiel EUR/m³) lässt sich im Energie Dashboard als Preis eintragen. Die Werte rechnet das Gerät höchstens alle 5 Minuten neu, es sind dieselben wie auf der Seite „Kosten“ und in den E-Mail-Berichten.
 
 Neben dem Zählerstand gibt es Signalstärke, letzten Empfang, Empfangszähler und den Onlinezustand. Beim Gerät selbst zeigt die Entität „Firmware“ an, ob es eine neue Version gibt, und installiert sie auf Knopfdruck (siehe Online-Update). Bei einem Decoderfehler meldet das Gerät den Fehler, statt eine Null zu schicken. Über MQTT gehen nur eigene Zähler, nie Geräte aus der Nachbarschaft. MQTT läuft ohne TLS und ist deshalb für das lokale Netz gedacht.
 

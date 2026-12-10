@@ -80,6 +80,12 @@ struct DayRow {
 // The newest `max_rows` days of one meter, oldest first, including today's
 // running aggregate. Returns the count, or -1 if no card / busy / not found.
 int readDays(const char* meter_id, DayRow* out, size_t max_rows, uint32_t wait_ms = 300);
+// Every day row of one meter, oldest first, today's running aggregate last,
+// passed to fn while the log lock is held (fn must be quick and must not
+// call back into storage). Used for the costs (costs::summarize). Returns
+// the number of rows, or -1 if no log medium / busy.
+using DayFn = void (*)(const DayRow& r, void* ctx);
+int forEachDay(const char* meter_id, DayFn fn, void* ctx, uint32_t wait_ms = 500);
 // API: daily (days 1..100) or monthly (months 1..36) consumption.
 Result fillHistory(const char* meter_id, const char* resolution, uint32_t count, JsonObject o);
 

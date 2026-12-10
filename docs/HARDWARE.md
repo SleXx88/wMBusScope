@@ -164,7 +164,7 @@ Hinweise:
   per Abfrage wie beim LoRa32 V1.0. Mit 4 MB Flash und ohne SD gibt es keinen Verlauf.
 * **T3-S3:** Natives USB wie beim Heltec V4. GPIO3 (Radio MISO) ist ein Strapping-Pin des S3 und wird nur
   gelesen. Die SX1262-Ausführung nutzt TCXO 1,8 V über DIO3 und DIO2 als RF-Schalter.
-* **LILYGO T-Beam V1.x (seit 1.0.0-beta.7, D57):** Der Funkchip hängt an einem Ladechip (PMU) und ist erst
+* **LILYGO T-Beam V1.x (seit 1.0.0, D57):** Der Funkchip hängt an einem Ladechip (PMU) und ist erst
   versorgt, wenn dieser den Ausgang einschaltet. V1.0 und V1.1 (auch „T22 V1.1“) haben einen AXP192, V1.2 einen
   AXP2101. Die Firmware erkennt ihn beim Start an der Kennung in Register 0x03 (0x03 bzw. 0x4A) und schaltet:
 
@@ -186,7 +186,7 @@ Hinweise:
   (kein passendes Display), T-Beam Supreme (SH1106 1,3", ESP32-S3, anderer Ladechip-Aufbau), LILYGO T3 V3.0
   (Funkdetails des SX1262 nicht belegt). Siehe D42.
 
-### Akku und Stromversorgung (seit 1.0.0-beta.7)
+### Akku und Stromversorgung (seit 1.0.0)
 
 | Board | Quelle | Werte |
 |---|---|---|

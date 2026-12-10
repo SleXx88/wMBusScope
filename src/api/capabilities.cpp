@@ -234,7 +234,7 @@ void fillCapabilityHardware(JsonObject o) {
     snprintf(v, sizeof(v), "0x%02X", a.hw.radio.version);
     r["reg_version"] = v;  // char[] is copied
   } else {
-    r["ident"] = a.hw.radio.ident;
+    r["ident"] = static_cast<const char*>(a.hw.radio.ident);
   }
   r["frontend"] = board::frontend().type;
   r["frontend_rx_lna"] = board::frontend().lna;

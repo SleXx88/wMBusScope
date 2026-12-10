@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: wMBusScope API
-  version: 0.9.3
+  version: 1.0.0
   description: |
     Local API of the wMBusScope (formerly WMBusRadar, MeterScope) wireless M-Bus diagnostics receiver.
     Since 0.9.5 token authentication is switched off in the firmware
@@ -85,6 +85,7 @@ components:
         content_daily_table: {type: boolean}
         content_reception: {type: boolean}
         content_system: {type: boolean}
+        content_costs: {type: boolean, description: "costs in the reports (period, billing year, forecast) for meters with a tariff (D64); default true"}
         alert_silent: {type: boolean}
         alert_silent_hours: {type: integer, minimum: 1, maximum: 168}
         alert_status: {type: boolean}
@@ -283,7 +284,7 @@ paths:
                         reason: {type: string}
         default: {$ref: '#/components/responses/Error'}
   /status:
-    get: {summary: "Radio, network, MQTT, memory and system state", description: "Since 0.9.2 also `board_name` and `network.transaction_state` (none|testing|awaiting_confirmation|...), so a client can start with this request alone. Since 1.0.0-beta.7 also `power` (battery of the device, short form of GET /power: source, valid, battery.present/voltage_v/percent/state/measured_by, usb.present). GET responses may return 503 `low_memory` while 3 other JSON responses are still being sent; retry after a short delay.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Radio, network, MQTT, memory and system state", description: "Since 0.9.2 also `board_name` and `network.transaction_state` (none|testing|awaiting_confirmation|...), so a client can start with this request alone. Since 1.0.0 also `power` (battery of the device, short form of GET /power: source, valid, battery.present/voltage_v/percent/state/measured_by, usb.present). GET responses may return 503 `low_memory` while 3 other JSON responses are still being sent; retry after a short delay.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /health:
     get: {summary: "Health (ok/degraded/error) with warnings – no authentication", security: [], responses: {'200': {$ref: '#/components/responses/Ok'}}}
   /diagnostics:
@@ -396,7 +397,7 @@ paths:
         - {name: limit, in: query, schema: {type: integer, default: 24, maximum: 24}}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /network:
-    get: {summary: "Actual network state, saved configuration (redacted) and transaction", description: "`transaction.last_result` is none|testing|connected_awaiting_confirmation|confirmed|manual_rollback|connect_failed|confirm_timeout|rolled_back_after_reset|network_reset. Since 0.9.6 `transaction.sta_reason` (wifi_err_reason_t, e.g. 201 no AP found, 202/15/204 authentication) accompanies connect_failed. Self-built hardware only: `setup` with required (first setup not finished), open_wlan (the setup WLAN without password is on) and seconds_remaining. Since 1.0.0-beta.7 `actual.sta.bssid` (access point the station is connected to) and `roaming` (enabled, state none|searching|no_better_ap|switching|switched|failed|scan_failed|busy|day_limit, checks, switches, failed, last_check_s_ago, last_from_dbm, last_to_dbm, rssi_avg_dbm, weak_for_s and the fixed thresholds weak_below_dbm, weak_for_min_s, min_interval_s, margin_db, max_per_day).", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Actual network state, saved configuration (redacted) and transaction", description: "`transaction.last_result` is none|testing|connected_awaiting_confirmation|confirmed|manual_rollback|connect_failed|confirm_timeout|rolled_back_after_reset|network_reset. Since 0.9.6 `transaction.sta_reason` (wifi_err_reason_t, e.g. 201 no AP found, 202/15/204 authentication) accompanies connect_failed. Self-built hardware only: `setup` with required (first setup not finished), open_wlan (the setup WLAN without password is on) and seconds_remaining. Since 1.0.0 `actual.sta.bssid` (access point the station is connected to) and `roaming` (enabled, state none|searching|no_better_ap|switching|switched|failed|scan_failed|busy|day_limit, checks, switches, failed, last_check_s_ago, last_from_dbm, last_to_dbm, rssi_avg_dbm, weak_for_s and the fixed thresholds weak_below_dbm, weak_for_min_s, min_interval_s, margin_db, max_per_day).", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     put:
       summary: "Validate and test a candidate configuration (must be confirmed)"
       description: Empty/missing passwords mean unchanged; use password_clear to remove. Auto-rollback after confirm_timeout_s or on reset. First setup of self-built hardware (`setup.required`) - needs a home WLAN or an own AP password and is confirmed automatically once connected. Clients of the open setup WLAN only reach GET and PUT /network, POST /network/scan and GET /jobs/{id}, everything else answers 403.
@@ -505,7 +506,7 @@ paths:
         - {name: count, in: query, schema: {type: integer}}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /costs:
-    get: {summary: "Tariffs of the own meters (D62, NVS ms_cost): currency, max_tariffs and meters.<id> with enabled, tariffs[] (from YYYY-MM-DD or empty, price and extra per billed unit, base per month), factor (meter unit -> billed unit), billing_unit, advance per month, period_start MM-DD, start_reading (reading at the start of the billing year or null), provider. Costs and statistics are computed by the client from /history and /meters.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Tariffs of the own meters (D62, NVS ms_cost): currency, max_tariffs and meters.<id> with enabled, tariffs[] (from YYYY-MM-DD or empty, price and extra per billed unit, base per month), factor (meter unit -> billed unit), billing_unit, advance per month, period_start MM-DD, start_reading (reading at the start of the billing year or null), provider, plus summary (D64): costs computed by the device from the recorded daily values and the current reading, the same figures as MQTT (<base>/meter/<id>/costs) and the e-mail reports: currency, time_ok, recorded, price ((price+extra) x factor per meter unit, today), base_month, today, month, month_partial, prev_month, avg_day, avg_days, year {start, end, from, days, elapsed, method days|reading|partial|null, consumption, cost, forecast_consumption, forecast, advance_paid, advance_year, balance (> 0 refund)}, note (partial|short|meter_change|null). null = not available.", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     put:
       summary: "Change the currency (written to NVS only on this request)"
       requestBody:
@@ -668,7 +669,7 @@ paths:
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /power:
     get:
-      summary: "Battery and supply of the device itself (1.0.0-beta.7)"
+      summary: "Battery and supply of the device itself (since 1.0.0)"
       description: "source: AXP192 or AXP2101 (PMU, T-Beam), adc (voltage through the board's divider, about ±3 %, no percentage, presence unknown) or none. battery: present (null = unknown), voltage_v, percent (fuel gauge of the AXP2101 only), state (charging|full|not_charging|discharging|unknown), current_ma (AXP192, + charging / - discharging), measured_by (pmu|adc). usb: present, voltage_v, current_ma (AXP192). system_voltage_v, pmu_temperature_c, pmu_chip_id, supplies (radio, gps, oled: switched on by the PMU), adc_gpio, read_errors. Read every 3 s; age_ms is the age of the last good reading."
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /led/action:

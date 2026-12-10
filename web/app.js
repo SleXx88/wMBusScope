@@ -374,7 +374,7 @@ function updateRadioPill(st) {
 }
 
 /* ---------- router ---------- */
-// Titles match the menu entries (1.0.0-beta.8: one name per page).
+// Titles match the menu entries (1.0.0: one name per page).
 const ROUTES = {
   dashboard: ['Dashboard', renderDashboard], meters: ['Eigene Zähler', renderMeters], devices: ['Geräte in Reichweite', renderDevices],
   history: ['Verbrauch', renderHistory], costs: ['Kosten', renderCosts],
@@ -1638,7 +1638,7 @@ async function renderHistory() {
   load();
 }
 
-/* ---------- Costs (1.0.0-beta.8, D62) ----------
+/* ---------- Costs (1.0.0, D62) ----------
    Tariffs are stored on the device (GET/PUT /costs), the costs are computed
    here from the daily/monthly history and the current reading. All cost
    figures include the fixed fee pro rata (per day = monthly fee x 12 / 365). */
@@ -1675,7 +1675,7 @@ function costStats(c, meter, days, months) {
   const tNow = tariffAt(c, tday);
   const basePerDay = (t) => (t ? (t.base || 0) * 12 / 365 : 0);
   const consCost = (cons, date) => { const t = tariffAt(c, date); return cons == null || !t ? null : Math.max(0, cons) * f * (t.price + (t.extra || 0)); };
-  const r = { tday, tNow, f, basePerDay: basePerDay(tNow), notes: [] };
+  const r = { tday, tNow, f, notes: [] };
   // per day (with the fixed fee of that day)
   r.days = (days || []).map((d) => ({ ...d, cost: d.consumption == null ? null : consCost(d.consumption, d.date) + basePerDay(tariffAt(c, d.date)) * (1 + (d.gap_days || 0)) }));
   const todayRow = r.days.find((d) => d.today || d.date === tday);
@@ -1705,54 +1705,23 @@ function costStats(c, meter, days, months) {
   r.prevPerDay = r.prevMonth != null ? r.prevMonth / daysInMonth(py, pm) : null;
   const ly = r.months.find((m) => m.month === lastYearKey);
   r.lastYearPerDay = ly && !ly.partial && ly.cost != null ? ly.cost / daysInMonth(today.getFullYear() - 1, today.getMonth() + 1) : null;
-  // billing year
-  const start = billingStart(c, today);
-  const startD = new Date(start + 'T12:00:00');
-  const end = isoDay(new Date(startD.getFullYear() + 1, startD.getMonth(), startD.getDate() - 1));
-  const yearDays = dayDiff(start, end) + 1;
-  const elapsed = dayDiff(start, tday) + 1;
-  r.year = { start, end, yearDays, elapsed };
-  let cons = null, from = start, how = '';
-  const firstDay = r.days.find((d) => d.consumption != null && !d.partial);
-  if (firstDay && firstDay.date <= isoDay(new Date(startD.getTime() + 86400000))) {
-    cons = r.days.filter((d) => d.date >= start && d.consumption != null).reduce((a, d) => a + Math.max(0, d.consumption), 0);
-    how = 'days';
-  } else if (c.start_reading != null && meter && meter.value != null) {
-    cons = Number(meter.value) - c.start_reading;
-    how = 'reading';
-  } else if (r.months.length) {
-    const ms = r.months.filter((m) => m.month >= start.slice(0, 7) && m.consumption != null);
-    if (ms.length) {
-      cons = ms.reduce((a, m) => a + Math.max(0, m.consumption), 0);
-      const first = ms[0];
-      if (first.partial || first.month > start.slice(0, 7)) { from = `${first.month}-01`; r.notes.push(`Aufzeichnung erst ab ${MONTH_DE[Number(first.month.slice(5)) - 1]} ${first.month.slice(0, 4)}: Die Werte davor fehlen in der Summe. Mit dem Zählerstand zu Beginn des Abrechnungsjahres wird sie vollständig.`); }
-      if (start.slice(8) !== '01') r.notes.push('Das Abrechnungsjahr beginnt nicht am Monatsersten: Der erste Monat zählt ganz mit, die Summe ist daher etwas zu hoch.');
-      how = 'months';
-    }
+  // headline figures and billing year from the device (D64): the same
+  // computation goes to MQTT and the e-mail reports
+  const sm = c.summary || {};
+  const sy = sm.year || {};
+  if (sm.time_ok) {
+    r.today = sm.today; r.month = sm.month; r.prevMonth = sm.prev_month;
+    r.avgDay = sm.avg_day; r.avgDays = sm.avg_days || 0;
+    r.monthPerDay = r.month != null ? r.month / today.getDate() : null;
+    r.prevPerDay = r.prevMonth != null ? r.prevMonth / daysInMonth(py, pm) : null;
   }
-  if (cons != null && cons < 0) { r.notes.push('Der Zählerstand ist kleiner als der Stand zu Beginn des Abrechnungsjahres. Zählerwechsel? Den Anfangsstand im Tarif anpassen.'); cons = null; }
-  const observed = Math.max(1, dayDiff(from, tday) + 1);
-  if (cons != null && tNow) {
-    const consCostYear = how === 'reading' ? cons * f * (tNow.price + (tNow.extra || 0)) : (how === 'days'
-      ? r.days.filter((d) => d.date >= start && d.consumption != null).reduce((a, d) => a + consCost(d.consumption, d.date), 0)
-      : r.months.filter((m) => m.month >= start.slice(0, 7) && m.consumption != null).reduce((a, m) => a + consCost(m.consumption, m.current ? tday : `${m.month}-15`), 0));
-    r.year.cons = cons;
-    r.year.how = how;
-    r.year.cost = consCostYear + r.basePerDay * elapsed;
-    const perDay = r.avgDayCons != null && observed < 14 ? r.avgDayCons : cons / observed;
-    const rest = yearDays - elapsed;
-    // days before the data start are estimated like the remaining days
-    const missing = from !== start ? dayDiff(start, from) : 0;
-    r.year.forecastCons = cons + perDay * (rest + missing);
-    // costs so far at the prices of their days, the rest of the year at today's price
-    r.year.forecast = r.year.cost + perDay * (rest + missing) * f * (tNow.price + (tNow.extra || 0)) + r.basePerDay * rest;
-    if (observed < 14) r.notes.push('Die Prognose beruht auf weniger als zwei Wochen und ist noch ungenau.');
-  }
-  if (c.advance) {
-    r.year.advancePaid = c.advance * Math.min(12, Math.floor((elapsed - 1) / (yearDays / 12)) + 1);
-    r.year.advanceYear = c.advance * 12;
-    if (r.year.forecast != null) r.year.balance = r.year.advanceYear - r.year.forecast;  // > 0: refund
-  }
+  r.year = { start: sy.start || billingStart(c, today), end: sy.end, yearDays: sy.days, elapsed: sy.elapsed, how: sy.method,
+    cons: sy.consumption, cost: sy.cost, forecast: sy.forecast, forecastCons: sy.forecast_consumption,
+    advancePaid: sy.advance_paid, advanceYear: sy.advance_year, balance: sy.balance };
+  if (sm.note === 'partial') r.notes.push(`Aufzeichnung erst ab ${fmtDateDe(sy.from)}: Im Abrechnungsjahr zählen nur die aufgezeichneten Tage, die Prognose schätzt die Tage davor. Mit dem Zählerstand zu Beginn des Abrechnungsjahres im Tarif wird die Summe vollständig.`);
+  if (sm.note === 'short') r.notes.push('Die Prognose beruht auf weniger als zwei Wochen und ist noch ungenau.');
+  if (sm.note === 'meter_change') r.notes.push('Der Zählerstand ist kleiner als der Stand zu Beginn des Abrechnungsjahres. Zählerwechsel? Den Anfangsstand im Tarif anpassen.');
+  if (!sm.time_ok) r.notes.push('Das Gerät kennt die Uhrzeit noch nicht (Internet/NTP). Ohne Datum gibt es keine Kosten je Tag, Monat und Jahr.');
   return r;
 }
 async function renderCosts() {
@@ -1772,9 +1741,11 @@ async function renderCosts() {
     <details class="panel fold"><summary><h2>Einstellungen und Rechenweg</h2></summary>
       <div class="row"><div><label for="c-cur">Währung</label><select id="c-cur" style="width:auto">${CURRENCIES.map(([k, t]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${t}</option>`).join('')}${CURRENCIES.some(([k]) => k === cur) ? '' : `<option selected>${esc(cur)}</option>`}</select></div></div>
       <ul class="small muted" style="margin:12px 0 0;padding-left:18px">
+        <li>Die Werte oben und das Abrechnungsjahr rechnet das Gerät selbst. Dieselben Zahlen gehen an MQTT / Home Assistant und in die E-Mail-Berichte.</li>
         <li>Kosten = Verbrauch × Umrechnung × (Preis + Zusatz) + Grundgebühr. Die Grundgebühr wird auf die Tage verteilt (Monatsbetrag × 12 / 365 je Tag).</li>
         <li>Verbrauch je Tag und Monat stammt aus dem <a href="#/history">Verbrauchsverlauf</a>. Tage ohne Empfang werden nicht geschätzt, ihr Verbrauch zählt zum nächsten Tag mit Empfang.</li>
-        <li>Bei einer Preisänderung gilt für jeden Tag der Preis, der an diesem Tag gültig war (Monate: Preis zur Monatsmitte).</li>
+        <li>Bei einer Preisänderung gilt für jeden Tag der Preis, der an diesem Tag gültig war (im Diagramm der Monate: Preis zur Monatsmitte).</li>
+        <li>Abrechnungsjahr: aus den aufgezeichneten Tageswerten, wenn sie bis zum Beginn des Abrechnungsjahres zurückreichen, sonst aus Zählerstand jetzt minus Anfangsstand (zum heutigen Preis), sonst nur aus den aufgezeichneten Tagen.</li>
         <li>Prognose für das Abrechnungsjahr: Kosten bisher plus Durchschnittsverbrauch je Tag für die restlichen Tage zum heutigen Preis.</li>
         <li>Alle Werte sind eine Schätzung aus den Funkdaten. Maßgeblich ist die Abrechnung des Versorgers. Die Tarife liegen nur auf diesem Gerät.</li></ul></details>`;
   $('#c-cur').onchange = async () => { try { await api('PUT', '/costs', { currency: $('#c-cur').value }); toast('Währung gespeichert.'); renderCosts(); } catch (e) { toast('Fehler: ' + e.message); } };
@@ -1837,13 +1808,14 @@ function drawCostPanel(el, x, t, r, u) {
       <div class="panel-head"><h2 style="font-size:13px">Kosten</h2><div class="seg seg-s" role="group" aria-label="Zeitraum"><button type="button" data-cr="d" class="on">30 Tage</button><button type="button" data-cr="m">12 Monate</button></div></div>
       <div class="c-chart"></div></div>
       <div><h2 style="font-size:13px">Abrechnungsjahr ${fmtD(y.start)} – ${fmtD(y.end)}</h2><dl class="kv">
-        <dt>Vergangen</dt><dd>${y.elapsed} von ${y.yearDays} Tagen</dd>
+        <dt>Vergangen</dt><dd>${y.elapsed == null ? '–' : `${y.elapsed} von ${y.yearDays} Tagen`}</dd>
         <dt>Verbrauch bisher</dt><dd>${y.cons == null ? '<span class="muted">unbekannt</span>' : `${fmtDec(y.cons, 3)} ${esc(unit)}${r.f !== 1 ? ` <span class="small muted">= ${fmtDec(y.cons * r.f, 0)} ${esc(bu)}</span>` : ''}`}</dd>
         <dt>Kosten bisher</dt><dd><b>${money(y.cost)}</b></dd>
         <dt>Prognose Jahr</dt><dd>${y.forecast == null ? '–' : `<b>${money(y.forecast)}</b> <span class="small muted">${fmtDec(y.forecastCons, 1)} ${esc(unit)}</span>`}</dd>
         ${y.advancePaid != null ? `<dt>Abschläge bisher</dt><dd>${money(y.advancePaid)} <span class="small muted">${money(t.advance)} im Monat</span></dd>` : ''}
         ${balTxt}</dl>
-        ${y.how === 'reading' ? '<p class="small muted">Berechnet aus Zählerstand jetzt minus Stand zu Beginn des Abrechnungsjahres.</p>' : ''}
+        ${y.how === 'reading' ? '<p class="small muted">Berechnet aus Zählerstand jetzt minus Stand zu Beginn des Abrechnungsjahres, zum heutigen Preis.</p>' : ''}
+        ${y.how === 'days' ? '<p class="small muted">Berechnet aus den aufgezeichneten Tageswerten, jeder Tag zu seinem Preis.</p>' : ''}
         ${!y.how ? '<p class="small muted">Für das Abrechnungsjahr fehlt der Verbrauch: Aufzeichnung einschalten oder im Tarif den Zählerstand zu Beginn des Abrechnungsjahres eintragen.</p>' : ''}
         ${r.notes.map((n) => `<p class="small muted">${esc(n)}</p>`).join('')}</div></div>`;
   const chart = el.querySelector('.c-chart');
@@ -1961,7 +1933,7 @@ const KIND_DE = { daily: 'Tagesbericht', weekly: 'Wochenbericht', monthly: 'Mona
 const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 async function renderMail() {
   const m = await api('GET', '/mail');
-  const chk = (id, on, label) => `<label class="check"><input type="checkbox" id="${id}"${on ? ' checked' : ''}> ${label}</label>`;
+  const chk = (id, on, label) => `<label class="check"><input type="checkbox" id="${id}"${on ? ' checked' : ''}> <span>${label}</span></label>`;
   $('#view').innerHTML = `
     <div class="cols">
       <div class="panel"><div class="panel-head"><h2>Status</h2><span id="ml-pill"></span></div><div id="ml-state"></div></div>
@@ -2003,7 +1975,8 @@ async function renderMail() {
           ${chk('ml-c-cons', m.content_consumption, 'Verbrauch seit dem vorigen Bericht')}
           ${chk('ml-c-table', m.content_daily_table, 'Tabelle der Tageswerte (Wochen- und Monatsbericht, braucht die SD-Karte)')}
           ${chk('ml-c-rx', m.content_reception, 'Empfang (letztes Telegramm, Signal, Anzahl)')}
-          ${chk('ml-c-sys', m.content_system, 'Systemzustand (Laufzeit, WLAN, MQTT, SD-Karte)')}</div>
+          ${chk('ml-c-sys', m.content_system, 'Systemzustand (Laufzeit, WLAN, MQTT, SD-Karte)')}
+          ${chk('ml-c-cost', m.content_costs !== false, 'Kosten (Zeitraum, Abrechnungsjahr, Prognose; nur mit Tarif unter <a href="#/costs">Kosten</a>)')}</div>
         <div class="panel"><h2>Warnungen</h2>
           <div class="opt">${chk('ml-a-silent', m.alert_silent, 'Zähler nicht mehr empfangen seit')}<span class="fields"><input id="ml-a-sh" class="dep tiny" type="number" min="1" max="168" value="${esc(m.alert_silent_hours)}" aria-label="Stunden ohne Empfang"><span class="lbl-inline">Stunden</span></span></div>
           ${chk('ml-a-status', m.alert_status, 'Zähler meldet Batterie schwach oder Fehler')}
@@ -2056,7 +2029,7 @@ async function renderMail() {
       daily_enabled: $('#ml-daily').checked, daily_time: v('#ml-dt') || '07:00', weekly_enabled: $('#ml-weekly').checked, weekly_day: Number($('#ml-wd').value),
       weekly_time: v('#ml-wt') || '07:00', monthly_enabled: $('#ml-monthly').checked, monthly_day: Number($('#ml-md').value), monthly_time: v('#ml-mt') || '07:00',
       content_readings: $('#ml-c-read').checked, content_consumption: $('#ml-c-cons').checked, content_daily_table: $('#ml-c-table').checked,
-      content_reception: $('#ml-c-rx').checked, content_system: $('#ml-c-sys').checked,
+      content_reception: $('#ml-c-rx').checked, content_system: $('#ml-c-sys').checked, content_costs: $('#ml-c-cost').checked,
       alert_silent: $('#ml-a-silent').checked, alert_silent_hours: Number(v('#ml-a-sh')), alert_status: $('#ml-a-status').checked,
       alert_limit: $('#ml-a-limit').checked, alert_limit_value: Number(v('#ml-a-lv')), alert_leak: $('#ml-a-leak').checked, alert_sd: $('#ml-a-sd').checked,
       alert_restart: $('#ml-a-restart').checked, alert_repeat_hours: Number(v('#ml-a-rep')),
@@ -2561,7 +2534,7 @@ function otaInspect(buf, o) {
     if (d.board !== o.running.board) return { err: `Firmware für ein anderes Board (${d.board}, dieses Gerät: ${o.running.board}).`, d };
     return { d };
   }
-  return { err: 'Keine wMBusScope-Firmware ab Version 1.0.0-beta.7 (Kennung fehlt). Ältere Versionen nur über USB.' };
+  return { err: 'Keine wMBusScope-Firmware ab Version 1.0.0 (Kennung fehlt). Ältere Versionen nur über USB.' };
 }
 function otaBind(o, sys) {
   otaOnlineBind(o, sys);
@@ -2595,7 +2568,7 @@ function otaBind(o, sys) {
     otaSend(file, desc.version, info, bar, sys, () => { inp.disabled = false; go.disabled = false; });
   };
 }
-// System (1.0.0-beta.8): three sub-pages instead of one long page with narrow
+// System (1.0.0): three sub-pages instead of one long page with narrow
 // columns; the firmware update has its own page (#/update).
 const SYS_TABS = [['', 'Übersicht'], ['diag', 'Diagnose'], ['log', 'Protokoll']];
 async function renderSystem() {
@@ -2879,20 +2852,23 @@ async function renderHelp() {
     <p class="small muted">Die Werte dienen der Information und ersetzen keine Abrechnung. Maßgeblich ist die Anzeige des Zählers.</p>`)}
   ${sec('h-costs', 'Kosten', `<p>Unter <a href="#/costs">Kosten</a> je eigenem Zähler einmal den Tarif aus dem eigenen Vertrag eintragen: Preis je Einheit (bei Wasser zusätzlich Abwasser je m³), Grundgebühr je Monat, auf Wunsch der monatliche Abschlag und der Beginn des Abrechnungsjahres. Bei einer Preisänderung eine weitere Zeile mit dem Datum ergänzen, ab dem der neue Preis gilt; ältere Tage rechnen mit dem alten Preis weiter.</p>
     <p>Die Seite zeigt Kosten heute, im Monat und im Vormonat, den Durchschnitt je Tag, den Vergleich mit Vormonat und Vorjahresmonat und ein Diagramm über 30 Tage oder 12 Monate. Für das Abrechnungsjahr rechnet sie Kosten bisher, eine Prognose für das ganze Jahr und, mit Abschlag, die voraussichtliche Erstattung oder Nachzahlung. Alle Beträge enthalten die Grundgebühr anteilig.</p>
+    <p>Die Kosten rechnet das Gerät selbst aus den aufgezeichneten Tageswerten, jeden Tag zu seinem Preis. Dieselben Zahlen gehen an <a href="#/mqtt">MQTT / Home Assistant</a> und in die <a href="#/mail">E-Mail-Berichte</a>. Reicht die Aufzeichnung nicht bis zum Beginn des Abrechnungsjahres zurück, rechnet es mit dem Zählerstand zu Beginn (zum heutigen Preis) oder, ohne ihn, nur mit den aufgezeichneten Tagen und schätzt die übrigen für die Prognose.</p>
     <dl class="kv hkv small"><dt>Gas</dt><dd>Gaszähler messen m³, abgerechnet wird in kWh. Unter „Umrechnung“ Brennwert × Zustandszahl von der Gasrechnung eintragen (meist etwa 10).</dd>
       <dt>Heizkostenverteiler</dt><dd>Sie zählen Einheiten. Preis je Einheit = Verbrauchskosten geteilt durch die eigenen Einheiten der letzten Abrechnung; das Ergebnis ist eine Schätzung.</dd>
-      <dt>Ohne Aufzeichnung</dt><dd>Ohne Tageswerte rechnet die Seite nur mit dem Zählerstand zu Beginn des Abrechnungsjahres (im Tarif eintragen; zeigt der Zähler einen Stichtagswert, lässt er sich per Knopf übernehmen).</dd></dl>
+      <dt>Ohne Aufzeichnung</dt><dd>Ohne Tageswerte gibt es keine Kosten je Tag und Monat; das Abrechnungsjahr rechnet nur mit dem Zählerstand zu Beginn des Abrechnungsjahres (im Tarif eintragen; zeigt der Zähler einen Stichtagswert, lässt er sich per Knopf übernehmen).</dd></dl>
     <p class="small muted">Die Tarife liegen nur auf diesem Gerät und werden nur beim Speichern geschrieben. Die Beträge sind eine Schätzung aus den Funkdaten; maßgeblich ist die Abrechnung des Versorgers.</p>`)}
   ${sec('h-crypt', 'Verschlüsselung', `<p>„Security Mode 0“ bedeutet unverschlüsselt. Bei Mode 5 ist ein gerätespezifischer AES-Schlüssel vom Messdienstleister nötig; ohne ihn zeigt wMBusScope „Schlüssel nötig“ (API: <code>key_required</code>). Kamstrup und einige andere verschlüsseln stattdessen im erweiterten Kopf (ELL, AES-CTR); auch das wird mit dem Schlüssel entschlüsselt. Mode 7 wird erkannt, aber noch nicht entschlüsselt. Diehl/Sappel IZAR verschleiert seine Werte herstellereigen (PRIOS); wMBusScope liest sie nur für eigene, eingetragene Zähler, dafür ist kein Schlüssel nötig. Fremde IZAR-Zähler stehen in der Geräteliste mit „herstellereigen verschlüsselt“ ohne Werte. Kompakte Telegramme (CI 79, 7B, 73) werden noch nicht ausgewertet, Werte kommen dann nur aus den vollständigen Telegrammen. Es gibt keine Schlüsselsuche.</p>
     <p>Den Schlüssel unter „Eigene Zähler“ beim jeweiligen Zähler hinterlegen (32 Hexadezimalzeichen). Er lässt sich danach nur ersetzen oder löschen, nicht mehr anzeigen, und erscheint in keinem Log, Export oder MQTT-Topic.</p>
     <p class="small muted">Gespeichert wird er im internen Speicher (NVS) ohne Flash-Verschlüsselung: Wer das Gerät in die Hand bekommt, kann ihn auslesen.</p>`)}
   ${sec('h-store', 'Aufzeichnung und Verlauf', `<p>Telegramme eigener Zähler und daraus berechnete Tageswerte werden auf der SD-Karte gespeichert oder – bei Boards ohne SD-Slot und mit 8 oder 16 MB Flash (Heltec V2, V3, V4) – im internen Flash. Geschrieben wird gesammelt (Standard alle 15 Minuten), um den Flash zu schonen; vor einem geplanten Neustart wird alles geschrieben. Ist der Speicher fast voll, werden die ältesten Telegrammdateien gelöscht, die Tageswerte bleiben.</p>
     <p class="small muted">Ohne Aufzeichnung gibt es keinen Verbrauchsverlauf, keine Kosten je Tag und Monat und keine Verbrauchsseiten auf dem Display. Ohne Uhrzeit (NTP) wartet ein Telegramm bis zu 10 Minuten auf die Zeit.</p>`)}
-  ${sec('h-mqtt', 'MQTT und Home Assistant', `<p>wMBusScope sendet an einen MQTT-Broker im eigenen Netz. Topics beginnen mit <code>wmbusscope/&lt;MAC&gt;/</code>: <code>status</code> (online/offline), <code>state</code> (Diagnose), <code>meter/&lt;ID&gt;/value</code> und <code>meter/&lt;ID&gt;/state</code> je eigenem Zähler, optional <code>meter/&lt;ID&gt;/telegram</code> mit dem Rohtelegramm für einen eigenen Decoder.</p>
+  ${sec('h-mqtt', 'MQTT und Home Assistant', `<p>wMBusScope sendet an einen MQTT-Broker im eigenen Netz. Topics beginnen mit <code>wmbusscope/&lt;MAC&gt;/</code>: <code>status</code> (online/offline), <code>state</code> (Diagnose), <code>meter/&lt;ID&gt;/value</code> und <code>meter/&lt;ID&gt;/state</code> je eigenem Zähler, mit Tarif <code>meter/&lt;ID&gt;/costs</code>, optional <code>meter/&lt;ID&gt;/telegram</code> mit dem Rohtelegramm für einen eigenen Decoder.</p>
     <p>Mit „Home Assistant Discovery“ legt Home Assistant Gerät und Sensoren selbst an. Zählerstände sind als <code>total_increasing</code> gekennzeichnet und eignen sich für das Energie-Dashboard und Verbrauchszähler (Utility Meter). Zusatzwerte stehen in <code>meter/&lt;ID&gt;/extra</code>, darunter <code>battery_low</code> (Statusbyte oder Batterieflag des Herstellers) und, wenn das Gerät sie sendet, Batterie in Prozent, Restlaufzeit und Spannung.</p>
+    <p>Hat ein Zähler unter <a href="#/costs">Kosten</a> einen Tarif, kommen Preis (z. B. EUR/m³, für das Energie-Dashboard als Preis-Entität), Kosten heute, Monat, Vormonat, Ø pro Tag, Kosten im Abrechnungsjahr, Prognose und voraussichtliche Erstattung (+) oder Nachzahlung (−) dazu. Das Gerät rechnet sie höchstens alle 5 Minuten neu (nach einem Telegramm frühestens nach einer Minute). Wird der Tarif entfernt, verschwinden die Entitäten wieder.</p>
     <p>Für das Gerät selbst gibt es die Update-Entität „Firmware“ (<code>update</code>, Zustand in <code>wmbusscope/&lt;MAC&gt;/update</code>). Sie zeigt eine neue Version an, wenn das Online-Update eine gefunden hat, und „Installieren“ in Home Assistant startet es über <code>update/install</code>.</p>
     <p class="small muted">Es werden nur eigene Zähler gesendet, nie fremde Geräte und nie Schlüssel.</p>`)}
-  ${sec('h-mail', 'E-Mail-Berichte', `<p>Berichte mit Zählerständen und Verbrauch täglich, wöchentlich oder monatlich sowie Warnungen (z. B. kein Empfang eines eigenen Zählers). Versand per SMTP mit SSL/TLS (Port 465), STARTTLS (587) oder unverschlüsselt an ein Relay im LAN (25). Das Serverzertifikat wird gegen die eingebauten Mozilla-Stammzertifikate geprüft.</p>
+  ${sec('h-mail', 'E-Mail-Berichte', `<p>Berichte mit Zählerständen, Verbrauch und – für Zähler mit Tarif – Kosten täglich, wöchentlich oder monatlich sowie Warnungen (z. B. kein Empfang eines eigenen Zählers). Versand per SMTP mit SSL/TLS (Port 465), STARTTLS (587) oder unverschlüsselt an ein Relay im LAN (25). Das Serverzertifikat wird gegen die eingebauten Mozilla-Stammzertifikate geprüft.</p>
+    <p>Kosten im Bericht: Kosten seit dem letzten Bericht (Verbrauch zu den Preisen der Tage dazwischen, Grundgebühr anteilig), im Monatsbericht der Vormonat, dazu Kosten im Abrechnungsjahr, Prognose und voraussichtliche Erstattung oder Nachzahlung. Abschaltbar unter Inhalt.</p>
     <p class="small muted">TLS braucht rund 50 KB zusammenhängenden Arbeitsspeicher. Auf Boards ohne PSRAM wird der Versand bei zu wenig Speicher abgelehnt (<code>low_memory</code>) statt den Empfang zu gefährden.</p>`)}
   ${sec('h-led', 'Display und Status-LED', `<p>Nach dem Einschalten erscheint kurz das Logo mit der Firmwareversion. Danach zeigt das Display reihum Übersicht, Zählerstände, Verbrauch (heute, gestern, Woche ab Montag, Monat ab dem 1.) und ein Balkendiagramm der letzten 7 Tage je eigenem Zähler – berechnet aus den gespeicherten Tageswerten, daher nur mit Aufzeichnung.</p>
     <dl class="kv hkv small"><dt>LED: kurzer Blitz</dt><dd>Telegramm eines eigenen Zählers</dd><dt>schwaches Flackern</dt><dd>Funkaktivität (optional)</dd><dt>kurzes Glimmen alle 5 s</dt><dd>Herzschlag (optional)</dd>
@@ -2918,7 +2894,7 @@ async function renderHelp() {
     <p class="small muted">Beispiel QUNDIS Q water 5.5 (Datenblatt): C-Mode Walk-by alle 112 s (08–18 Uhr), AMR alle 450 s ganztägig; S-Mode AMR alle 4 h. Die tatsächliche Konfiguration hängt vom Zähler ab.</p>`)}
   ${sec('h-api', 'API', `<p>REST unter <code>/api/v1</code>. ${S.tokenAuth ? 'Im Modus „Offen im WLAN“ ohne Anmeldung; geschützte Aktionen und der Modus „Token erforderlich“ verlangen <code>Authorization: Bearer &lt;Token&gt;</code>.' : 'Ohne Anmeldung (Token-Prüfung in dieser Firmware abgeschaltet).'} Maschinenlesbare Beschreibung: <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>. Live-Ereignisse über WebSocket <code>/ws/live</code> mit Einmal-Ticket aus <code>POST /api/v1/ws/ticket</code>.</p>
     <p class="small muted">Zusätzlich gibt es über USB (115200 Baud) einen zeilenweisen JSON-Kanal. Das Kommandozeilenwerkzeug <code>tools/wmbusscope.py</code> im Quellcode nutzt beide Wege.</p>`)}
-  ${sec('h-usb', 'Update und Wiederherstellung', `<p><b>Update über die Weboberfläche:</b> Unter <a href="#/update">Firmware-Update</a> die Datei <code>wmbusscope-…-&lt;board&gt;-firmware.bin</code> aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a> wählen. Sie enthält Firmware und Weboberfläche. Die Seite prüft vorab, ob die Datei zum Board passt, das Gerät prüft sie beim Empfang noch einmal vollständig. Während des Updates ruht der Funkempfang etwa eine Minute, danach startet das Gerät neu. Die neue Version muss eine Minute mit funktionierendem Funkchip laufen; stürzt sie vorher ab, startet das Gerät wieder mit der vorherigen Version. Einstellungen und Zähler bleiben erhalten. Eine Signaturprüfung gibt es nicht, deshalb nur Dateien aus den Releases oder eigene Builds verwenden. Versionen vor 1.0.0-beta.7 lassen sich nur über USB installieren.</p>
+  ${sec('h-usb', 'Update und Wiederherstellung', `<p><b>Update über die Weboberfläche:</b> Unter <a href="#/update">Firmware-Update</a> die Datei <code>wmbusscope-…-&lt;board&gt;-firmware.bin</code> aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a> wählen. Sie enthält Firmware und Weboberfläche. Die Seite prüft vorab, ob die Datei zum Board passt, das Gerät prüft sie beim Empfang noch einmal vollständig. Während des Updates ruht der Funkempfang etwa eine Minute, danach startet das Gerät neu. Die neue Version muss eine Minute mit funktionierendem Funkchip laufen; stürzt sie vorher ab, startet das Gerät wieder mit der vorherigen Version. Einstellungen und Zähler bleiben erhalten. Eine Signaturprüfung gibt es nicht, deshalb nur Dateien aus den Releases oder eigene Builds verwenden. Versionen vor 1.0.0 lassen sich nur über USB installieren, ein Update von einer Beta auf 1.0.0 also einmal per USB.</p>
     <p><b>Online-Update:</b> Das Gerät sucht alle 12 Stunden auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a> nach einer neuen Version, die erste Suche ein paar Minuten nach dem Verbinden mit dem WLAN. Gibt es eine, steht das unter Firmware-Update und unter System, auf der Systemseite des Displays und in Home Assistant (Entität „Firmware“, mit Knopf zum Installieren). Installiert wird nur auf Klick. Wer möchte, schaltet „Selbst installieren“ ein: Dann installiert das Gerät eine neue Version zur gewählten Stunde, nur mit gültiger Uhrzeit und nie eine Version, die schon einmal zurückgenommen wurde. Der Download läuft über HTTPS mit Prüfung des Zertifikats, das Gerät vergleicht die Datei mit der Prüfsumme aus dem Release und prüft danach dasselbe wie beim Update aus einer Datei. „Auch Beta-Versionen“ bietet Vorabversionen an. Die Suche lässt sich ausschalten; ohne Internetzugang läuft alles andere normal weiter. Bei jeder Suche sieht GitHub die IP-Adresse des Internetanschlusses.</p>
     <p><b>Online-Update über den Browser:</b> Für eine HTTPS-Verbindung braucht das Gerät rund 64 KB freien Arbeitsspeicher. Boards mit klassischem ESP32 ohne PSRAM haben das oft nicht. Dann suchen und laden nicht das Gerät, sondern dein Browser: „Über diesen Browser suchen“ fragt die Installationsseite ab, „über den Browser installieren“ lädt die Firmware und spielt sie ein wie eine Datei. Derselbe Knopf erscheint, wenn die Suche des Geräts fehlschlägt, etwa weil das Gerät in einem Netz ohne Internetzugang hängt. Automatische Suche, automatische Installation und die Anzeige in Home Assistant gibt es auf diesem Weg nicht.</p>
     <p><b>Über USB</b> geht es immer, auch wenn das Gerät nicht mehr im WLAN erreichbar ist:</p>
@@ -3232,7 +3208,7 @@ async function refreshDisplayState() {
     ${d.config.button_gpio >= 0 ? `<dt>Taste</dt><dd>${d.button.pressed ? pill('gedrückt', 'ok') : 'nicht gedrückt'} <span class="small muted">${fmtNum(d.button.presses)}× seit Start</span></dd>` : ''}</dl>`;
 }
 
-/* ---------- stacked tables (1.0.0-beta.8) ----------
+/* ---------- stacked tables (1.0.0) ----------
    On phones a table.stack shows one card per row; each cell gets its column
    title as data-l (drawn by CSS), so the templates stay plain tables. */
 function labelStackTables() {

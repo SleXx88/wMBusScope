@@ -1630,14 +1630,14 @@ enthalten die Grundgebühr anteilig (Monatsbetrag × 12 / 365 je Tag), damit sic
   dazu die Währung). Geschrieben wird nur beim Speichern; wird ein Zähler entfernt, verschwindet sein Tarif. API:
   `GET /costs`, `PUT /costs` (Währung), `PUT /costs/{id}` (Tarif, `{clear: true}` löscht), seriell `costs` und
   `costs_set`. Tarife gibt es nur für eingetragene Zähler (D10).
-- Gerechnet wird im Browser aus `GET /history` (Tage und Monate) und dem aktuellen Zählerstand. Die Firmware braucht
-  keine Kosten (kein MQTT, kein Display), und Rechnen im Browser kostet den ESP32 weder Zeit noch Speicher.
+- Ursprünglich rechnete der Browser. Seit D64 rechnet das Gerät die Kennzahlen selbst, der Browser nur noch die
+  Diagramme.
 - Ohne Aufzeichnung (kein Verlauf) rechnet die Seite nur mit Zählerstand jetzt minus Stand zu Beginn des
   Abrechnungsjahres.
 - **Grenzen:** Schätzung aus den Funkdaten, keine Abrechnung. Tage ohne Empfang werden nicht geschätzt, ihr Verbrauch
   fällt auf den nächsten Tag mit Empfang (wie im Verlauf). Monate rechnen mit dem Preis zur Monatsmitte.
   Heizkostenverteiler zählen Einheiten; der Preis je Einheit kommt aus der letzten Abrechnung und bleibt ungenau.
-  Kosten gehen nicht an MQTT oder E-Mail, das wäre ein späterer Schritt.
+  Kosten gehen seit D64 auch an MQTT und in die E-Mail-Berichte.
 
 **Menü und Seiten:**
 
@@ -1654,3 +1654,72 @@ enthalten die Grundgebühr anteilig (Monatsbetrag × 12 / 365 je Tag), damit sic
   ist eine eigene Seite. Auf dem Handy ist die Übersicht damit etwa 1 300 statt 5 400 Pixel hoch.
 - „Eigene Zähler“ zeigt zuerst die Liste, „Zähler hinzufügen“ ist aufklappbar (offen, solange kein Zähler eingetragen
   ist).
+
+## D63 – Version 1.0.0 ohne Beta-Zusatz (2026-12-10, Nutzerentscheidung)
+
+**Entscheidung:** Die nächste Release heißt 1.0.0 und ist keine Vorabversion mehr. Sie fasst die nicht einzeln
+veröffentlichte 1.0.0-beta.7 (D57 bis D61) und die Kosten und neue Oberfläche (D62) zusammen.
+
+**Begründung:** Heltec V4 (Primärgerät mit MQTT) und LILYGO T3 V1.6 laufen seit Anfang Dezember im Alltag, dazu
+Messungen über mehrere Stunden in der Nacht. Funkempfang der eigenen Zähler, Weboberfläche, MQTT, Aufzeichnung und
+Update über das Netz sind auf Hardware geprüft. Die Beta-Kennzeichnung sagte
+bisher über alle Boards dasselbe, obwohl der Prüfstand je Board verschieden ist. Er steht weiter je Board in der
+Gerätetabelle (README, `docs/GERAETE.md`, Installationsseite).
+
+**Folgen:**
+
+- `MS_FW_VERSION` 1.0.0, Release ohne „Pre-release“, `update.json` mit `"prerelease": false`. Geräte mit beta.7
+  erkennen 1.0.0 als neuer (eine Version ohne Zusatz ist neuer als ihre Vorabversionen).
+- Auf 1.0.0 ist „Auch Beta-Versionen“ standardmäßig aus; wer die Einstellung auf einer Beta gespeichert hat, behält
+  sie.
+- Geräte mit beta.1 bis beta.6 aktualisieren einmal per USB (Installationsseite), weil Update über das Netz erst ab
+  der Firmware mit Kennung geht.
+- Was nicht auf Hardware geprüft ist, bleibt so gekennzeichnet: T-Beam, T3-S3, Heltec V1 bis V3, TTGO-Varianten,
+  T1 mit dem CC1101, Diehl IZAR mit echtem Zähler, Wechsel des Zugangspunkts in einem echten Mesh. Ein 24-h-Test unter
+  Last nach Abschnitt 14 der Spezifikation steht weiter aus.
+
+## D64 – Kosten im Gerät, per MQTT und in den E-Mail-Berichten (2026-12-10, Nutzerwunsch)
+
+**Anlass:** Der Nutzer möchte, dass alles zu den Kosten auch über MQTT und per E-Mail läuft, und zwar vor der
+Veröffentlichung von 1.0.0.
+
+**Entscheidung:** Die Firmware rechnet die Kosten selbst (`costs::summarize`). Weboberfläche (`GET /costs`, Feld
+`summary`), MQTT und E-Mail nutzen dieselbe Rechnung und zeigen dieselben Zahlen. Der Browser rechnet nur noch die
+Diagramme (30 Tage, 12 Monate) und die Vergleiche mit Vormonat und Vorjahr.
+
+**Rechnung:**
+
+- Einmal durch die Tagesdatei des Zählers (`storage::forEachDay`, unter der Sperre der Aufzeichnung, keine
+  Speicheranforderung im Funkpfad). Jeder Tag kostet Verbrauch × Umrechnung × (Preis + Zusatz) zu dem Preis, der an
+  diesem Tag galt; die Grundgebühr zählt mit Monatsbetrag × 12 / 365 je Tag.
+- Heute, laufender Monat (Grundgebühr anteilig), Vormonat (nur wenn vollständig aufgezeichnet), Ø pro Tag über die
+  letzten 30 vollen Tage.
+- Abrechnungsjahr: aus den Tageswerten, wenn sie bis zum Beginn zurückreichen (`days`), sonst Zählerstand jetzt minus
+  Anfangsstand zum heutigen Preis (`reading`), sonst nur die aufgezeichneten Tage (`partial`). Prognose: Kosten bisher
+  plus Durchschnittsverbrauch für die restlichen und die nicht aufgezeichneten Tage zum heutigen Preis plus Grundgebühr.
+  Abschläge bisher und voraussichtliche Erstattung (+) oder Nachzahlung (−).
+- Anders als der Browser vorher (62 Tage, Monate zum Preis zur Monatsmitte) liest das Gerät den ganzen Verlauf und
+  rechnet jeden Tag zu seinem Preis.
+
+**MQTT:** Retained JSON `<base>/meter/<id>/costs`, Discovery-Entitäten nur für Zähler mit Tarif: Preis
+(`<Währung>/<Einheit>`, `state_class: measurement`, als Preis-Entität im Energie Dashboard nutzbar), Kosten heute,
+Monat, Vormonat, Ø pro Tag, Abrechnungsjahr, Prognose, Erstattung/Nachzahlung (`device_class: monetary`, ohne
+`state_class`, weil die Werte täglich, monatlich oder jährlich neu beginnen und HA den Rückgang sonst als negative
+Kosten zählen würde). Neu gerechnet höchstens alle 5 Minuten, nach einem Telegramm frühestens nach einer Minute, sofort
+nach einer Tarifänderung. Wird der Tarif entfernt, verschwinden die Entitäten.
+
+**E-Mail:** Kosten seit dem letzten Bericht (Verbrauch aus den Zählerständen, verteilt gleichmäßig auf die Tage
+dazwischen, jeder zu seinem Preis, Grundgebühr nach Dauer), im Monatsbericht der Vormonat, dazu Abrechnungsjahr,
+Prognose und Erstattung oder Nachzahlung. Neue Inhaltsoption `content_costs` (Standard an). Gespeichert als
+umgekehrtes Bit (`kNoCosts`), damit bestehende Einstellungen die Kosten ohne Umstellung bekommen. Die Rechnung läuft
+vor der SMTP-Verbindung, damit während des Sendens keine Datei gelesen wird.
+
+**Grenzen:** wie D62 eine Schätzung aus Funkdaten. Ohne Uhrzeit (NTP) gibt es keine Kosten je Tag, Monat und Jahr,
+nur den Preis. Ohne Aufzeichnung gibt es nur das Abrechnungsjahr aus dem Anfangsstand.
+
+**Aufbau:** Die reine Rechnung steht in `src/costs/cost_calc.{h,cpp}` (ohne NVS, Dateien und Uhr), `costs.cpp` lädt
+den Tarif, holt das Datum und liest die Tageswerte. So prüft der Gerätetest `test/test_costs` die Rechnung mit
+erzeugten Daten.
+
+**Status:** `test_costs` auf dem Heltec V4: 6 von 6 Tests bestanden, Ergebnisse gleich der bisherigen
+Browser-Rechnung. MQTT-Entitäten und E-Mail gegen Mitschnitt-Server auf dem PC geprüft (siehe `docs/TEST_REPORT.md`).

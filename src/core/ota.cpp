@@ -358,7 +358,7 @@ Result finish(const void* owner) {
     return {"invalid_image", g_error};
   }
   if (!g_desc_found) {
-    failLocked("Keine wMBusScope-Firmware ab Version 1.0.0-beta.7 (Kennung fehlt). Ältere Versionen nur über USB.");
+    failLocked("Keine wMBusScope-Firmware ab Version 1.0.0 (Kennung fehlt). Ältere Versionen nur über USB.");
     return {"invalid_image", g_error};
   }
   if (descMismatchLocked()) return {"invalid_image", g_error};
@@ -424,7 +424,7 @@ void fill(JsonObject o) {
   r["chip"] = kWmbsImageDesc.chip;
   const esp_partition_t* run = esp_ota_get_running_partition();
   if (run) {
-    r["slot"] = run->label;
+    r["slot"] = static_cast<const char*>(run->label);
     r["slot_bytes"] = run->size;
   }
   r["confirmed"] = !g_pending_verify;

@@ -1414,7 +1414,7 @@ bool fillJob(uint32_t id, JsonObject o) {
   if (j.phase == 3) {
     JsonObject res = o["result"].to<JsonObject>();
     res["ok"] = j.ok;
-    res["message"] = j.message;
+    res["message"] = static_cast<const char*>(j.message);
     res["duration_ms"] = j.duration_ms;
   }
   return true;
@@ -1491,6 +1491,32 @@ int readDays(const char* meter_id, DayRow* out, size_t max_rows, uint32_t wait_m
   }
   if (has_today && n < max_rows) rowFromAgg(*a, out[n++]);
   return static_cast<int>(n);
+}
+
+int forEachDay(const char* meter_id, DayFn fn, void* ctx, uint32_t wait_ms) {
+  if (!mounted() || !fn) return -1;
+  Lock l(wait_ms);
+  if (!l.ok) return -1;
+  int n = 0;
+  char path[48];
+  snprintf(path, sizeof(path), "%s/meterscope/daily/%s.csv", g_mount, meter_id);
+  if (FILE* f = fopen(path, "r")) {
+    static char line[128];  // only used under the lock
+    DayRow r;
+    while (fgets(line, sizeof(line), f))
+      if (parseDayLine(line, r)) {
+        fn(r, ctx);
+        ++n;
+      }
+    fclose(f);
+  }
+  if (const Agg* a = aggFor(meter_id, false); a && a->date) {
+    DayRow r;
+    rowFromAgg(*a, r);
+    fn(r, ctx);
+    ++n;
+  }
+  return n;
 }
 
 namespace {

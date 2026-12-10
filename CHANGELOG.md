@@ -2,18 +2,28 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
-## Unveröffentlicht
+## 1.0.0 (2026-12-10)
 
-Neu ist ein Bereich für die Kosten der eigenen Zähler. Menü, Systemseite und die Ansicht auf Handy und Tablet sind
-neu geordnet.
+Die erste stabile Version. Sie enthält alles aus 1.0.0-beta.7 (unten), das nicht als eigene Release erschienen ist:
+Update ohne USB, LILYGO T-Beam, Akkuwerte, Mesh-WLAN und Diehl IZAR. Neu dazu sind ein Bereich für die Kosten der
+eigenen Zähler und eine neu geordnete Weboberfläche für Handy, Tablet und Computer.
+
+Wer eine Beta bis 1.0.0-beta.6 hat, aktualisiert einmal per USB über die Installationsseite („Erase device“ nicht
+anhaken). Ab 1.0.0 gehen Updates über die Weboberfläche oder online. Die Einstellung „Auch Beta-Versionen“ ist ab
+1.0.0 ausgeschaltet, eine gespeicherte Wahl bleibt erhalten.
 
 * Neu: Seite „Kosten“. Je eigenem Zähler den Tarif eintragen: Preis je Einheit (bei Wasser auch Abwasser),
   Grundgebühr, Preisänderungen mit Datum, Abschlag, Beginn des Abrechnungsjahres, Zählerstand zu Beginn und bei Gas die
   Umrechnung von m³ in kWh. Die Seite zeigt Kosten heute, im Monat und im Vormonat, den Durchschnitt je Tag, den
   Vergleich mit Vormonat und Vorjahresmonat, ein Diagramm über 30 Tage oder 12 Monate sowie für das Abrechnungsjahr
   Kosten bisher, Prognose und die voraussichtliche Erstattung oder Nachzahlung. Bei mehreren Zählern gibt es Summen.
-  Gespeichert werden nur die Tarife (NVS `ms_cost`, API `/api/v1/costs`), gerechnet wird im Browser aus dem Verlauf
-  (D62).
+  Die Tarife liegen im Gerät (NVS `ms_cost`, API `/api/v1/costs`), gerechnet wird ebenfalls im Gerät aus den
+  aufgezeichneten Tageswerten, jeder Tag zu seinem Preis (D62, D64).
+* Neu: Kosten per MQTT und in den E-Mail-Berichten. Home Assistant bekommt je Zähler mit Tarif Preis (für das
+  Energie Dashboard), Kosten heute, Monat, Vormonat, Ø pro Tag, Kosten im Abrechnungsjahr, Prognose und voraussichtliche
+  Erstattung oder Nachzahlung (Topic `meter/<id>/costs`). Die Berichte zeigen die Kosten seit dem letzten Bericht, im
+  Monatsbericht den Vormonat, dazu das Abrechnungsjahr mit Prognose; abschaltbar unter „Inhalt der Berichte“. Web, Home Assistant und
+  E-Mail zeigen dieselben Zahlen.
 * Neu geordnetes Menü: Gruppe „Zähler und Verbrauch“ mit Eigene Zähler, Verbrauch, Kosten und Geräte in Reichweite.
   Menüeintrag und Seitentitel heißen gleich („Verlauf“ heißt jetzt „Verbrauch“, „Analyse“ „Empfangsanalyse“).
 * Handy und Tablet: Bis 900 px Breite klappt das Menü aus, unten stehen Übersicht, Zähler, Verbrauch, Kosten und
@@ -24,8 +34,12 @@ neu geordnet.
 * „Eigene Zähler“ zeigt zuerst die Liste, „Zähler hinzufügen“ ist aufklappbar.
 * Live-Telegramme zeigen den Zählernamen und bei Telegrammen von heute nur die Uhrzeit.
 * Der Decoder Diehl IZAR hat in der Weboberfläche jetzt einen Namen statt der internen Kennung.
+* Behoben: Unter Last konnte eine API-Antwort kaputt ankommen (Seite „Kosten“ meldete „Antwort unvollständig“).
+  Texte aus nur lesbaren Feldern (`const char[N]`) übernimmt ArduinoJson als Zeiger statt als Kopie und liest sie erst
+  beim Senden. War der Speicher dann schon frei oder neu belegt, passten Länge und Inhalt nicht mehr. Alle solchen
+  Stellen (API, MQTT, E-Mail, Netzwerk, Aufzeichnung) kopieren jetzt ausdrücklich.
 
-## 1.0.0-beta.7 (2026-12-09)
+## 1.0.0-beta.7 (2026-12-09, nicht einzeln veröffentlicht, Teil von 1.0.0)
 
 Schwerpunkt sind Updates ohne USB. Dazu kommen der LILYGO T-Beam, Akkuwerte, Mesh-WLAN und Diehl IZAR.
 

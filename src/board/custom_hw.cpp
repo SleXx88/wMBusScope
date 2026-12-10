@@ -362,7 +362,7 @@ void customFillStatus(JsonObject o, bool with_gpio) {
     fillSd(o["sd"].to<JsonObject>());
   }
   o["custom"] = true;
-  o["board_profile"] = g_profile.id;
+  o["board_profile"] = static_cast<const char*>(g_profile.id);
   o["configured"] = radioConfigured();
   fillConfig(o["active"].to<JsonObject>(), s.active);
   JsonObject t = o["test"].to<JsonObject>();

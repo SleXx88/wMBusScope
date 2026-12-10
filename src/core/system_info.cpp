@@ -144,7 +144,7 @@ void fillHardware(JsonObject o, const HwDiag& d) {
       snprintf(v, sizeof(v), "0x%02X", d.radio.version);
       r["reg_version"] = v;
     } else {
-      r["ident"] = d.radio.ident;  // SX126x version string (register 0x0320)
+      r["ident"] = static_cast<const char*>(d.radio.ident);  // SX126x version string (register 0x0320)
     }
     r["family_detected"] = d.radio.family;
     r["write_readback_ok"] = d.radio.write_readback_ok;

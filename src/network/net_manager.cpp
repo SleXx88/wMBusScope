@@ -991,7 +991,7 @@ void fillConfig(JsonObject o, const NetConfig& c) {
   char b[16];
   JsonObject s = o["sta"].to<JsonObject>();
   s["enabled"] = c.sta_enabled;
-  s["ssid"] = c.sta_ssid;
+  s["ssid"] = static_cast<const char*>(c.sta_ssid);
   s["password_set"] = c.sta_pass[0] != 0;  // never the password itself
   s["dhcp"] = c.dhcp;
   if (!c.dhcp) {
@@ -1004,13 +1004,13 @@ void fillConfig(JsonObject o, const NetConfig& c) {
   }
   JsonObject a = o["ap"].to<JsonObject>();
   a["mode"] = toString(c.ap_mode);
-  a["ssid"] = c.ap_ssid;
+  a["ssid"] = static_cast<const char*>(c.ap_ssid);
   a["password"] = c.ap_pass[0] ? "custom" : "device_generated";  // value never exposed
   a["channel"] = c.ap_channel;
-  o["hostname"] = c.hostname;
+  o["hostname"] = static_cast<const char*>(c.hostname);
   o["mdns"] = c.mdns;
-  o["ntp_server"] = c.ntp_server;
-  o["timezone"] = c.timezone;
+  o["ntp_server"] = static_cast<const char*>(c.ntp_server);
+  o["timezone"] = static_cast<const char*>(c.timezone);
   o["confirm_timeout_s"] = c.confirm_timeout_s;
 }
 

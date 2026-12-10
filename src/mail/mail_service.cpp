@@ -14,6 +14,7 @@
 #include "api/serial_api.h"
 #include "core/system_info.h"
 #include "core/lazy_mutex.h"
+#include "costs/costs.h"
 #include "mqtt/mqtt_service.h"
 #include "network/net_manager.h"
 #include "scanner/meters.h"
@@ -39,7 +40,9 @@ constexpr size_t kLog = 6;
 inline uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
 // ---- configuration ----------------------------------------------------------------
-enum ContentBit : uint8_t { kReadings = 1, kConsumption = 2, kDailyTable = 4, kReception = 8, kSystem = 16 };
+// kNoCosts is inverted so that stored configurations from before 1.0.0 get
+// the costs without a migration (bit 32 was always 0).
+enum ContentBit : uint8_t { kReadings = 1, kConsumption = 2, kDailyTable = 4, kReception = 8, kSystem = 16, kNoCosts = 32 };
 
 struct Config {
   uint8_t version = kCfgVersion;
@@ -177,6 +180,8 @@ struct Scratch {
   scanner::MeterEntry snap[scanner::kMaxMeters];
   scanner::ExtrasSnapshot xs;
   storage::DayRow rows[32];
+  costs::Summary cost[scanner::kMaxMeters];  // computed before the SMTP session (D64)
+  bool cost_ok[scanner::kMaxMeters];
 };
 Scratch* g_s = nullptr;
 struct ScratchUse {
@@ -370,6 +375,11 @@ Result buildCandidate(JsonObjectConst in, const Config& base, Config& c) {
     if ((r = flag(b.k, on)).code) return r;
     c.content = on ? (c.content | b.b) : (c.content & ~b.b);
   }
+  {
+    bool on = !(c.content & kNoCosts);
+    if ((r = flag("content_costs", on)).code) return r;
+    c.content = on ? (c.content & ~kNoCosts) : (c.content | kNoCosts);
+  }
   // alerts
   if ((r = flag("alert_silent", c.a_silent)).code) return r;
   v = c.silent_h;
@@ -429,6 +439,12 @@ const char* unitDisplay(const char* u) {
 void fmtNum(double v, uint8_t dec, char* out, size_t cap) {
   snprintf(out, cap, "%.*f", dec, v);
   if (char* d = strchr(out, '.')) *d = ',';
+}
+
+void fmtMoney(double v, const char* cur, char* out, size_t cap) {
+  fmtNum(v, 2, out, cap);
+  strlcat(out, " ", cap);
+  strlcat(out, costs::currencySymbol(cur), cap);
 }
 
 void fmtLocal(int64_t utc_ms, char* out, size_t cap, bool with_time = true) {
@@ -544,7 +560,43 @@ void meterSection(Writer& w, bool html, const BodyCtx& c, size_t i) {
       char label[64];
       snprintf(label, sizeof(label), "Verbrauch seit %s", t);
       row(w, html, label, b);
+      double pc;
+      char cur[4];
+      if (!(content & kNoCosts) &&
+          costs::periodCost(e.cfg.id, valueOf(v) - base->v, static_cast<time_t>(base->utc_ms / 1000),
+                            static_cast<time_t>(c.now_utc / 1000), pc, cur)) {
+        fmtMoney(pc, cur, b, sizeof(b));
+        snprintf(label, sizeof(label), "Kosten seit %s", t);
+        row(w, html, label, b);
+      }
     }
+  }
+  // costs of the billing year (D64), only with a tariff and a known date
+  if (!(content & kNoCosts) && kind <= Kind::Monthly && g_s->cost_ok[i] && g_s->cost[i].time_ok) {
+    const costs::Summary& cs = g_s->cost[i];
+    char label[64];
+    if (kind == Kind::Monthly && isfinite(cs.prev_month)) {
+      fmtMoney(cs.prev_month, cs.currency, b, sizeof(b));
+      row(w, html, "Kosten Vormonat", b);
+    }
+    if (isfinite(cs.year_cost)) {
+      char d[11];
+      costs::dateOf(cs.year_start, d);
+      snprintf(label, sizeof(label), "Kosten seit %.2s.%.2s.%.4s", d + 8, d + 5, d);
+      fmtMoney(cs.year_cost, cs.currency, b, sizeof(b));
+      if (cs.method && !strcmp(cs.method, "partial")) strlcat(b, " (nur aufgezeichnete Tage)", sizeof(b));
+      row(w, html, label, b);
+    }
+    if (isfinite(cs.forecast)) {
+      fmtMoney(cs.forecast, cs.currency, b, sizeof(b));
+      row(w, html, "Prognose Abrechnungsjahr", b);
+    }
+    if (isfinite(cs.balance)) {
+      fmtMoney(fabs(cs.balance), cs.currency, b, sizeof(b));
+      row(w, html, cs.balance >= 0 ? "Voraussichtlich Erstattung" : "Voraussichtlich Nachzahlung", b);
+    }
+    if (cs.note && !strcmp(cs.note, "meter_change"))
+      row(w, html, "Hinweis Kosten", "Zählerstand kleiner als zu Beginn des Abrechnungsjahres (Zählerwechsel?)");
   }
   if (content & kReception) {
     if (e.stats.last_ms) {
@@ -681,6 +733,12 @@ void sendNowSync() {
   ctx.cfg = &cfg;
   ctx.n = scratch.ok ? scanner::metersSnapshot(g_s->snap, scanner::kMaxMeters) : 0;
   ctx.now_utc = static_cast<int64_t>(time(nullptr)) * 1000;
+  // costs before the SMTP session: reads the daily files, no file access while sending
+  const bool want_costs = !(cfg.content & kNoCosts) && g_tx_item.kind <= Kind::Monthly;
+  for (size_t i = 0; i < ctx.n; ++i) {
+    const scanner::ValueSnapshot& v = g_s->snap[i].stats.value;
+    g_s->cost_ok[i] = want_costs && costs::summarize(g_s->snap[i].cfg.id, v.has_value ? valueOf(v) : NAN, g_s->cost[i]);
+  }
   SmtpParams p = {};
   p.host = cfg.host;
   p.port = cfg.port;
@@ -1209,6 +1267,7 @@ void fillStatus(JsonObject o) {
   o["content_daily_table"] = (c.content & kDailyTable) != 0;
   o["content_reception"] = (c.content & kReception) != 0;
   o["content_system"] = (c.content & kSystem) != 0;
+  o["content_costs"] = (c.content & kNoCosts) == 0;
   o["alert_silent"] = c.a_silent;
   o["alert_silent_hours"] = c.silent_h;
   o["alert_status"] = c.a_status;
@@ -1255,10 +1314,10 @@ void fillStatus(JsonObject o) {
       x["at_utc"] = nullptr;
     }
     x["type"] = kindKey(e.kind);
-    x["subject"] = e.subject;
+    x["subject"] = static_cast<const char*>(e.subject);
     x["ok"] = e.ok;
-    x["code"] = e.code;
-    x["detail"] = e.detail;
+    x["code"] = static_cast<const char*>(e.code);
+    x["detail"] = static_cast<const char*>(e.detail);
     if (!e.ok) x["final"] = e.final_attempt;
   }
 }
@@ -1371,8 +1430,8 @@ bool fillJob(uint32_t id, JsonObject o) {
   if (j->phase == 3) {
     JsonObject res = o["result"].to<JsonObject>();
     res["ok"] = j->ok;
-    res["code"] = j->code;
-    res["message"] = j->detail;
+    res["code"] = static_cast<const char*>(j->code);
+    res["message"] = static_cast<const char*>(j->detail);
     res["duration_ms"] = j->duration_ms;
   }
   return true;
