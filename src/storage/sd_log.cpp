@@ -724,9 +724,11 @@ uint32_t fileKey(const char* n) {
   return 0;
 }
 
-void rebuildMeter(const char* id, uint32_t today) {
-  const uint32_t last_day = lastDailyDate(id);
-  Agg* a = aggFor(id, true);
+// `id`: meter whose telegram files are read; day values go to `point` with
+// the offset of that meter (D67).
+void rebuildMeter(const char* id, const char* point, int64_t off, uint32_t today) {
+  const uint32_t last_day = lastDailyDate(point);
+  Agg* a = aggFor(point, true);
   if (!a) return;
   // Files that can hold days after last_day up to today, oldest first:
   // SD the current month and the previous one if the daily file ends before
@@ -766,8 +768,14 @@ void rebuildMeter(const char* id, uint32_t today) {
       const bool hv = fld[2][0] != 0;
       // fld[0]: local time "YYYY-MM-DD HH:MM:SS"
       const int hour = strlen(fld[0]) >= 13 ? atoi(fld[0] + 11) : -1;
-      aggAdd(*a, d, hour, hv, hv ? strtod(fld[2], nullptr) : 0, decimalsOf(fld[2]), fld[3],
-             static_cast<float>(strtod(fld[6], nullptr)));
+      uint8_t dec = decimalsOf(fld[2]);
+      double v = hv ? strtod(fld[2], nullptr) : 0;
+      if (hv && off) {
+        v += static_cast<double>(off) / scanner::kMicro;
+        const uint8_t od = static_cast<uint8_t>(scanner::microDecimals(off));
+        if (od > dec) dec = od;
+      }
+      aggAdd(*a, d, hour, hv, v, dec, fld[3], static_cast<float>(strtod(fld[6], nullptr)));
     }
     fclose(f);
   }
@@ -785,10 +793,15 @@ void rebuildDays() {
   scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters];
   if (!snap) return;  // retried next second
   const size_t n = scanner::metersSnapshot(snap, scanner::kMaxMeters);
-  char ids[scanner::kMaxMeters][9];
-  for (size_t i = 0; i < n; ++i) strlcpy(ids[i], snap[i].cfg.id, sizeof(ids[i]));
+  char ids[scanner::kMaxMeters][9], pts[scanner::kMaxMeters][9];
+  int64_t offs[scanner::kMaxMeters];
+  for (size_t i = 0; i < n; ++i) {
+    strlcpy(ids[i], snap[i].cfg.id, sizeof(ids[i]));
+    strlcpy(pts[i], snap[i].point.id, sizeof(pts[i]));
+    offs[i] = snap[i].point.offset_u;
+  }
   delete[] snap;
-  for (size_t i = 0; i < n; ++i) rebuildMeter(ids[i], today);
+  for (size_t i = 0; i < n; ++i) rebuildMeter(ids[i], pts[i], offs[i], today);
   g_st.rebuild_pending = false;
 }
 
@@ -890,7 +903,17 @@ bool writeRecord(const scanner::TelegramRecord& r, const Settings& s) {
     g_st.unsynced_lines++;
     return true;
   }
-  if (Agg* a = aggFor(h.id, true)) aggAdd(*a, date, hour, has_value, v, dec, unit, rssi);
+  // Day values belong to the measuring point (D67): its key, and the reading
+  // of the point (device reading + offset). Telegram files stay per meter.
+  char point[9];
+  int64_t off = 0;
+  if (!scanner::metersPointOf(h.id, point, off)) strlcpy(point, h.id, sizeof(point));
+  if (has_value && off) {
+    v += static_cast<double>(off) / scanner::kMicro;
+    const uint8_t od = static_cast<uint8_t>(scanner::microDecimals(off));
+    if (od > dec) dec = od;
+  }
+  if (Agg* a = aggFor(point, true)) aggAdd(*a, date, hour, has_value, v, dec, unit, rssi);
   return true;
 }
 
@@ -1928,6 +1951,124 @@ Result dayImportCommit(uint32_t& added, uint32_t& kept) {
   remove(tmp);
   remove(imp);
   g_imp_id[0] = 0;
+  return r;
+}
+
+namespace {
+// One day line with first/last moved by delta (micro units). which: 1 = last
+// only, 2 = both. Keeps the decimals (at least those of delta).
+void shiftLine(const DayRow& r, int which, int64_t delta_u, char* out, size_t cap) {
+  char d[16], fv[24] = "", lv[24] = "";
+  fmtDate(r.date, d, sizeof(d));
+  if (r.has_value) {
+    const double dd = static_cast<double>(delta_u) / scanner::kMicro;
+    uint8_t dec = r.decimals;
+    const uint8_t od = static_cast<uint8_t>(scanner::microDecimals(delta_u));
+    if (od > dec) dec = od;
+    snprintf(fv, sizeof(fv), "%.*f", dec, which == 2 ? r.first + dd : r.first);
+    snprintf(lv, sizeof(lv), "%.*f", dec, r.last + dd);
+  }
+  snprintf(out, cap, "%s;%s;%s;%s;%lu;%.1f;%.1f\n", d, fv, lv, r.unit, static_cast<unsigned long>(r.telegrams),
+           r.rssi_min, r.rssi_max);
+}
+}  // namespace
+
+Result shiftDays(const char* point_id, uint32_t from, int64_t delta_u, uint32_t& shifted) {
+  shifted = 0;
+  char id[9];
+  if (!point_id || !scanner::normaliseMeterId(point_id, id) || !from) return {"invalid_argument", "point id / date"};
+  if (!delta_u || !mounted()) return {};  // nothing recorded here: nothing to shift
+  char* buf = static_cast<char*>(malloc(1024 + 1536));
+  if (!buf) return {"low_memory", "no memory to correct the daily values"};
+  char* out = buf + 1024;
+  Lock l(10000);
+  if (!l.ok) {
+    free(buf);
+    return {"busy", "log medium busy"};
+  }
+  closeOpen();
+  // running aggregate of today
+  if (Agg* a = aggFor(id, false); a && a->date >= from && a->has_value) {
+    const double dd = static_cast<double>(delta_u) / scanner::kMicro;
+    if (a->date > from) a->first += dd;
+    a->last += dd;
+    const uint8_t od = static_cast<uint8_t>(scanner::microDecimals(delta_u));
+    if (od > a->decimals) a->decimals = od;
+  }
+  char daily[56], tmp[56], old[56];
+  impPath(daily, sizeof(daily), id, "csv");
+  impPath(tmp, sizeof(tmp), id, "new");
+  impPath(old, sizeof(old), id, "old");
+  remove(tmp);
+  bool ok = false;
+  if (FILE* f = fopen(tmp, "w")) {
+    ok = fputs(kDayHeader, f) >= 0;
+    ok = fclose(f) == 0 && ok;
+  }
+  long off = 0;
+  bool any = false;
+  while (ok) {  // one file open at a time (SD: one FatFs file slot)
+    FILE* f = fopen(daily, "r");
+    if (!f) {
+      ok = errno == ENOENT;
+      break;
+    }
+    size_t n = 0;
+    if (fseek(f, off, SEEK_SET) == 0) n = fread(buf, 1, 1023, f);
+    fclose(f);
+    if (n == 0) break;
+    size_t end = n;
+    if (n == 1023) {
+      while (end > 0 && buf[end - 1] != '\n') --end;
+      if (end == 0) end = n;
+    }
+    off += static_cast<long>(end);
+    buf[end] = 0;
+    size_t w = 0;
+    for (char* line = buf; *line;) {
+      char* nl = strchr(line, '\n');
+      if (nl) *nl = 0;
+      DayRow r;
+      char probe[128];
+      strlcpy(probe, line, sizeof(probe));
+      if (parseDayLine(probe, r)) {
+        if (r.date >= from && r.has_value) {
+          shiftLine(r, r.date > from ? 2 : 1, delta_u, out + w, 1536 - w);
+          ++shifted;
+        } else {
+          snprintf(out + w, 1536 - w, "%s\n", line);
+        }
+        w += strlen(out + w);
+        any = true;
+      }
+      if (!nl) break;
+      line = nl + 1;
+    }
+    if (w) {
+      FILE* o = fopen(tmp, "a");
+      if (!o) {
+        ok = false;
+        break;
+      }
+      ok = fwrite(out, 1, w, o) == w;
+      ok = fclose(o) == 0 && ok;
+    }
+  }
+  free(buf);
+  Result r;
+  if (!ok) {
+    r = {"io_error", "correcting the daily values failed (medium full?)"};
+  } else if (any && shifted) {
+    remove(old);
+    const bool had = rename(daily, old) == 0;
+    if (rename(tmp, daily) != 0) {
+      if (had) rename(old, daily);
+      r = {"io_error", "correcting the daily values: rename failed"};
+    } else {
+      remove(old);
+    }
+  }
+  remove(tmp);
   return r;
 }
 

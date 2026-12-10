@@ -1,5 +1,7 @@
 #pragma once
-// Tariffs and costs of the user's own meters (1.0.0, D62/D64): the user enters
+// Tariffs and costs of the user's own meters (1.0.0, D62/D64). Keyed by the
+// measuring point (D67): `meter_id` parameters below are point ids, so a
+// tariff stays when the physical meter is replaced: the user enters
 // the prices from their own contract, the firmware computes the costs from
 // the recorded daily values (storage::forEachDay) and the current reading.
 // One computation for the web UI (GET /costs), MQTT/Home Assistant and the
@@ -46,9 +48,10 @@ bool periodCost(const char* meter_id, double cons, time_t from_utc, time_t to_ut
 const char* currencySymbol(const char* code);
 
 // {"currency": "EUR", "meters": {"<id>": {..., "summary": {...}}}} for the
-// given (registered) meter ids and their current readings (NAN if none);
-// meters without tariff are left out.
-void fill(JsonObject o, const char (*ids)[9], const double* readings, size_t n);
+// given (registered) meter ids, the keys of their measuring points (tariff
+// and daily values, D67) and their current readings (NAN if none); meters
+// without tariff are left out.
+void fill(JsonObject o, const char (*ids)[9], const char (*keys)[9], const double* readings, size_t n);
 // Global settings: {"currency": "EUR"} (three capital letters).
 Result applyGlobal(JsonObjectConst in);
 // One meter (the caller checks that it is an own meter, D10): validated,

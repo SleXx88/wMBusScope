@@ -132,7 +132,7 @@ void putNum(JsonObject o, const char* k, double v, int dec) {
 
 }  // namespace
 
-void fill(JsonObject o, const char (*ids)[9], const double* readings, size_t n) {
+void fill(JsonObject o, const char (*ids)[9], const char (*keys)[9], const double* readings, size_t n) {
   char cur[4];
   currency(cur);
   o["currency"] = cur;
@@ -142,8 +142,8 @@ void fill(JsonObject o, const char (*ids)[9], const double* readings, size_t n) 
   if (!p.begin(kNs, true)) return;  // namespace not created yet: no tariffs
   char buf[kMaxJson + 1];
   for (size_t i = 0; i < n; ++i) {
-    if (!p.isKey(ids[i])) continue;
-    const size_t len = p.getString(ids[i], buf, sizeof(buf));
+    if (!p.isKey(keys[i])) continue;
+    const size_t len = p.getString(keys[i], buf, sizeof(buf));
     if (!len) continue;
     JsonDocument d;
     if (deserializeJson(d, buf) != DeserializationError::Ok || !d.is<JsonObject>()) continue;
@@ -158,7 +158,7 @@ void fill(JsonObject o, const char (*ids)[9], const double* readings, size_t n) 
   for (size_t i = 0; i < n; ++i) {
     JsonObject x = m[static_cast<const char*>(ids[i])].as<JsonObject>();
     if (x.isNull()) continue;
-    if (summarize(ids[i], readings ? readings[i] : NAN, *sum)) fillSummary(x["summary"].to<JsonObject>(), *sum);
+    if (summarize(keys[i], readings ? readings[i] : NAN, *sum)) fillSummary(x["summary"].to<JsonObject>(), *sum);
   }
   delete sum;
 }

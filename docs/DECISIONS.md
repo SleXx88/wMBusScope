@@ -1805,3 +1805,37 @@ sind kein TLS).
 gebracht. TLS spart den Großteil und war auf einem klassischen ESP32 ohne PSRAM ohnehin selten nutzbar (Handshake
 braucht rund 60 KB freien RAM).
 
+## D67 – Messstelle, Zählerwechsel und Verbrauchskorrektur (2026-12-10, Nutzeranforderung)
+
+**Anlass:** Wird ein Zähler getauscht, beginnt der neue oft bei null. Die Verbrauchshistorie darf nicht verloren
+gehen; wMBusScope soll zwischen physischem Zähler und logischer Messstelle unterscheiden (Beispiel des Nutzers:
+alter Zähler Endstand 128,450 m³, Wechsel am 10.12.2026, neuer Zähler ab 0,000 m³, jetzt 2,350 m³ → fortlaufend
+130,800 m³). Relevant auch für Abrechnungszeiträume, Referenzablesungen und Langzeitstatistik.
+
+**Entscheidung:** Jeder Eintrag der Whitelist ist eine Messstelle. Ihre Kennung (`point.id`) ist die Zählernummer bei
+der Anlage und bleibt bei jedem Wechsel gleich. Damit brauchen bestehende Installationen keine Migration: Ohne Wechsel
+sind Kennung und Zählernummer gleich, der Versatz ist 0.
+
+* Stand der Messstelle = Anzeige des aktuellen Zählers + Versatz. Ein Wechsel setzt Versatz_neu = Versatz_alt +
+  Endstand_alt − Anfangsstand_neu. Gerechnet wird exakt in ganzen Millionstel (int64, `src/scanner/point_math.h`),
+  nie in float, damit 128,450 + 2,350 genau 130,800 ergibt.
+* Korrektur: gleicher Zähler, gleiche Rechnung (z. B. nach einem Rücksetzen oder einer falschen Erstanzeige).
+* Unter der Kennung der Messstelle laufen: Tageswerte (`daily/<kennung>.csv`, Werte der Messstelle), Tarif und
+  Kosten, MQTT-Themen und Home-Assistant-`unique_id`, E-Mail-Berichte, OLED-Monatswert. Telegramme und
+  Rohaufzeichnungen bleiben je physischem Zähler (das ist, was empfangen wurde). Statistik, Zusatzwerte und der
+  AES-Schlüssel gehören zum physischen Zähler und werden beim Wechsel verworfen.
+* Nur der letzte Wechsel lässt sich bearbeiten oder rückgängig machen. Dabei verschiebt `storage::shiftDays` die schon
+  aufgezeichneten Tageswerte um die Differenz (Tage danach ganz, der erste Tag nur sein letzter Wert), damit keine
+  Sprünge entstehen: beim Wechsel auf einen neuen Zähler ab dem Tag der Eingabe (vorher wurde der neue Zähler nicht
+  aufgezeichnet), bei einer Korrektur desselben Zählers ab ihrem Datum, auch schon beim Anlegen. Ältere Wechsel bleiben
+  fest.
+* Bis zu 8 Wechsel und 8 Referenzablesungen je Messstelle in NVS (`ms_point`, Schlüssel = aktuelle Zählernummer),
+  gespeichert nur bei Abweichung vom Normalfall. Referenzablesung = Datum, Zählernummer, Wert vom Display; angezeigt
+  mit Stand der Messstelle und dem letzten aufgezeichneten Tageswert.
+* Sicherung: Messstelle als Feld `point` am Zähler, Tarife und Historie unter der Kennung der Messstelle.
+
+**Abgewogen:** Eigene Messstellen-Liste getrennt von der Zählerliste (mehr NVS, Migration aller Installationen, neue
+Seite) – verworfen; Neuschreiben aller Tageswerte bei jedem Wechsel – unnötig, weil die Werte vor dem Wechsel schon
+stimmen. Versatz in Home Assistant über `total_increasing` mit Rücksprung – verworfen, weil HA einen Rücksprung als
+Zählerreset und damit als neuen Verbrauch wertet.
+

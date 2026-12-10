@@ -423,7 +423,7 @@ void meterNode(const char* id, char* out, size_t cap) { snprintf(out, cap, "%s_%
 
 void addMeterDevice(JsonObject dev, const scanner::MeterEntry& e) {
   char node[40];
-  meterNode(e.cfg.id, node, sizeof(node));
+  meterNode(e.point.id, node, sizeof(node));
   dev["identifiers"].to<JsonArray>().add(node);
   char name[40];
   if (e.cfg.name[0]) strlcpy(name, e.cfg.name, sizeof(name));
@@ -612,9 +612,9 @@ bool seen(const scanner::MeterEntry& e) { return e.stats.count > 0 || e.stats.se
 
 void announceMeter(const scanner::MeterEntry& e, MeterPub& mp) {
   char node[40], topic[160], st[96], avail[96];
-  meterNode(e.cfg.id, node, sizeof(node));
+  meterNode(e.point.id, node, sizeof(node));
   snprintf(avail, sizeof(avail), "%s/status", g_base);
-  snprintf(st, sizeof(st), "%s/meter/%s/state", g_base, e.cfg.id);
+  snprintf(st, sizeof(st), "%s/meter/%s/state", g_base, e.point.id);
   for (const auto& s : kMeterSensors) {
     JsonDocument d;
     fillSensor(d, s, node, st);
@@ -628,7 +628,7 @@ void announceMeter(const scanner::MeterEntry& e, MeterPub& mp) {
     // Primary reading: only cumulative quantities are decoded as primary
     // value (volume, energy, HCA), hence total_increasing.
     char vt[96];
-    snprintf(vt, sizeof(vt), "%s/meter/%s/value", g_base, e.cfg.id);
+    snprintf(vt, sizeof(vt), "%s/meter/%s/value", g_base, e.point.id);
     const SensorSpec vs = {kMeterValueKey, "Zählerstand", "{{ value_json.value }}", e.stats.value.unit,
                            valueDeviceClass(e), "total_increasing", false};
     JsonDocument d;
@@ -723,9 +723,9 @@ const char* extraDeviceClass(const scanner::MeterEntry& e, size_t k, const char*
 
 void announceExtras(const scanner::MeterEntry& e, const scanner::ExtrasSnapshot& x, uint32_t mask) {
   char node[40], topic[160], st[96], avail[96], tmpl[96], uid[72];
-  meterNode(e.cfg.id, node, sizeof(node));
+  meterNode(e.point.id, node, sizeof(node));
   snprintf(avail, sizeof(avail), "%s/status", g_base);
-  snprintf(st, sizeof(st), "%s/meter/%s/extra", g_base, e.cfg.id);
+  snprintf(st, sizeof(st), "%s/meter/%s/extra", g_base, e.point.id);
   for (size_t k = 0; k < wmbus::kExtraCount; ++k) {
     if (!(mask & (1u << k))) continue;
     const char* key = wmbus::key(static_cast<wmbus::Extra>(k));
@@ -803,9 +803,9 @@ void removeCosts(const char* id, const char* disc_prefix) {
 
 void announceCosts(const scanner::MeterEntry& e, const char* cur, const char* price_unit) {
   char node[40], topic[160], st[96], avail[96];
-  meterNode(e.cfg.id, node, sizeof(node));
+  meterNode(e.point.id, node, sizeof(node));
   snprintf(avail, sizeof(avail), "%s/status", g_base);
-  snprintf(st, sizeof(st), "%s/meter/%s/costs", g_base, e.cfg.id);
+  snprintf(st, sizeof(st), "%s/meter/%s/costs", g_base, e.point.id);
   for (const auto& c : kCostSensors) {
     const SensorSpec s = {c.key, c.name, c.tmpl, c.price ? price_unit : cur, c.price ? nullptr : "monetary",
                           c.price ? "measurement" : nullptr, false};
@@ -830,9 +830,9 @@ void publishCosts(const scanner::MeterEntry& e, MeterPub& mp) {
   mp.cost_count = e.stats.updates;
   const scanner::ValueSnapshot& v = e.stats.value;
   const double reading = v.has_value ? static_cast<double>(v.mantissa) * pow(10.0, v.exp10) : NAN;
-  if (!costs::summarize(e.cfg.id, reading, g_cost_sum)) {
+  if (!costs::summarize(e.point.id, reading, g_cost_sum)) {
     if (mp.cost_ann || recheck) {
-      removeCosts(e.cfg.id, g_cur.disc_prefix);
+      removeCosts(e.point.id, g_cur.disc_prefix);
       mp.cost_ann = false;
     }
     return;
@@ -850,7 +850,7 @@ void publishCosts(const scanner::MeterEntry& e, MeterPub& mp) {
   JsonDocument d;
   costs::fillSummary(d.to<JsonObject>(), g_cost_sum);
   char t[96];
-  snprintf(t, sizeof(t), "%s/meter/%s/costs", g_base, e.cfg.id);
+  snprintf(t, sizeof(t), "%s/meter/%s/costs", g_base, e.point.id);
   pubJson(t, d, true);
 }
 
@@ -947,7 +947,7 @@ void syncDiscovery(size_t n) {
     char id[9] = {0};
     strncpy(id, p, 8);
     bool present = false;
-    for (size_t i = 0; i < n; ++i) present = present || !strcmp(g_snap[i].cfg.id, id);
+    for (size_t i = 0; i < n; ++i) present = present || !strcmp(g_snap[i].point.id, id);
     if (!present && strlen(id) == 8) removeMeter(id, g_cur.disc_prefix);
     else if (present) listAdd(next, sizeof(next), id);
     const char* c = strchr(p, ',');
@@ -958,14 +958,18 @@ void syncDiscovery(size_t n) {
   size_t k = 0;
   for (size_t i = 0; i < g_mp_n; ++i) {
     bool present = false;
-    for (size_t j = 0; j < n; ++j) present = present || !strcmp(g_snap[j].cfg.id, g_mp[i].id);
+    for (size_t j = 0; j < n; ++j) present = present || !strcmp(g_snap[j].point.id, g_mp[i].id);
     if (present) g_mp[k++] = g_mp[i];
   }
   g_mp_n = k;
   for (size_t i = 0; i < n; ++i) {
-    if (!seen(g_snap[i])) continue;
-    announceMeter(g_snap[i], meterPub(g_snap[i].cfg.id));
-    listAdd(next, sizeof(next), g_snap[i].cfg.id);
+    if (!seen(g_snap[i])) {  // e.g. a new meter after a change (D67): announce again with its first telegram
+      for (size_t k = 0; k < g_mp_n; ++k)
+        if (!strcmp(g_mp[k].id, g_snap[i].point.id)) g_mp[k].cfg_done = false;
+      continue;
+    }
+    announceMeter(g_snap[i], meterPub(g_snap[i].point.id));
+    listAdd(next, sizeof(next), g_snap[i].point.id);
   }
   saveAnnounced(next);
 }
@@ -1063,7 +1067,7 @@ void publishMeter(const scanner::MeterEntry& e) {
     d["version"] = s.last_version;
     if (s.last_security_mode >= 0) d["security_mode"] = s.last_security_mode;
     d["value_status"] = scanner::valueStatusString(s.value);
-    snprintf(t, sizeof(t), "%s/meter/%s/state", g_base, e.cfg.id);
+    snprintf(t, sizeof(t), "%s/meter/%s/state", g_base, e.point.id);
     pubJson(t, d, true);
   }
   // Additional values (RAM only, always from telegrams of this boot).
@@ -1103,7 +1107,7 @@ void publishMeter(const scanner::MeterEntry& e) {
       char ft[96];
       if (wmbus::flagText(g_xs.flags_rule, g_xs.flags, ft, sizeof(ft))) d["meter_flags"] = ft;
     }
-    snprintf(t, sizeof(t), "%s/meter/%s/extra", g_base, e.cfg.id);
+    snprintf(t, sizeof(t), "%s/meter/%s/extra", g_base, e.point.id);
     pubJson(t, d, true);
   }
   // The reading itself only when it was received in this boot (a restored
@@ -1129,7 +1133,14 @@ void publishMeter(const scanner::MeterEntry& e) {
     isoUtc(at, ts, sizeof(ts));
     d["received_at"] = ts;
   }
-  snprintf(t, sizeof(t), "%s/meter/%s/value", g_base, e.cfg.id);
+  // Measuring point (D67): value = reading of the point, continuous across
+  // meter changes; the meter itself and its own display reading alongside.
+  d["meter_id"] = static_cast<const char*>(e.cfg.id);
+  if (e.point.offset_u) {
+    wmbus::formatDecimal(s.dev_mantissa, s.dev_exp10, num, sizeof(num));
+    d["device_value"] = serialized(String(num));
+  }
+  snprintf(t, sizeof(t), "%s/meter/%s/value", g_base, e.point.id);
   pubJson(t, d, true);
 }
 
@@ -1148,14 +1159,14 @@ void pollMeters(bool force_all) {
   for (size_t i = 0; i < n; ++i) {
     const scanner::MeterEntry& e = g_snap[i];
     if (!seen(e)) continue;
-    MeterPub& mp = meterPub(e.cfg.id);
+    MeterPub& mp = meterPub(e.point.id);
     if (g_cur.discovery) {
       const bool unit_changed = freshValue(e) && strcmp(mp.unit, e.stats.value.unit) != 0;
       if (!mp.cfg_done || mp.dtype != e.stats.ident_type || unit_changed) {
         announceMeter(e, mp);
         char ann[96];
         loadAnnounced(ann, sizeof(ann));
-        listAdd(ann, sizeof(ann), e.cfg.id);
+        listAdd(ann, sizeof(ann), e.point.id);
         saveAnnounced(ann);
       }
     }

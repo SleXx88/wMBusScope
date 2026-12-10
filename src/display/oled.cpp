@@ -523,9 +523,10 @@ void pageMeter(uint8_t i) {
     } else {
       const scanner::ExtraSnap& mv = g_xs.v[static_cast<size_t>(wmbus::Extra::MonthValue)];
       const scanner::ExtraSnap& md = g_xs.v[static_cast<size_t>(wmbus::Extra::MonthDate)];
-      if (mv.present && s.value.has_value && !s.value.restored && mv.exp10 == s.value.exp10 &&
+      // month value of the meter itself: compare with its own reading (D67)
+      if (mv.present && s.value.has_value && !s.value.restored && mv.exp10 == s.dev_exp10 &&
           !strcmp(mv.unit, s.value.unit)) {
-        fmtDec(s.value.mantissa - mv.mantissa, s.value.exp10, num, sizeof(num));
+        fmtDec(s.dev_mantissa - mv.mantissa, s.dev_exp10, num, sizeof(num));
         if (md.present && md.date_valid)
           snprintf(line, sizeof(line), "seit %02u.%02u.: %s %s", md.day, md.month, num, s.value.unit);
         else
@@ -731,22 +732,22 @@ double periodConsumption(const storage::DayRow* r, int n, int32_t start, int32_t
 
 void loadConsumption(const scanner::MeterEntry& e, uint32_t now) {
   Consumption& c = g_cons;
-  const bool same = !strcmp(c.id, e.cfg.id);
+  const bool same = !strcmp(c.id, e.point.id);
   if (same && c.at && c.count == e.stats.count && now - c.at < 60000) return;
   std::unique_ptr<storage::DayRow[]> rows(new (std::nothrow) storage::DayRow[kDayRows]);
   g_rows = rows.get();
-  const int n = g_rows ? storage::readDays(e.cfg.id, g_rows, kDayRows, 50) : -1;
+  const int n = g_rows ? storage::readDays(e.point.id, g_rows, kDayRows, 50) : -1;
   if (n < 0) {  // busy or not mounted: keep the last result of this meter
     if (!same) {
       c = Consumption{};
-      strlcpy(c.id, e.cfg.id, sizeof(c.id));
+      strlcpy(c.id, e.point.id, sizeof(c.id));
     }
     c.busy = true;
     c.at = now;
     return;
   }
   c = Consumption{};
-  strlcpy(c.id, e.cfg.id, sizeof(c.id));
+  strlcpy(c.id, e.point.id, sizeof(c.id));
   c.at = now ? now : 1;
   c.count = e.stats.count;
   c.ok = true;

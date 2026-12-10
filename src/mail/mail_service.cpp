@@ -528,7 +528,12 @@ void meterSection(Writer& w, bool html, const BodyCtx& c, size_t i) {
       fmtNum(valueOf(v), decOf(v), b, sizeof(b));
       strlcat(b, " ", sizeof(b));
       strlcat(b, unitDisplay(v.unit), sizeof(b));
-      row(w, html, "Zählerstand", b);
+      row(w, html, e.point.offset_u ? "Stand der Messstelle" : "Zählerstand", b);
+      if (e.point.offset_u) {  // after a meter change (D67): what the meter itself shows
+        wmbus::formatDecimal(e.stats.dev_mantissa, e.stats.dev_exp10, t, sizeof(t));
+        snprintf(b, sizeof(b), "%s %s", t, unitDisplay(v.unit));
+        row(w, html, "Anzeige am Zähler", b);
+      }
       if (v.restored) row(w, html, "Hinweis", "Wert von vor dem letzten Neustart");
       else if (v.utc_ms > 0) {
         fmtLocal(v.utc_ms, t, sizeof(t));
@@ -558,7 +563,7 @@ void meterSection(Writer& w, bool html, const BodyCtx& c, size_t i) {
   if ((content & kConsumption) && kind <= Kind::Monthly) {
     const Base* base = nullptr;
     for (const auto& bb : g_p.base[static_cast<uint8_t>(kind)])
-      if (bb.id[0] && !strcmp(bb.id, e.cfg.id)) base = &bb;
+      if (bb.id[0] && !strcmp(bb.id, e.point.id)) base = &bb;
     if (!v.has_value) {
       row(w, html, "Verbrauch", "–");
     } else if (!base || strcmp(base->unit, v.unit) != 0) {
@@ -574,7 +579,7 @@ void meterSection(Writer& w, bool html, const BodyCtx& c, size_t i) {
       double pc;
       char cur[4];
       if (!(content & kNoCosts) &&
-          costs::periodCost(e.cfg.id, valueOf(v) - base->v, static_cast<time_t>(base->utc_ms / 1000),
+          costs::periodCost(e.point.id, valueOf(v) - base->v, static_cast<time_t>(base->utc_ms / 1000),
                             static_cast<time_t>(c.now_utc / 1000), pc, cur)) {
         fmtMoney(pc, cur, b, sizeof(b));
         snprintf(label, sizeof(label), "Kosten seit %s", t);
@@ -624,7 +629,7 @@ void meterSection(Writer& w, bool html, const BodyCtx& c, size_t i) {
   // daily table from the SD card (weekly / monthly)
   if ((content & kDailyTable) && (kind == Kind::Weekly || kind == Kind::Monthly) && storage::mounted()) {
     const size_t want = kind == Kind::Weekly ? 8 : 32;
-    const int n = storage::readDays(e.cfg.id, g_s->rows, want, 2000);
+    const int n = storage::readDays(e.point.id, g_s->rows, want, 2000);
     if (n > 1) {
       if (html)
         w.print("<table style=\"border-collapse:collapse;font-size:13px;margin-top:8px\"><tr>"
@@ -748,7 +753,7 @@ void sendNowSync() {
   const bool want_costs = !(cfg.content & kNoCosts) && g_tx_item.kind <= Kind::Monthly;
   for (size_t i = 0; i < ctx.n; ++i) {
     const scanner::ValueSnapshot& v = g_s->snap[i].stats.value;
-    g_s->cost_ok[i] = want_costs && costs::summarize(g_s->snap[i].cfg.id, v.has_value ? valueOf(v) : NAN, g_s->cost[i]);
+    g_s->cost_ok[i] = want_costs && costs::summarize(g_s->snap[i].point.id, v.has_value ? valueOf(v) : NAN, g_s->cost[i]);
   }
   SmtpParams p = {};
   p.host = cfg.host;
@@ -831,7 +836,7 @@ void storeBaselines(Kind k) {
   const int64_t now = static_cast<int64_t>(time(nullptr)) * 1000;
   for (size_t i = 0; i < scanner::kMaxMeters; ++i) {
     if (i < n && g_s->snap[i].stats.value.has_value) {
-      strlcpy(b[i].id, g_s->snap[i].cfg.id, sizeof(b[i].id));
+      strlcpy(b[i].id, g_s->snap[i].point.id, sizeof(b[i].id));
       strlcpy(b[i].unit, g_s->snap[i].stats.value.unit, sizeof(b[i].unit));
       b[i].dec = decOf(g_s->snap[i].stats.value);
       b[i].v = valueOf(g_s->snap[i].stats.value);
@@ -840,7 +845,7 @@ void storeBaselines(Kind k) {
       // keep an older reference of this meter if it has no value right now
       bool kept = false;
       for (size_t j = 0; j < scanner::kMaxMeters; ++j)
-        if (b[j].id[0] && !strcmp(b[j].id, g_s->snap[i].cfg.id) && j != i) {
+        if (b[j].id[0] && !strcmp(b[j].id, g_s->snap[i].point.id) && j != i) {
           b[i] = b[j];
           kept = true;
         }
@@ -1011,7 +1016,7 @@ void checkAlerts(const Config& c) {
   // forget meters no longer on the whitelist
   for (auto& a : g_ma) {
     bool found = false;
-    for (size_t i = 0; i < n; ++i) found = found || (a.id[0] && !strcmp(a.id, g_s->snap[i].cfg.id));
+    for (size_t i = 0; i < n; ++i) found = found || (a.id[0] && !strcmp(a.id, g_s->snap[i].point.id));
     if (!found) a = MeterAlert{};
   }
   uint32_t today = 0;
@@ -1020,7 +1025,7 @@ void checkAlerts(const Config& c) {
   char subj[100], text[240];
   for (size_t i = 0; i < n; ++i) {
     const scanner::MeterEntry& e = g_s->snap[i];
-    MeterAlert* a = alertFor(e.cfg.id);
+    MeterAlert* a = alertFor(e.point.id);
     if (!a) continue;
     const char* name = e.cfg.name[0] ? e.cfg.name : e.cfg.id;
     // reading bookkeeping for limit / leak

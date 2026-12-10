@@ -4,6 +4,15 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 
 ## Unveröffentlicht
 
+* Neu: Zählerwechsel und Verbrauchskorrektur (D67). Jeder eigene Zähler ist eine Messstelle mit fester Kennung.
+  Nach einem Tausch („Eigene Zähler“ → „Wechsel“: neue Nummer, Datum, Endstand alt, Anfangsstand neu) läuft der Stand
+  der Messstelle fortlaufend weiter, z. B. 128,450 m³ + 2,350 m³ = 130,800 m³. Tageswerte, Verbrauch, Tarif, Kosten,
+  E-Mail-Berichte, MQTT-Themen und Home-Assistant-Entitäten bleiben bei der Messstelle; Home Assistant sieht keinen
+  Rücksprung. Die Anzeige am Zähler selbst steht daneben (`device_value`). Korrektur desselben Zählers nach einem
+  Rücksetzen, letzten Wechsel bearbeiten oder rückgängig machen (aufgezeichnete Tageswerte werden mit verschoben),
+  bis zu 8 Referenzablesungen vom Display mit Vergleich zum aufgezeichneten Tageswert. Teil der Sicherung. API
+  `GET /meters/{id}/point`, `POST|PUT|DELETE /meters/{id}/change`, `POST|DELETE /meters/{id}/references`, CLI
+  `wmbusscope.py meters point|change|change-edit|change-undo|ref-add|ref-remove`.
 * Neu: Sicherung und Wiederherstellung der Konfiguration unter System → Sicherung (D65). Gesichert werden eigene
   Zähler mit Bezeichnungen, Tarife und Abrechnungszeiträume, WLAN/IP-Adresse/Geräte-WLAN, MQTT, E-Mail, Display und
   Status-LED, Funkprofil, Aufzeichnung, Online-Update und die Pins des Boards, auf Wunsch auch die Verbrauchshistorie.

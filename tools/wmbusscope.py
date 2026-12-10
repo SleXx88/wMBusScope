@@ -104,6 +104,9 @@ HTTP_ROUTES = {
     "history": ("GET", "/history"), "mail": ("GET", "/mail"), "mail_set": ("PUT", "/mail"),
     "mail_test": ("POST", "/mail/test"), "mail_send": ("POST", "/mail/send"),
     "meter_key_set": ("PUT", "/meters/{id}/key"), "meter_key_clear": ("DELETE", "/meters/{id}/key"),
+    "meter_point": ("GET", "/meters/{id}/point"), "meter_change": ("POST", "/meters/{id}/change"),
+    "meter_change_edit": ("PUT", "/meters/{id}/change"), "meter_change_undo": ("DELETE", "/meters/{id}/change"),
+    "meter_ref_add": ("POST", "/meters/{id}/references"), "meter_ref_remove": ("DELETE", "/meters/{id}/references"),
     "backup": ("GET", "/backup"), "backup_discard": ("DELETE", "/backup/upload"),
     "catalog": ("GET", "/catalog"), "catalog_manufacturers": ("GET", "/catalog/manufacturers"),
     "catalog_families": ("GET", "/catalog/families"), "catalog_lookup": ("GET", "/catalog/lookup"),
@@ -1190,11 +1193,21 @@ def main(argv=None) -> int:
     r.add_argument("--autostart", choices=["on", "off"])
 
     mt = add("meters", "whitelist of own meters")
-    mt.add_argument("action", choices=["list", "add", "remove", "rename", "key-set", "key-clear"],
-                    help="key-set asks for the AES key interactively (never as an argument)")
+    mt.add_argument("action", choices=["list", "add", "remove", "rename", "key-set", "key-clear", "point", "change",
+                                       "change-edit", "change-undo", "ref-add", "ref-remove"],
+                    help="key-set asks for the AES key interactively (never as an argument). Measuring point "
+                         "(meter change): point, change --date --old-end --new-start [--new-id], change-edit, "
+                         "change-undo, ref-add --date --value [--meter], ref-remove --index")
     mt.add_argument("id", nargs="?")
     mt.add_argument("--manufacturer")
     mt.add_argument("--name")
+    mt.add_argument("--new-id", help="change: number of the new meter (omit for a correction of the same meter)")
+    mt.add_argument("--date", help="change/ref-add: YYYY-MM-DD")
+    mt.add_argument("--old-end", help="change: end reading of the old meter, e.g. 128.450")
+    mt.add_argument("--new-start", help="change: start reading of the new meter, e.g. 0.000")
+    mt.add_argument("--value", help="ref-add: reading on the display")
+    mt.add_argument("--meter", help="ref-add: meter of that reading (default: current)")
+    mt.add_argument("--index", type=int, help="ref-remove: number of the reading (see point)")
 
     tg = add("telegrams", "own telegrams from the ring buffer")
     tg.add_argument("--after", type=int, default=0)
@@ -1357,6 +1370,33 @@ def main(argv=None) -> int:
                 ap.error(f"meters {args.action} requires an id")
             if args.action == "key-clear":
                 return device_call(args, "meter_key_clear", {"id": args.id})
+            if args.action == "point":
+                return device_call(args, "meter_point", {"id": args.id})
+            if args.action == "change-undo":
+                return device_call(args, "meter_change_undo", {"id": args.id})
+            if args.action in ("change", "change-edit"):
+                if not (args.date and args.old_end is not None and args.new_start is not None):
+                    ap.error(f"meters {args.action} requires --date, --old-end and --new-start")
+                a = {"id": args.id, "date": args.date, "old_end": args.old_end.replace(",", "."),
+                     "new_start": args.new_start.replace(",", ".")}
+                if args.action == "change":
+                    if args.new_id:
+                        a["new_id"] = args.new_id
+                    if args.manufacturer:
+                        a["manufacturer"] = args.manufacturer
+                    return device_call(args, "meter_change", a)
+                return device_call(args, "meter_change_edit", a)
+            if args.action == "ref-add":
+                if not (args.date and args.value is not None):
+                    ap.error("meters ref-add requires --date and --value")
+                a = {"id": args.id, "date": args.date, "value": args.value.replace(",", ".")}
+                if args.meter:
+                    a["meter_id"] = args.meter
+                return device_call(args, "meter_ref_add", a)
+            if args.action == "ref-remove":
+                if args.index is None:
+                    ap.error("meters ref-remove requires --index")
+                return device_call(args, "meter_ref_remove", {"id": args.id, "index": args.index})
             if args.action == "key-set":
                 # The key is read interactively: never on the command line, never echoed.
                 key = getpass.getpass("AES-128 key for meter %s (32 hex digits, not shown): " % args.id)

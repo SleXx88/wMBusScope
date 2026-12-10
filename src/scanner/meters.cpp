@@ -9,6 +9,8 @@
 
 namespace scanner {
 
+bool normaliseMeterId(const char* in, char out[9]);
+
 namespace {
 
 constexpr uint8_t kNvsVersion = 1;
@@ -77,6 +79,105 @@ int findLocked(const char* id) {
     if (strcmp(g_meters[i].cfg.id, id) == 0) return static_cast<int>(i);
   return -1;
 }
+
+// Measuring point records (D67): NVS "ms_point", key = current meter id, only
+// for points that have changes, references, an offset or a key other than
+// the meter id. Written on explicit user actions only.
+constexpr const char* kPointNs = "ms_point";
+constexpr uint8_t kPointVersion = 1;
+struct PointBlob {
+  uint8_t version;
+  PointDetail d;
+};
+PointBlob g_pblob;  // the one work buffer of point records (~700 bytes), under g_mux only
+
+bool trivialPoint(const PointDetail& d, const char* meter_id) {
+  return !d.ram.n_changes && !d.ram.n_refs && !d.ram.offset_u && !strcmp(d.ram.id, meter_id);
+}
+
+void sanitize(PointDetail& d) {
+  d.ram.id[8] = d.ram.prev_id[8] = 0;
+  if (d.ram.n_changes > kMaxChanges) d.ram.n_changes = kMaxChanges;
+  if (d.ram.n_refs > kMaxRefs) d.ram.n_refs = kMaxRefs;
+  for (auto& c : d.changes) c.old_id[8] = c.new_id[8] = 0;
+  for (auto& r : d.refs) r.meter_id[8] = 0;
+}
+
+// Under g_mux. False: no record (the defaults apply).
+bool loadPoint(const char* meter_id, PointDetail& d) {
+  Preferences p;
+  if (!p.begin(kPointNs, true)) return false;
+  const size_t n = p.isKey(meter_id) ? p.getBytes(meter_id, &g_pblob, sizeof(g_pblob)) : 0;
+  p.end();
+  if (n != sizeof(g_pblob) || g_pblob.version != kPointVersion) return false;
+  d = g_pblob.d;
+  sanitize(d);
+  char t[9];
+  if (!normaliseMeterId(d.ram.id, t)) return false;
+  return true;
+}
+
+// Under g_mux. A trivial record is removed instead of stored.
+bool savePoint(const char* meter_id, const PointDetail& d) {
+  Preferences p;
+  if (!p.begin(kPointNs, false)) return false;
+  bool ok = true;
+  if (trivialPoint(d, meter_id)) {
+    if (p.isKey(meter_id)) ok = p.remove(meter_id);
+  } else {
+    if (&d != &g_pblob.d) g_pblob.d = d;  // callers mostly work in g_pblob.d itself
+    g_pblob.version = kPointVersion;
+    ok = p.putBytes(meter_id, &g_pblob, sizeof(g_pblob)) == sizeof(g_pblob);
+  }
+  p.end();
+  return ok;
+}
+
+void removePoint(const char* meter_id) {
+  Preferences p;
+  if (!p.begin(kPointNs, false)) return;
+  if (p.isKey(meter_id)) p.remove(meter_id);
+  p.end();
+}
+
+// Device reading -> stats (value = device reading + offset of the point).
+void setValue(MeterStats& s, const ValueSnapshot& v, const PointRam& pt) {
+  s.value = v;
+  s.dev_mantissa = v.mantissa;
+  s.dev_exp10 = v.exp10;
+  if (v.has_value) addMicro(s.value.mantissa, s.value.exp10, pt.offset_u);
+}
+void reapplyOffset(MeterEntry& e) {
+  if (!e.stats.value.has_value) return;
+  e.stats.value.mantissa = e.stats.dev_mantissa;
+  e.stats.value.exp10 = e.stats.dev_exp10;
+  addMicro(e.stats.value.mantissa, e.stats.value.exp10, e.point.offset_u);
+  e.stats.updates++;
+}
+
+// Index by current meter id first, then by point id. Under g_mux.
+int findAnyLocked(const char* id) {
+  const int i = findLocked(id);
+  if (i >= 0) return i;
+  for (size_t k = 0; k < g_count; ++k)
+    if (!strcmp(g_meters[k].point.id, id)) return static_cast<int>(k);
+  return -1;
+}
+
+// Record of entry i: stored one or the defaults. Under g_mux.
+void detailOf(size_t i, PointDetail& d) {
+  if (!loadPoint(g_meters[i].cfg.id, d)) d = PointDetail{};
+  d.ram = g_meters[i].point;  // RAM is authoritative
+}
+
+// New physical meter on entry i: statistics, extras and value start fresh.
+void freshMeter(size_t i) {
+  g_meters[i].stats = MeterStats{};
+  g_extras[i] = ExtrasSnapshot{};
+  g_val_dirty = true;
+}
+
+
 
 }  // namespace
 
@@ -149,6 +250,10 @@ void metersBegin() {
     g_meters[g_count].cfg.manufacturer[3] = 0;
     g_meters[g_count].stats = MeterStats{};
     g_extras[g_count] = ExtrasSnapshot{};
+    // measuring point (D67): stored record, else point id = meter id
+    PointDetail& d = g_pblob.d;
+    if (loadPoint(g_meters[g_count].cfg.id, d)) g_meters[g_count].point = d.ram;
+    else memcpy(g_meters[g_count].point.id, g_meters[g_count].cfg.id, 9);
     g_count++;
   }
   // AES keys (NVS key = meter id). Absent namespace = no keys.
@@ -189,6 +294,8 @@ void metersBegin() {
       v.dt_day = pvv.dt_day;
       v.dt_hour = pvv.dt_hour;
       v.dt_min = pvv.dt_min;
+      const ValueSnapshot dev = v;  // persisted: the device reading
+      setValue(g_meters[i].stats, dev, g_meters[i].point);
     }
   }
 }
@@ -209,8 +316,8 @@ bool metersPersistIfDue(bool force) {
       o.has_value = v.has_value;
       if (!v.has_value) continue;
       memcpy(o.unit, v.unit, sizeof(o.unit));
-      o.mantissa = v.mantissa;
-      o.exp10 = v.exp10;
+      o.mantissa = g_meters[i].stats.dev_mantissa;  // device reading (D67)
+      o.exp10 = g_meters[i].stats.dev_exp10;
       o.quantity = v.quantity;
       o.utc_ms = v.utc_ms;
       o.has_dt = v.has_dt;
@@ -251,7 +358,7 @@ MeterResult metersAdd(const char* id_in, const char* manufacturer, const char* n
     for (int i = 0; i < 3; ++i) man[i] = static_cast<char>(toupper(manufacturer[i]));
   }
   Lock l;
-  if (findLocked(id) >= 0) return MeterResult::Exists;
+  if (findAnyLocked(id) >= 0) return MeterResult::Exists;  // also the key of another point (D67)
   if (g_count >= kMaxMeters) return MeterResult::Full;
   g_extras[g_count] = ExtrasSnapshot{};
   MeterEntry& e = g_meters[g_count];
@@ -259,6 +366,8 @@ MeterResult metersAdd(const char* id_in, const char* manufacturer, const char* n
   memcpy(e.cfg.id, id, 9);
   memcpy(e.cfg.manufacturer, man, 4);
   if (name) utf8Copy(e.cfg.name, name, sizeof(e.cfg.name));
+  memcpy(e.point.id, id, 9);
+  removePoint(id);  // a stale record of an earlier entry with this id
   g_count++;
   if (!save()) {
     g_count--;
@@ -274,12 +383,13 @@ MeterResult metersRemove(const char* id_in) {
   Lock l;
   const int i = findLocked(id);
   if (i < 0) return MeterResult::NotFound;
-  {  // a removed meter also loses its key
+  {  // a removed meter also loses its key and its measuring point record
     Preferences pk;
     if (pk.begin(kKeyNs, false)) {
       pk.remove(id);
       pk.end();
     }
+    removePoint(id);
   }
   for (size_t k = static_cast<size_t>(i); k + 1 < g_count; ++k) {
     g_meters[k] = g_meters[k + 1];
@@ -335,7 +445,7 @@ bool metersSeedFromDiscovery(const char* id_in) {
   s.first_ms = d.first_ms;
   s.last_ms = d.last_ms;
   if (d.value.has_value) {
-    s.value = d.value;
+    setValue(s, d.value, g_meters[i].point);
     s.value.restored = false;
     g_val_dirty = true;   // own meter now: keep its reading across restarts
     g_val_urgent = true;
@@ -450,15 +560,15 @@ void metersRecord(int idx, const wmbus::Header& h, uint32_t now, int16_t rssi, u
   }
   if (value) {
     if (value->has_value) {
-      const bool changed = !s.value.has_value || s.value.mantissa != value->mantissa ||
-                           s.value.exp10 != value->exp10 || strcmp(s.value.unit, value->unit) != 0;
+      const bool changed = !s.value.has_value || s.dev_mantissa != value->mantissa ||
+                           s.dev_exp10 != value->exp10 || strcmp(s.value.unit, value->unit) != 0;
       if (changed) {
         g_val_dirty = true;
         // First reading of this meter since boot: save promptly instead of
         // waiting for the 15 min window (bounded: once per meter and boot).
         if (!s.value.has_value || s.value.restored) g_val_urgent = true;
       }
-      s.value = *value;
+      setValue(s, *value, g_meters[idx].point);
     } else if (!s.value.has_value) {
       s.value = *value;
     } else {
@@ -523,6 +633,301 @@ size_t metersSnapshot(MeterEntry* out, size_t cap) {
   const size_t n = g_count < cap ? g_count : cap;
   for (size_t i = 0; i < n; ++i) out[i] = g_meters[i];
   return n;
+}
+
+bool metersPointOf(const char* meter_id, char point[9], int64_t& offset_u) {
+  Lock l;
+  for (size_t i = 0; i < g_count; ++i)
+    if (!strcmp(g_meters[i].cfg.id, meter_id)) {
+      memcpy(point, g_meters[i].point.id, 9);
+      offset_u = g_meters[i].point.offset_u;
+      return true;
+    }
+  for (size_t i = 0; i < g_count; ++i)
+    if (g_meters[i].point.prev_id[0] && !strcmp(g_meters[i].point.prev_id, meter_id)) {
+      memcpy(point, g_meters[i].point.id, 9);
+      offset_u = g_meters[i].point.prev_offset_u;
+      return true;
+    }
+  return false;
+}
+
+bool metersPointKey(const char* id_in, char point[9]) {
+  char id[9];
+  if (!normaliseMeterId(id_in, id)) return false;
+  Lock l;
+  const int i = findAnyLocked(id);
+  if (i < 0) return false;
+  memcpy(point, g_meters[i].point.id, 9);
+  return true;
+}
+
+bool metersPointDetail(const char* id_in, PointDetail& out) {
+  char id[9];
+  if (!normaliseMeterId(id_in, id)) return false;
+  Lock l;
+  const int i = findAnyLocked(id);
+  if (i < 0) return false;
+  detailOf(static_cast<size_t>(i), out);
+  return true;
+}
+
+MeterResult metersChange(const char* id_in, const char* new_in, const char* manufacturer, uint32_t date,
+                         uint32_t applied, int64_t old_end_u, int64_t new_start_u, ChangeOut& out) {
+  char id[9], nid[9], man[4] = {0};
+  if (!normaliseMeterId(id_in, id) || !normaliseMeterId(new_in, nid) || !date) return MeterResult::Invalid;
+  if (old_end_u < -kMaxMicro || old_end_u > kMaxMicro || new_start_u < -kMaxMicro || new_start_u > kMaxMicro)
+    return MeterResult::Invalid;
+  if (manufacturer && *manufacturer) {
+    if (wmbus::encodeManufacturer(manufacturer) == 0) return MeterResult::Invalid;
+    for (int k = 0; k < 3; ++k) man[k] = static_cast<char>(toupper(manufacturer[k]));
+  }
+  Lock l;
+  const int ii = findAnyLocked(id);
+  if (ii < 0) return MeterResult::NotFound;
+  const size_t i = static_cast<size_t>(ii);
+  MeterEntry& e = g_meters[i];
+  const bool same = !strcmp(e.cfg.id, nid);
+  if (!same) {  // the new id must not be another entry's meter or point
+    for (size_t k = 0; k < g_count; ++k)
+      if (k != i && (!strcmp(g_meters[k].cfg.id, nid) || !strcmp(g_meters[k].point.id, nid))) return MeterResult::Exists;
+  }
+  PointDetail& d = g_pblob.d;  // shared work buffer, under g_mux
+  detailOf(i, d);
+  const int64_t off = d.ram.offset_u + old_end_u - new_start_u;
+  if (off < -kMaxMicro || off > kMaxMicro) return MeterResult::Invalid;
+  if (d.ram.n_changes == kMaxChanges) {  // keep the newest
+    memmove(&d.changes[0], &d.changes[1], sizeof(MeterChange) * (kMaxChanges - 1));
+    d.ram.n_changes--;
+  }
+  MeterChange& c = d.changes[d.ram.n_changes++];
+  c = MeterChange{};
+  c.date = date;
+  c.applied = applied;
+  memcpy(c.old_id, e.cfg.id, 9);
+  memcpy(c.new_id, nid, 9);
+  c.old_end_u = old_end_u;
+  c.new_start_u = new_start_u;
+  c.offset_before_u = d.ram.offset_u;
+  if (!same) {
+    memcpy(d.ram.prev_id, e.cfg.id, 9);
+    d.ram.prev_offset_u = d.ram.offset_u;
+  }
+  d.ram.offset_u = off;
+  if (!savePoint(nid, d)) return MeterResult::StorageError;
+  if (!same) {
+    const MeterConfig old = e.cfg;
+    memcpy(e.cfg.id, nid, 9);
+    memcpy(e.cfg.manufacturer, man, 4);
+    if (!save()) {
+      e.cfg = old;
+      removePoint(nid);
+      return MeterResult::StorageError;
+    }
+    removePoint(old.id);
+    {  // the old meter's key goes with it (the new meter has its own)
+      Preferences pk;
+      if (pk.begin(kKeyNs, false)) {
+        pk.remove(old.id);
+        pk.end();
+      }
+      wipe(g_keys[i], 16);
+    }
+    freshMeter(i);
+  }
+  e.point = d.ram;
+  reapplyOffset(e);
+  g_val_dirty = true;
+  g_gen++;
+  memcpy(out.point, e.point.id, 9);
+  if (same) {  // values of this meter recorded since the reset day move with the offset
+    out.delta_u = off - c.offset_before_u;
+    out.from = date;
+  }
+  return MeterResult::Ok;
+}
+
+MeterResult metersChangeEdit(const char* id_in, uint32_t date, int64_t old_end_u, int64_t new_start_u,
+                             ChangeOut& out) {
+  char id[9];
+  if (!normaliseMeterId(id_in, id) || !date) return MeterResult::Invalid;
+  if (old_end_u < -kMaxMicro || old_end_u > kMaxMicro || new_start_u < -kMaxMicro || new_start_u > kMaxMicro)
+    return MeterResult::Invalid;
+  Lock l;
+  const int ii = findAnyLocked(id);
+  if (ii < 0) return MeterResult::NotFound;
+  MeterEntry& e = g_meters[ii];
+  PointDetail& d = g_pblob.d;
+  detailOf(static_cast<size_t>(ii), d);
+  if (!d.ram.n_changes) return MeterResult::NotFound;
+  MeterChange& c = d.changes[d.ram.n_changes - 1];
+  const int64_t off = c.offset_before_u + old_end_u - new_start_u;
+  if (off < -kMaxMicro || off > kMaxMicro) return MeterResult::Invalid;
+  const MeterChange keep = c;
+  c.date = date;
+  c.old_end_u = old_end_u;
+  c.new_start_u = new_start_u;
+  out.delta_u = off - d.ram.offset_u;
+  d.ram.offset_u = off;
+  if (!savePoint(e.cfg.id, d)) {
+    c = keep;
+    return MeterResult::StorageError;
+  }
+  e.point = d.ram;
+  reapplyOffset(e);
+  g_val_dirty = true;
+  g_gen++;
+  memcpy(out.point, e.point.id, 9);
+  if (!strcmp(c.old_id, c.new_id))  // correction: recorded from the (earlier) reset day on
+    out.from = keep.date < c.date ? keep.date : c.date;
+  else  // new meter: recorded since the change was entered
+    out.from = c.applied ? c.applied : c.date;
+  return MeterResult::Ok;
+}
+
+MeterResult metersChangeUndo(const char* id_in, ChangeOut& out) {
+  char id[9];
+  if (!normaliseMeterId(id_in, id)) return MeterResult::Invalid;
+  Lock l;
+  const int ii = findAnyLocked(id);
+  if (ii < 0) return MeterResult::NotFound;
+  const size_t i = static_cast<size_t>(ii);
+  MeterEntry& e = g_meters[i];
+  PointDetail& d = g_pblob.d;
+  detailOf(i, d);
+  if (!d.ram.n_changes) return MeterResult::NotFound;
+  const MeterChange c = d.changes[d.ram.n_changes - 1];
+  const bool same = !strcmp(c.old_id, c.new_id);
+  if (!same)
+    for (size_t k = 0; k < g_count; ++k)
+      if (k != i && (!strcmp(g_meters[k].cfg.id, c.old_id) || !strcmp(g_meters[k].point.id, c.old_id)))
+        return MeterResult::Exists;
+  d.ram.n_changes--;
+  out.delta_u = c.offset_before_u - d.ram.offset_u;
+  out.from = same ? c.date : (c.applied ? c.applied : c.date);
+  d.ram.offset_u = c.offset_before_u;
+  // the meter before the remaining latest change (for late telegrams)
+  d.ram.prev_id[0] = 0;
+  d.ram.prev_offset_u = 0;
+  for (int k = d.ram.n_changes - 1; k >= 0; --k)
+    if (strcmp(d.changes[k].old_id, d.changes[k].new_id)) {
+      memcpy(d.ram.prev_id, d.changes[k].old_id, 9);
+      d.ram.prev_offset_u = d.changes[k].offset_before_u;
+      break;
+    }
+  const char* target = same ? e.cfg.id : c.old_id;
+  if (!savePoint(target, d)) return MeterResult::StorageError;
+  if (!same) {
+    const MeterConfig cur = e.cfg;
+    memcpy(e.cfg.id, c.old_id, 9);
+    e.cfg.manufacturer[0] = 0;
+    if (!save()) {
+      e.cfg = cur;
+      removePoint(c.old_id);
+      return MeterResult::StorageError;
+    }
+    removePoint(cur.id);
+    {
+      Preferences pk;
+      if (pk.begin(kKeyNs, false)) {
+        pk.remove(cur.id);
+        pk.end();
+      }
+      wipe(g_keys[i], 16);
+    }
+    freshMeter(i);
+  }
+  e.point = d.ram;
+  reapplyOffset(e);
+  g_val_dirty = true;
+  g_gen++;
+  memcpy(out.point, e.point.id, 9);
+  return MeterResult::Ok;
+}
+
+MeterResult metersRefAdd(const char* id_in, uint32_t date, const char* meter_in, int64_t value_u) {
+  char id[9];
+  if (!normaliseMeterId(id_in, id) || !date || value_u < -kMaxMicro || value_u > kMaxMicro) return MeterResult::Invalid;
+  Lock l;
+  const int ii = findAnyLocked(id);
+  if (ii < 0) return MeterResult::NotFound;
+  MeterEntry& e = g_meters[ii];
+  char mid[9];
+  if (meter_in && *meter_in) {
+    if (!normaliseMeterId(meter_in, mid)) return MeterResult::Invalid;
+  } else {
+    memcpy(mid, e.cfg.id, 9);
+  }
+  PointDetail& d = g_pblob.d;
+  detailOf(static_cast<size_t>(ii), d);
+  bool known = !strcmp(mid, e.cfg.id);
+  for (size_t k = 0; k < d.ram.n_changes && !known; ++k)
+    known = !strcmp(d.changes[k].old_id, mid) || !strcmp(d.changes[k].new_id, mid);
+  if (!known) return MeterResult::Invalid;  // a meter of this point only
+  if (d.ram.n_refs == kMaxRefs) {  // drop the oldest
+    memmove(&d.refs[0], &d.refs[1], sizeof(RefReading) * (kMaxRefs - 1));
+    d.ram.n_refs--;
+  }
+  size_t at = d.ram.n_refs;  // sorted by date, a new one after equal dates
+  while (at > 0 && d.refs[at - 1].date > date) --at;
+  memmove(&d.refs[at + 1], &d.refs[at], sizeof(RefReading) * (d.ram.n_refs - at));
+  d.refs[at] = RefReading{};
+  d.refs[at].date = date;
+  memcpy(d.refs[at].meter_id, mid, 9);
+  d.refs[at].value_u = value_u;
+  d.ram.n_refs++;
+  if (!savePoint(e.cfg.id, d)) return MeterResult::StorageError;
+  e.point = d.ram;
+  e.stats.updates++;
+  return MeterResult::Ok;
+}
+
+MeterResult metersRefRemove(const char* id_in, size_t index) {
+  char id[9];
+  if (!normaliseMeterId(id_in, id)) return MeterResult::Invalid;
+  Lock l;
+  const int ii = findAnyLocked(id);
+  if (ii < 0) return MeterResult::NotFound;
+  MeterEntry& e = g_meters[ii];
+  PointDetail& d = g_pblob.d;
+  detailOf(static_cast<size_t>(ii), d);
+  if (index >= d.ram.n_refs) return MeterResult::NotFound;
+  memmove(&d.refs[index], &d.refs[index + 1], sizeof(RefReading) * (d.ram.n_refs - index - 1));
+  d.ram.n_refs--;
+  if (!savePoint(e.cfg.id, d)) return MeterResult::StorageError;
+  e.point = d.ram;
+  e.stats.updates++;
+  return MeterResult::Ok;
+}
+
+MeterResult metersPointRestore(const char* id_in, const PointDetail& in_) {
+  char id[9];
+  if (!normaliseMeterId(id_in, id)) return MeterResult::Invalid;
+  PointDetail& d = g_pblob.d;
+  Lock l;
+  const int ii = findLocked(id);
+  if (ii < 0) return MeterResult::NotFound;
+  d = in_;
+  sanitize(d);
+  char t[9];
+  if (!normaliseMeterId(d.ram.id, t)) return MeterResult::Invalid;
+  for (size_t k = 0; k < g_count; ++k)
+    if (static_cast<int>(k) != ii && (!strcmp(g_meters[k].cfg.id, t) || !strcmp(g_meters[k].point.id, t)))
+      return MeterResult::Exists;
+  for (size_t k = 0; k < d.ram.n_changes; ++k)
+    if (!normaliseMeterId(d.changes[k].old_id, t) || !normaliseMeterId(d.changes[k].new_id, t) || !d.changes[k].date)
+      return MeterResult::Invalid;
+  for (size_t k = 0; k < d.ram.n_refs; ++k)
+    if (!normaliseMeterId(d.refs[k].meter_id, t) || !d.refs[k].date) return MeterResult::Invalid;
+  if (d.ram.offset_u < -kMaxMicro || d.ram.offset_u > kMaxMicro) return MeterResult::Invalid;
+  if (d.ram.prev_id[0] && !normaliseMeterId(d.ram.prev_id, t)) d.ram.prev_id[0] = 0;
+  if (!savePoint(id, d)) return MeterResult::StorageError;
+  MeterEntry& e = g_meters[ii];
+  e.point = d.ram;
+  reapplyOffset(e);
+  g_val_dirty = true;
+  g_gen++;
+  return MeterResult::Ok;
 }
 
 }  // namespace scanner

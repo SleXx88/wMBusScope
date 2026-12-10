@@ -313,7 +313,7 @@ paths:
   /scan/status:
     get: {summary: "Profile, run time, counters, reception gaps", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /meters:
-    get: {summary: "Own meters (whitelist) with reception statistics, value_source, extras (due_value/due_date, month_value/month_date, flow, temperatures, power, error_date, battery_days, battery_percent, battery_voltage), meter_status (TPL status byte), meter_flags (manufacturer status flags: field, value, text, age_ms) and battery (warning, sources, days, percent, voltage; only what the device sends)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Own meters (whitelist) with reception statistics, point (measuring point, D67: id, offset, changes, references; value is the value of the point, device_value the meter's own reading if an offset applies), value_source, extras (due_value/due_date, month_value/month_date, flow, temperatures, power, error_date, battery_days, battery_percent, battery_voltage), meter_status (TPL status byte), meter_flags (manufacturer status flags: field, value, text, age_ms) and battery (warning, sources, days, percent, voltage; only what the device sends)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     post:
       summary: "Add own meter"
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [id], properties: {id: {type: string, pattern: '^[0-9A-Fa-f]{8}$'}, manufacturer: {type: string, pattern: '^[A-Za-z]{3}$'}, name: {type: string, maxLength: 24}}}}}}
@@ -332,6 +332,66 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [key], properties: {key: {type: string, pattern: '^[0-9A-Fa-f]{32}$', writeOnly: true}}}}}}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
     delete: {summary: "Delete the stored key of an own meter (token required)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /meters/{id}/point:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}, description: "current meter id or key of the measuring point"}]
+    get:
+      summary: "Measuring point of an own meter (D67): point_id (stable key of daily values, tariff, MQTT topics), offset, value of the point and device_value of the meter itself, meter changes and corrections (date, applied, kind change|correction, old_id, new_id, old_end, new_start, offset_before, offset_after), reference readings (index, date, meter_id, value, point_value, recorded_day_last, difference). Readings are exact decimal strings."
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /meters/{id}/change:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      summary: "Record a meter change (new_id differs: the entry takes the new meter id; name, point key, history and tariff stay; statistics, extras and the AES key of the old meter are dropped) or a correction of the same meter (new_id omitted or equal, e.g. after a reset). The point value continues: offset += old_end - new_start. Response: the point (as GET /meters/{id}/point) and seeded_from_device_list."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, old_end, new_start]
+              properties:
+                new_id: {type: string, pattern: '^[0-9A-Fa-f]{8}$'}
+                manufacturer: {type: string, pattern: '^[A-Za-z]{3}$', description: "filter for the new meter, empty = any"}
+                date: {type: string, format: date, description: "day of the change, not in the future"}
+                old_end: {type: string, example: "128.450", description: "end reading of the old meter (or reading before the correction), at most 6 decimals"}
+                new_start: {type: string, example: "0.000", description: "start reading of the new meter (or reading after the correction)"}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+    put:
+      summary: "Correct date and readings of the latest change (typing error). Recorded daily values of the point from the day the change was entered move by the difference of the offset (days_corrected)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, old_end, new_start]
+              properties:
+                date: {type: string, format: date}
+                old_end: {type: string}
+                new_start: {type: string}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+    delete:
+      summary: "Undo the latest change: the entry gets the old meter id back (its key must be entered again), the offset returns, recorded daily values move back (days_corrected)."
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /meters/{id}/references:
+    parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+    post:
+      summary: "Add a reference reading taken from the meter's display (at most 8, the oldest is replaced). Compared with the last recorded value of that day."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, value]
+              properties:
+                date: {type: string, format: date}
+                value: {type: string, example: "0.077", description: "reading on the display of that meter"}
+                meter_id: {type: string, description: "a meter of this point (current or earlier), default current"}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+    delete:
+      summary: "Delete a reference reading"
+      parameters: [{name: index, in: query, required: true, schema: {type: integer, minimum: 0}}]
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /catalog:
     get: {summary: "Catalog summary: number of manufacturers, device families and detection triples; decoders; device classes; support levels 1-6 and families per level; encryption states; supported decryption methods", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /catalog/manufacturers:

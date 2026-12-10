@@ -3,6 +3,7 @@
 
 #include "capabilities.h"
 
+#include <memory>
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
@@ -353,9 +354,12 @@ void fillSecurity(JsonObject o, uint8_t sec) {
   o["encryption"] = wmbus::toString(static_cast<wmbus::Security>(sec));
 }
 
+void fillPointBrief(JsonObject o, const scanner::MeterEntry& e);
+
 void fillMeter(JsonObject o, const scanner::MeterEntry& e) {
   const scanner::MeterStats& s = e.stats;
   o["id"] = static_cast<const char*>(e.cfg.id);
+  fillPointBrief(o, e);
   o["manufacturer_filter"] = e.cfg.manufacturer[0] ? e.cfg.manufacturer : nullptr;
   o["name"] = static_cast<const char*>(e.cfg.name);
   o["count"] = s.count;
@@ -427,6 +431,198 @@ CmdError meterResult(scanner::MeterResult r) {
     case scanner::MeterResult::NotFound: return err("not_found", "meter not on whitelist");
     default: return err("storage_error", "NVS write failed");
   }
+}
+
+// ---- measuring point (D67) ----------------------------------------------------
+// Readings as text ("128,450") or JSON number -> micro units.
+bool argMicro(JsonVariantConst v, int64_t& out) {
+  if (v.is<const char*>()) return scanner::parseMicro(v.as<const char*>(), out);
+  if (v.is<double>() || v.is<long>()) {
+    char b[40];
+    snprintf(b, sizeof(b), "%.6f", v.as<double>());
+    return scanner::parseMicro(b, out);
+  }
+  return false;
+}
+
+// "YYYY-MM-DD" -> YYYYMMDD (2000..2099, a real calendar day).
+bool argDate(JsonVariantConst v, uint32_t& out) {
+  const char* s = v.is<const char*>() ? v.as<const char*>() : "";
+  int y, m, d;
+  if (strlen(s) != 10 || s[4] != '-' || s[7] != '-' || sscanf(s, "%4d-%2d-%2d", &y, &m, &d) != 3) return false;
+  if (y < 2000 || y > 2099 || m < 1 || m > 12 || d < 1 || d > costs::daysIn(y, m)) return false;
+  out = static_cast<uint32_t>(y * 10000 + m * 100 + d);
+  return true;
+}
+
+uint32_t localToday() {
+  struct tm lt;
+  if (!net::localTime(lt)) return 0;
+  return static_cast<uint32_t>((lt.tm_year + 1900) * 10000 + (lt.tm_mon + 1) * 100 + lt.tm_mday);
+}
+
+void putDate(JsonObject o, const char* k, uint32_t d) {
+  if (!d) {
+    o[k] = nullptr;
+    return;
+  }
+  char b[12];
+  snprintf(b, sizeof(b), "%04lu-%02lu-%02lu", static_cast<unsigned long>(d / 10000),
+           static_cast<unsigned long>(d / 100 % 100), static_cast<unsigned long>(d % 100));
+  o[k] = b;
+}
+
+void putMicro(JsonObject o, const char* k, int64_t u, int min_dec = 0) {
+  char b[32];
+  scanner::formatMicro(u, b, sizeof(b), min_dec);
+  o[k] = b;
+}
+
+// Short form in every meter of GET /meters.
+void fillPointBrief(JsonObject o, const scanner::MeterEntry& e) {
+  JsonObject p = o["point"].to<JsonObject>();
+  p["id"] = static_cast<const char*>(e.point.id);
+  putMicro(p, "offset", e.point.offset_u);
+  p["changes"] = e.point.n_changes;
+  p["references"] = e.point.n_refs;
+  if (e.point.offset_u && e.stats.value.has_value) {
+    char b[32];
+    wmbus::formatDecimal(e.stats.dev_mantissa, e.stats.dev_exp10, b, sizeof(b));
+    o["device_value"] = b;  // reading on the meter's own display
+  }
+}
+
+// Offset that readings of meter `id` had on day `date` (walk of the changes).
+bool offsetAt(const scanner::PointDetail& d, const char* cur_id, const char* id, uint32_t date, int64_t& off) {
+  const char* meter = d.ram.n_changes ? d.changes[0].old_id : cur_id;
+  int64_t o = d.ram.n_changes ? d.changes[0].offset_before_u : d.ram.offset_u;
+  for (size_t k = 0; k < d.ram.n_changes; ++k) {
+    const scanner::MeterChange& c = d.changes[k];
+    if (c.date > date) break;
+    meter = c.new_id;
+    o = k + 1 < d.ram.n_changes ? d.changes[k + 1].offset_before_u : d.ram.offset_u;
+  }
+  if (!strcmp(meter, id)) {
+    off = o;
+    return true;
+  }
+  for (int k = static_cast<int>(d.ram.n_changes) - 1; k >= 0; --k) {  // newest use of that meter
+    const scanner::MeterChange& c = d.changes[k];
+    if (!strcmp(c.new_id, id)) {
+      off = static_cast<size_t>(k) + 1 < d.ram.n_changes ? d.changes[k + 1].offset_before_u : d.ram.offset_u;
+      return true;
+    }
+    if (!strcmp(c.old_id, id)) {
+      off = c.offset_before_u;
+      return true;
+    }
+  }
+  return false;
+}
+
+struct RefLookup {
+  uint32_t dates[scanner::kMaxRefs];
+  double last[scanner::kMaxRefs];
+  uint8_t dec[scanner::kMaxRefs];
+  bool found[scanner::kMaxRefs];
+  size_t n;
+};
+
+// GET /meters/{id}/point: changes, reference readings with the recorded value
+// of that day for comparison.
+void fillPoint(JsonObject o, const scanner::MeterEntry& e, const scanner::PointDetail& d) {
+  o["meter_id"] = static_cast<const char*>(e.cfg.id);
+  o["name"] = static_cast<const char*>(e.cfg.name);
+  o["point_id"] = static_cast<const char*>(e.point.id);
+  putMicro(o, "offset", e.point.offset_u);
+  o["max_changes"] = scanner::kMaxChanges;
+  o["max_references"] = scanner::kMaxRefs;
+  const scanner::ValueSnapshot& v = e.stats.value;
+  if (v.has_value) {
+    char b[32];
+    wmbus::formatDecimal(v.mantissa, v.exp10, b, sizeof(b));
+    o["value"] = b;
+    wmbus::formatDecimal(e.stats.dev_mantissa, e.stats.dev_exp10, b, sizeof(b));
+    o["device_value"] = b;
+    o["unit"] = static_cast<const char*>(v.unit);
+    o["value_restored"] = v.restored;
+  } else {
+    o["value"] = nullptr;
+    o["device_value"] = nullptr;
+  }
+  const int mind = v.has_value && v.exp10 < 0 ? -v.exp10 : 0;
+  JsonArray ch = o["changes"].to<JsonArray>();
+  for (size_t k = 0; k < d.ram.n_changes; ++k) {
+    const scanner::MeterChange& c = d.changes[k];
+    JsonObject j = ch.add<JsonObject>();
+    putDate(j, "date", c.date);
+    putDate(j, "applied", c.applied);
+    j["kind"] = strcmp(c.old_id, c.new_id) ? "change" : "correction";
+    j["old_id"] = static_cast<const char*>(c.old_id);
+    j["new_id"] = static_cast<const char*>(c.new_id);
+    putMicro(j, "old_end", c.old_end_u, mind);
+    putMicro(j, "new_start", c.new_start_u, mind);
+    putMicro(j, "offset_before", c.offset_before_u);
+    putMicro(j, "offset_after", k + 1 < d.ram.n_changes ? d.changes[k + 1].offset_before_u : d.ram.offset_u);
+  }
+  // recorded value (last of the day) on the days of the reference readings
+  static RefLookup lk;  // dispatch is serialised
+  lk.n = d.ram.n_refs;
+  for (size_t k = 0; k < lk.n; ++k) {
+    lk.dates[k] = d.refs[k].date;
+    lk.found[k] = false;
+  }
+  if (lk.n)
+    storage::forEachDay(
+        e.point.id,
+        [](const storage::DayRow& r, void* ctx) {
+          RefLookup& l = *static_cast<RefLookup*>(ctx);
+          if (!r.has_value) return;
+          for (size_t k = 0; k < l.n; ++k)
+            if (l.dates[k] == r.date) {
+              l.found[k] = true;
+              l.last[k] = r.last;
+              l.dec[k] = r.decimals;
+            }
+        },
+        &lk);
+  JsonArray rf = o["references"].to<JsonArray>();
+  for (size_t k = 0; k < d.ram.n_refs; ++k) {
+    const scanner::RefReading& r = d.refs[k];
+    JsonObject j = rf.add<JsonObject>();
+    j["index"] = k;
+    putDate(j, "date", r.date);
+    j["meter_id"] = static_cast<const char*>(r.meter_id);
+    putMicro(j, "value", r.value_u, mind);
+    int64_t off = 0;
+    const bool known = offsetAt(d, e.cfg.id, r.meter_id, r.date, off);
+    if (known) putMicro(j, "point_value", r.value_u + off, mind);
+    else j["point_value"] = nullptr;
+    if (lk.found[k]) {
+      char b[32];
+      snprintf(b, sizeof(b), "%.*f", lk.dec[k], lk.last[k]);
+      j["recorded_day_last"] = b;  // last recorded point value of that day
+      if (known) {
+        const double diff = static_cast<double>(r.value_u + off) / scanner::kMicro - lk.last[k];
+        int dec = lk.dec[k];
+        if (scanner::microDecimals(r.value_u + off) > dec) dec = scanner::microDecimals(r.value_u + off);
+        snprintf(b, sizeof(b), "%.*f", dec, fabs(diff) < 0.5e-6 ? 0.0 : diff);
+        j["difference"] = b;
+      }
+    } else {
+      j["recorded_day_last"] = nullptr;
+    }
+  }
+}
+
+// Entry by current meter id or point id -> snapshot copy. Index or -1.
+int pointEntry(const char* id, scanner::MeterEntry* snap, size_t& n) {
+  char key[9];
+  if (!id || !scanner::metersPointKey(id, key)) return -1;
+  n = scanner::metersSnapshot(snap, scanner::kMaxMeters);
+  for (size_t i = 0; i < n; ++i)
+    if (!strcmp(snap[i].point.id, key)) return static_cast<int>(i);
+  return -1;
 }
 
 }  // namespace
@@ -1263,8 +1459,10 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     return {};
   }
   if (!strcmp(cmd, "history")) {
-    const storage::Result r =
-        storage::fillHistory(argStr(args, "meter_id"), args["resolution"] | "day", args["count"] | 0u, data);
+    const char* mid = argStr(args, "meter_id");
+    char key[9];
+    if (mid && scanner::metersPointKey(mid, key)) mid = key;  // the history of the measuring point (D67)
+    const storage::Result r = storage::fillHistory(mid, args["resolution"] | "day", args["count"] | 0u, data);
     if (r.code) return err(r.code, r.message);
     return {};
   }
@@ -1485,20 +1683,113 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     return {};
   }
   if (!strcmp(cmd, "meters_remove")) {
+    char key[9] = {0};
+    const bool has_key = argStr(args, "id") && scanner::metersPointKey(argStr(args, "id"), key);
     const CmdError e = meterResult(scanner::metersRemove(argStr(args, "id")));
     if (e.code) return e;
     data["removed"] = argStr(args, "id");
-    costs::forget(argStr(args, "id"));  // its tariff goes with it
+    if (has_key) costs::forget(key);  // the tariff of its measuring point goes with it
+    return {};
+  }
+  // Measuring point (D67): meter change, correction, reference readings.
+  if (!strcmp(cmd, "meter_point")) {
+    size_t n = 0;
+    const int i = pointEntry(argStr(args, "id"), g_meter_snap, n);
+    if (i < 0) return err("not_found", "meter not on whitelist");
+    std::unique_ptr<scanner::PointDetail> pd(new (std::nothrow) scanner::PointDetail);  // only for this request
+    if (!pd) return err("low_memory", "not enough free RAM");
+    if (!scanner::metersPointDetail(g_meter_snap[i].cfg.id, *pd)) return err("not_found", "meter not on whitelist");
+    fillPoint(data, g_meter_snap[i], *pd);
+    return {};
+  }
+  if (!strcmp(cmd, "meter_change") || !strcmp(cmd, "meter_change_edit") || !strcmp(cmd, "meter_change_undo")) {
+    const char* id = argStr(args, "id");
+    char cur[9];
+    if (!id || !scanner::metersPointKey(id, cur)) return err("not_found", "meter not on whitelist");
+    uint32_t date = 0;
+    int64_t old_end = 0, new_start = 0;
+    const uint32_t today = localToday();
+    if (strcmp(cmd, "meter_change_undo") != 0) {
+      if (!argDate(args["date"], date)) return err("invalid_argument", "date: YYYY-MM-DD");
+      if (today && date > today) return err("invalid_argument", "date: not in the future");
+      if (!argMicro(args["old_end"], old_end))
+        return err("invalid_argument", "old_end: end reading of the old meter, e.g. \"128.450\"");
+      if (!argMicro(args["new_start"], new_start))
+        return err("invalid_argument", "new_start: start reading of the new meter, e.g. \"0.000\"");
+    }
+    scanner::ChangeOut co;
+    scanner::MeterResult r;
+    const char* new_id = nullptr;
+    if (!strcmp(cmd, "meter_change")) {
+      size_t n = 0;
+      const int i = pointEntry(id, g_meter_snap, n);
+      if (i < 0) return err("not_found", "meter not on whitelist");
+      new_id = argStr(args, "new_id");
+      if (!new_id || !*new_id) new_id = g_meter_snap[i].cfg.id;  // correction of the same meter
+      static char nid[9];
+      strlcpy(nid, new_id, sizeof(nid));
+      new_id = nid;
+      r = scanner::metersChange(g_meter_snap[i].cfg.id, new_id, argStr(args, "manufacturer"), date, today, old_end,
+                                new_start, co);
+      if (r == scanner::MeterResult::Exists) return err("conflict", "new_id is already an own meter or the key of another measuring point");
+    } else if (!strcmp(cmd, "meter_change_edit")) {
+      r = scanner::metersChangeEdit(id, date, old_end, new_start, co);
+      if (r == scanner::MeterResult::NotFound) return err("not_found", "no meter change recorded");
+    } else {
+      r = scanner::metersChangeUndo(id, co);
+      if (r == scanner::MeterResult::NotFound) return err("not_found", "no meter change recorded");
+      if (r == scanner::MeterResult::Exists) return err("conflict", "the old meter id is used by another own meter");
+    }
+    if (r == scanner::MeterResult::Invalid) return err("invalid_argument", "meter id (8 digits), manufacturer (3 letters) or reading out of range");
+    if (const CmdError e = meterResult(r); e.code) return e;
+    // a new meter: what the device list already knows of it
+    if (new_id && strcmp(new_id, cur) != 0) data["seeded_from_device_list"] = scanner::metersSeedFromDiscovery(new_id);
+    if (co.delta_u) {  // recorded day values follow the corrected offset
+      uint32_t shifted = 0;
+      const storage::Result sr = storage::shiftDays(co.point, co.from, co.delta_u, shifted);
+      data["days_corrected"] = shifted;
+      if (sr.code) data["warning"] = sr.message;
+    }
+    size_t n = 0;
+    const int i = pointEntry(co.point, g_meter_snap, n);
+    std::unique_ptr<scanner::PointDetail> pd(new (std::nothrow) scanner::PointDetail);
+    if (pd && i >= 0 && scanner::metersPointDetail(g_meter_snap[i].cfg.id, *pd))
+      fillPoint(data["point"].to<JsonObject>(), g_meter_snap[i], *pd);
+    return {};
+  }
+  if (!strcmp(cmd, "meter_ref_add") || !strcmp(cmd, "meter_ref_remove")) {
+    const char* id = argStr(args, "id");
+    scanner::MeterResult r;
+    if (!strcmp(cmd, "meter_ref_add")) {
+      uint32_t date = 0;
+      int64_t value = 0;
+      if (!argDate(args["date"], date)) return err("invalid_argument", "date: YYYY-MM-DD");
+      const uint32_t today = localToday();
+      if (today && date > today) return err("invalid_argument", "date: not in the future");
+      if (!argMicro(args["value"], value)) return err("invalid_argument", "value: reading on the display, e.g. \"0.077\"");
+      r = scanner::metersRefAdd(id, date, argStr(args, "meter_id"), value);
+      if (r == scanner::MeterResult::Invalid) return err("invalid_argument", "meter_id: a meter of this measuring point; value in range");
+    } else {
+      if (!args["index"].is<unsigned>()) return err("invalid_argument", "index: number of the reference reading");
+      r = scanner::metersRefRemove(id, args["index"].as<unsigned>());
+    }
+    if (const CmdError e = meterResult(r); e.code) return e;
+    size_t n = 0;
+    const int i = pointEntry(id, g_meter_snap, n);
+    std::unique_ptr<scanner::PointDetail> pd(new (std::nothrow) scanner::PointDetail);
+    if (pd && i >= 0 && scanner::metersPointDetail(g_meter_snap[i].cfg.id, *pd))
+      fillPoint(data["point"].to<JsonObject>(), g_meter_snap[i], *pd);
     return {};
   }
   // Tariffs and costs of own meters (D62, D64): the summary per meter comes
   // from costs::summarize (daily values + current reading).
   if (!strcmp(cmd, "costs") || !strcmp(cmd, "costs_set")) {
     const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
-    char ids[scanner::kMaxMeters][9];
+    char ids[scanner::kMaxMeters][9], keys[scanner::kMaxMeters][9];
     double readings[scanner::kMaxMeters];
     for (size_t i = 0; i < n; ++i) {
       strlcpy(ids[i], g_meter_snap[i].cfg.id, sizeof(ids[i]));
+      strlcpy(keys[i], g_meter_snap[i].point.id, sizeof(keys[i]));  // tariff of the measuring point (D67)
       const scanner::ValueSnapshot& v = g_meter_snap[i].stats.value;
       readings[i] = v.has_value ? static_cast<double>(v.mantissa) * pow(10.0, v.exp10) : NAN;
     }
@@ -1507,17 +1798,18 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
       if (mid && *mid) {
         char id[9];
         if (!scanner::normaliseMeterId(mid, id)) return err("invalid_argument", "meter id");
-        bool own = false;
-        for (size_t i = 0; i < n && !own; ++i) own = !strcmp(ids[i], id);
-        if (!own) return err("not_found", "not an own meter");
-        const costs::Result r = costs::applyMeter(id, args, data);
+        int own = -1;
+        for (size_t i = 0; i < n && own < 0; ++i)
+          if (!strcmp(ids[i], id) || !strcmp(keys[i], id)) own = static_cast<int>(i);
+        if (own < 0) return err("not_found", "not an own meter");
+        const costs::Result r = costs::applyMeter(keys[own], args, data);
         if (r.code) return err(r.code, r.message);
         return {};
       }
       const costs::Result r = costs::applyGlobal(args);
       if (r.code) return err(r.code, r.message);
     }
-    costs::fill(data, ids, readings, n);
+    costs::fill(data, ids, keys, readings, n);
     return {};
   }
   if (!strcmp(cmd, "meters_rename")) {
@@ -1602,7 +1894,8 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
                           "hardware_set", "hardware_test", "hardware_discard", "hardware_reset", "hardware_sd_set",
                           "storage_set", "storage_action",
                           "storage_format", "storage_files", "history", "costs", "costs_set", "mail", "mail_set", "mail_test", "mail_send",
-                          "meter_key_set", "meter_key_clear", "catalog", "catalog_manufacturers", "catalog_families",
+                          "meter_key_set", "meter_key_clear", "meter_point", "meter_change", "meter_change_edit",
+                          "meter_change_undo", "meter_ref_add", "meter_ref_remove", "catalog", "catalog_manufacturers", "catalog_families",
                           "catalog_lookup", "help"})
       a.add(c);
     return {};

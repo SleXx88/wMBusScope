@@ -45,6 +45,7 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 **Verbrauch und Kosten**
 * Aufzeichnung der eigenen Telegramme auf SD Karte (T3) oder im internen Flash (Heltec V4), mit Tageswerten und Verbrauchsverlauf über Tage, Monate und Jahre
 * Verbrauch heute, gestern, diese Woche und diesen Monat, auch direkt auf dem Display
+* Zählerwechsel ohne Bruch in der Historie: Jeder eigene Zähler ist eine Messstelle. Nach dem Tausch läuft der Stand mit Endstand des alten und Anfangsstand des neuen Zählers fortlaufend weiter (z. B. 128,450 m³ + 2,350 m³ = 130,800 m³), ebenso Tageswerte, Tarif, Kosten und Home Assistant. Dazu Korrekturen nach einem Rücksetzen und vom Display abgelesene Referenzstände
 * Kosten je Zähler aus dem eigenen Tarif (Preis, Abwasser, Grundgebühr, Preisänderungen, Abschlag): Kosten je Tag und Monat, Vergleich mit Vormonat und Vorjahr, Prognose für das Abrechnungsjahr und voraussichtliche Erstattung oder Nachzahlung, auch per MQTT in Home Assistant und in den E-Mail-Berichten
 * Export als CSV und JSONL
 
@@ -331,6 +332,8 @@ Danach ist das Gerät im Heimnetz unter seiner IP Adresse oder unter `http://wmb
 
 Unter „Eigene Zähler“ die Zählernummer vom Typenschild eintragen. Alternativ unter „Geräte in Reichweite“ den eigenen Zähler suchen und mit „+ Eigener Zähler“ übernehmen. Viele Wasserzähler senden nur alle paar Minuten, ein QUNDIS Q water 5.5 zum Beispiel etwa alle 7,5 Minuten. Ein paar Minuten ohne Empfang sind also kein Grund zur Sorge.
 
+Wird der Zähler später getauscht, unter „Eigene Zähler“ → „Wechsel“ die Nummer des neuen Zählers, das Datum, den Endstand des alten und den Anfangsstand des neuen Zählers eintragen. Der Eintrag bleibt dieselbe Messstelle: Der Stand läuft fortlaufend weiter (Endstand alt minus Anfangsstand neu kommt auf jeden neuen Wert), Tageswerte, Tarif, Kosten, MQTT-Themen und Home-Assistant-Entitäten bleiben. Dort lassen sich auch vom Display abgelesene Referenzstände festhalten, etwa für die Abrechnung.
+
 Die Antenne sollte möglichst frei stehen und nicht direkt an Metall liegen. Je näher am Zähler, desto besser.
 
 Als Funkprofil passt fast immer der Standard `C1T1`. „C1T1 breit“ hilft nur beim SX1276 und nur, wenn der eigene Zähler sehr stark ankommt. Bei schwachem Signal wird der Empfang damit schlechter. Wann sich ein Wechsel lohnt und wie man vergleicht, steht in der Hilfe unter „Welches Profil?“.
@@ -339,7 +342,7 @@ Mehr zur Einrichtung und zur Wiederherstellung, falls etwas schiefgeht: [docs/NE
 
 ### Einstellungen sichern und auf ein anderes Board umziehen
 
-Unter System → Sicherung lädt „Sicherung herunterladen“ alle Einstellungen als Datei: eigene Zähler mit Bezeichnungen, Tarife und Abrechnungszeiträume, WLAN und IP-Adresse, MQTT, E-Mail, Display und LED, Funkprofil, Aufzeichnung und die Pins des Boards. Die Verbrauchshistorie kann dazukommen.
+Unter System → Sicherung lädt „Sicherung herunterladen“ alle Einstellungen als Datei: eigene Zähler mit Bezeichnungen, Zählerwechseln und Referenzablesungen, Tarife und Abrechnungszeiträume, WLAN und IP-Adresse, MQTT, E-Mail, Display und LED, Funkprofil, Aufzeichnung und die Pins des Boards. Die Verbrauchshistorie kann dazukommen.
 
 * **Ohne Passphrase** enthält die Datei keine AES-Schlüssel und keine Passwörter.
 * **Mit Passphrase** (mindestens 8 Zeichen) ist die Datei verschlüsselt (AES-256) und enthält auch Schlüssel und Passwörter. Die Passphrase wird nirgends gespeichert. Ohne sie ist die Datei nicht mehr zu öffnen.

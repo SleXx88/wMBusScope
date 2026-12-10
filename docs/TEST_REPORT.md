@@ -2085,3 +2085,36 @@ hat noch keine Tageswerte, der T3 keine SD-Karte), Bedienung der Weboberfläche 
 
 **Nicht geprüft:** Eigenbau-ESP32 ohne TLS auf Hardware (E-Mail ohne Verschlüsselung, Online-Update über den
 Browser); es gibt kein solches Gerät im Test.
+
+## 2026-12-10 – Messstelle, Zählerwechsel und Verbrauchskorrektur (D67)
+
+Testgerät: Heltec V4 (Testgerät, MQTT aus). Das Haupt-Gerät wurde nicht verwendet. Für Wechsel, Korrektur und
+Ablesungen dienten nur synthetische Zählernummern (99999901, 99999902, 99999903), danach wieder gelöscht.
+
+* **Rechnung (Gerätetest `test/test_point`, ESP32-S3):** 4/4 bestanden. Einlesen mit Komma oder Punkt, höchstens 6
+  Nachkommastellen und 12 Vorkommastellen, Ausgabe, Addition des Versatzes. Beispiel des Nutzers exakt: neuer Zähler
+  2,350 m³ + Versatz 128,450 m³ = 130,800 m³; zwei Wechsel nacheinander; negativer Versatz; feinere Auflösung als
+  10⁻⁶ bleibt erhalten.
+* **API (27 Prüfungen, alle ok):**
+  * Wechsel 99999901 → 99999902 mit Endstand 128,450 und Anfangsstand 0,000: Der Eintrag trägt die neue Nummer, die
+    Messstelle behält die alte Kennung, Versatz 128,45, Abruf auch über die Kennung der Messstelle.
+  * Abgelehnt werden: Wechsel auf einen anderen eigenen Zähler (409), ein Datum in der Zukunft (400) und
+    7 Nachkommastellen (400).
+  * Letzten Wechsel bearbeiten: Tippfehler 128,540 und zurück (mit Komma).
+  * Korrektur desselben Zählers 2,350 → 0,000: Versatz 130,8.
+  * Referenzablesungen für alten und neuen Zähler, die des alten mit Stand der Messstelle 128,45. Ablesung für einen
+    fremden Zähler wird abgelehnt.
+  * Korrektur rückgängig, dann Wechsel rückgängig: Der Eintrag hat wieder die alte Nummer, Versatz 0. Ohne Wechsel
+    liefert „Rückgängig“ 404.
+* **Echter Zählerstand:** Korrektur um 0,001 am eigenen Zähler des Testgeräts. Stand der Messstelle = Anzeige am
+  Zähler + 0,001, Zählernummer und Schlüssel unverändert. Danach rückgängig gemacht, alles wie vorher.
+* **Sicherung:** Der Zähler mit Wechsel und Ablesung steht mit Feld `point` (Kennung, Versatz, Wechsel, Ablesung) in
+  der Datei. Zähler gelöscht und nur „Zähler“ wiederhergestellt: `added 1, points 1`, Messstelle vollständig zurück.
+* **Speicher:** statischer RAM +2,9 KB auf dem V4 (größere Zählereinträge in vier Kopien und ein Arbeitspuffer). Die
+  Puffer für API und Sicherung werden nur bei Bedarf belegt; ein erster Stand mit festen Puffern lag bei +6,5 KB.
+
+**Nicht geprüft:**
+* Verschieben schon aufgezeichneter Tageswerte (`shiftDays`): Das Testgerät hat keine Tageswerte.
+* Weiterlaufender Zählerstand in Home Assistant über einen echten Wechsel.
+* Bedienung der neuen Ansicht im Browser: Die Browserfreigabe war über die Fernsteuerung nicht erreichbar.
+* Eigenbau- und T-Beam-Firmware auf Hardware.

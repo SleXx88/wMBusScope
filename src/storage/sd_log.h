@@ -108,4 +108,11 @@ Result dayImportAppend(const char* lines);  // newline separated day lines
 Result dayImportCommit(uint32_t& added, uint32_t& kept);
 void dayImportAbort();
 
+// Measuring point (D67): after the readings of the latest meter change were
+// corrected or the change was undone, the recorded values of the point move
+// by delta (micro units): days after `from` completely, day `from` itself
+// only its last value (it may begin with readings of the old meter), and
+// today's running aggregate. No log medium or nothing recorded: ok.
+Result shiftDays(const char* point_id, uint32_t from, int64_t delta_u, uint32_t& shifted);
+
 }  // namespace storage

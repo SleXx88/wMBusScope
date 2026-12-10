@@ -10,6 +10,7 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <ctype.h>
+#include <memory>
 #include <new>
 #include <stdarg.h>
 #include <string.h>
@@ -305,6 +306,55 @@ struct Writer {
   }
 };
 
+// Measuring point of an own meter (D67): only if there is more than the
+// defaults (changes, references, offset, key other than the meter id).
+bool exportPoint(const scanner::MeterEntry& e, JsonObject m) {
+  const scanner::PointRam& r = e.point;
+  if (!r.n_changes && !r.n_refs && !r.offset_u && !strcmp(r.id, e.cfg.id)) return false;
+  std::unique_ptr<scanner::PointDetail> dp(new (std::nothrow) scanner::PointDetail);  // only while exporting
+  if (!dp || !scanner::metersPointDetail(e.cfg.id, *dp)) return false;
+  const scanner::PointDetail& d = *dp;
+  char b[32], t[12];
+  auto date = [&](uint32_t v) -> const char* {
+    snprintf(t, sizeof(t), "%04lu-%02lu-%02lu", static_cast<unsigned long>(v / 10000),
+             static_cast<unsigned long>(v / 100 % 100), static_cast<unsigned long>(v % 100));
+    return t;
+  };
+  JsonObject p = m["point"].to<JsonObject>();
+  p["id"] = static_cast<const char*>(d.ram.id);
+  scanner::formatMicro(d.ram.offset_u, b, sizeof(b));
+  p["offset"] = b;
+  if (d.ram.prev_id[0]) {
+    p["prev_id"] = static_cast<const char*>(d.ram.prev_id);
+    scanner::formatMicro(d.ram.prev_offset_u, b, sizeof(b));
+    p["prev_offset"] = b;
+  }
+  JsonArray ch = p["changes"].to<JsonArray>();
+  for (size_t k = 0; k < d.ram.n_changes; ++k) {
+    const scanner::MeterChange& c = d.changes[k];
+    JsonObject x = ch.add<JsonObject>();
+    x["date"] = date(c.date);
+    if (c.applied) x["applied"] = date(c.applied);
+    x["old_id"] = static_cast<const char*>(c.old_id);
+    x["new_id"] = static_cast<const char*>(c.new_id);
+    scanner::formatMicro(c.old_end_u, b, sizeof(b));
+    x["old_end"] = b;
+    scanner::formatMicro(c.new_start_u, b, sizeof(b));
+    x["new_start"] = b;
+    scanner::formatMicro(c.offset_before_u, b, sizeof(b));
+    x["offset_before"] = b;
+  }
+  JsonArray rf = p["references"].to<JsonArray>();
+  for (size_t k = 0; k < d.ram.n_refs; ++k) {
+    JsonObject x = rf.add<JsonObject>();
+    x["date"] = date(d.refs[k].date);
+    x["meter_id"] = static_cast<const char*>(d.refs[k].meter_id);
+    scanner::formatMicro(d.refs[k].value_u, b, sizeof(b));
+    x["value"] = b;
+  }
+  return true;
+}
+
 void fillSource(JsonObject o) {
   const board::Profile& p = board::profile();
   o["board"] = p.id;
@@ -404,9 +454,10 @@ void runExport(JsonObject res) {
   // own meters (+ AES keys only in the encrypted backup)
   scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters];
   size_t nm = snap ? scanner::metersSnapshot(snap, scanner::kMaxMeters) : 0;
+  // tariffs and daily values belong to the measuring point (D67)
   char ids[scanner::kMaxMeters][9];
-  for (size_t i = 0; i < nm; ++i) strlcpy(ids[i], snap[i].cfg.id, sizeof(ids[i]));
-  uint32_t keys = 0;
+  for (size_t i = 0; i < nm; ++i) strlcpy(ids[i], snap[i].point.id, sizeof(ids[i]));
+  uint32_t keys = 0, points = 0;
   bool any_key = false;
   d["s"] = "meters";
   JsonArray ma = d["v"].to<JsonArray>();
@@ -415,6 +466,7 @@ void runExport(JsonObject res) {
     m["id"] = snap[i].cfg.id;
     m["manufacturer"] = snap[i].cfg.manufacturer;
     m["name"] = snap[i].cfg.name;
+    if (exportPoint(snap[i], m)) ++points;
     any_key = any_key || snap[i].stats.key_set;
     uint8_t key[16];
     if (secrets && snap[i].stats.key_set && scanner::metersKeyById(snap[i].cfg.id, key)) {
@@ -430,6 +482,7 @@ void runExport(JsonObject res) {
   w.emit(d);
   res["meters"] = nm;
   res["keys"] = keys;
+  res["points"] = points;
   if (!secrets)
     warn.add(any_key ? "AES-Schlüssel und Passwörter (WLAN, MQTT, E-Mail) sind nicht enthalten: dafür eine verschlüsselte Sicherung mit Passphrase erstellen"
                      : "Passwörter (WLAN, MQTT, E-Mail) sind nicht enthalten: dafür eine verschlüsselte Sicherung mit Passphrase erstellen");
@@ -778,6 +831,11 @@ bool checkLine(Ctx& c, char* line, size_t len) {
       x["id"] = m["id"];
       x["name"] = m["name"];
       x["key"] = !m["key"].isNull();
+      if (!m["point"].isNull()) {  // measuring point with meter changes / reference readings (D67)
+        x["point_id"] = m["point"]["id"];
+        x["changes"] = m["point"]["changes"].size();
+        x["references"] = m["point"]["references"].size();
+      }
       ++n;
       if (!m["key"].isNull()) ++k;
     }
@@ -845,14 +903,44 @@ void notef(Ctx& c, uint16_t bit, bool error, const char* fmt, ...) {
   note(c, bit, m, error);
 }
 
-bool ownMeter(const char* id) {
-  scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters];
-  if (!snap) return false;
-  const size_t n = scanner::metersSnapshot(snap, scanner::kMaxMeters);
-  bool own = false;
-  for (size_t i = 0; i < n && !own; ++i) own = !strcmp(snap[i].cfg.id, id);
-  delete[] snap;
-  return own;
+// Own meter by its id or the key of its measuring point (D67); key -> the point key.
+bool ownMeter(const char* id, char key[9]) { return scanner::metersPointKey(id, key); }
+
+// Measuring point of a meter line (D67) -> PointDetail. False if malformed.
+bool parsePoint(JsonObjectConst p, scanner::PointDetail& d) {
+  d = scanner::PointDetail{};
+  if (!scanner::normaliseMeterId(p["id"] | "", d.ram.id)) return false;
+  if (!scanner::parseMicro(p["offset"] | "0", d.ram.offset_u)) return false;
+  if (p["prev_id"].is<const char*>() && !scanner::normaliseMeterId(p["prev_id"] | "", d.ram.prev_id)) return false;
+  if (!scanner::parseMicro(p["prev_offset"] | "0", d.ram.prev_offset_u)) return false;
+  auto date = [](JsonVariantConst v) -> uint32_t {
+    const char* t = v | "";
+    int y, m, dd;
+    if (strlen(t) != 10 || sscanf(t, "%4d-%2d-%2d", &y, &m, &dd) != 3) return 0;
+    return static_cast<uint32_t>(y * 10000 + m * 100 + dd);
+  };
+  for (JsonObjectConst c : p["changes"].as<JsonArrayConst>()) {
+    if (d.ram.n_changes == scanner::kMaxChanges) break;
+    scanner::MeterChange& x = d.changes[d.ram.n_changes];
+    x.date = date(c["date"]);
+    x.applied = date(c["applied"]);
+    if (!x.date || !scanner::normaliseMeterId(c["old_id"] | "", x.old_id) ||
+        !scanner::normaliseMeterId(c["new_id"] | "", x.new_id) || !scanner::parseMicro(c["old_end"] | "", x.old_end_u) ||
+        !scanner::parseMicro(c["new_start"] | "", x.new_start_u) ||
+        !scanner::parseMicro(c["offset_before"] | "", x.offset_before_u))
+      return false;
+    d.ram.n_changes++;
+  }
+  for (JsonObjectConst r : p["references"].as<JsonArrayConst>()) {
+    if (d.ram.n_refs == scanner::kMaxRefs) break;
+    scanner::RefReading& x = d.refs[d.ram.n_refs];
+    x.date = date(r["date"]);
+    if (!x.date || !scanner::normaliseMeterId(r["meter_id"] | "", x.meter_id) ||
+        !scanner::parseMicro(r["value"] | "", x.value_u))
+      return false;
+    d.ram.n_refs++;
+  }
+  return true;
 }
 
 bool hexKey(const char* hex, uint8_t key[16]) {
@@ -878,7 +966,7 @@ void applyMeters(Ctx& c, JsonArrayConst list) {
     return;
   }
   const size_t n = scanner::metersSnapshot(snap, scanner::kMaxMeters);
-  uint32_t added = 0, renamed = 0, keys = 0;
+  uint32_t added = 0, renamed = 0, keys = 0, points = 0;
   for (JsonObjectConst m : list) {
     char id[9];
     if (!scanner::normaliseMeterId(m["id"] | "", id)) continue;
@@ -902,6 +990,18 @@ void applyMeters(Ctx& c, JsonArrayConst list) {
       if (strcmp(snap[idx].cfg.manufacturer, man) != 0)
         notef(c, kMeters, false, "Zähler %s: Hersteller auf diesem Gerät abweichend, nicht geändert", id);
     }
+    if (m["point"].is<JsonObjectConst>()) {  // measuring point (D67)
+      std::unique_ptr<scanner::PointDetail> pp(new (std::nothrow) scanner::PointDetail);  // only while restoring
+      if (!pp || !parsePoint(m["point"].as<JsonObjectConst>(), *pp)) {
+        notef(c, kMeters, true, "Zähler %s: Zählerwechsel/Ablesungen nicht lesbar, nicht übernommen", id);
+      } else {
+        const scanner::MeterResult pr = scanner::metersPointRestore(id, *pp);
+        if (pr == scanner::MeterResult::Ok) ++points;
+        else
+          notef(c, kMeters, true, "Zähler %s: Zählerwechsel/Ablesungen nicht übernommen (%s)", id,
+                pr == scanner::MeterResult::Exists ? "Kennung der Messstelle schon vergeben" : scanner::toString(pr));
+      }
+    }
     uint8_t key[16];
     const char* hex = m["key"] | "";
     if (*hex) {
@@ -921,7 +1021,8 @@ void applyMeters(Ctx& c, JsonArrayConst list) {
   a["added"] = added;
   a["renamed"] = renamed;
   a["keys"] = keys;
-  if (!added && !renamed && !keys && !strcmp(a["result"] | "", "applied")) a["result"] = "unchanged";
+  a["points"] = points;
+  if (!added && !renamed && !keys && !points && !strcmp(a["result"] | "", "applied")) a["result"] = "unchanged";
 }
 
 // MQTT and mail: password handling of a plain backup.
@@ -1020,7 +1121,7 @@ void applyDays(Ctx& c, const char* id_in, JsonArrayConst rows) {
   if (!scanner::normaliseMeterId(id_in, id)) return;
   if (strcmp(id, c.imp_id) != 0) {
     commitHistory(c);
-    if (!ownMeter(id)) {
+    if (!ownMeter(id, id)) {
       // shown once per meter: the first line of each meter starts here
       notef(c, kHistory, false, "Zähler %s ist kein eigener Zähler auf diesem Gerät: Historie übersprungen", id);
       strlcpy(c.imp_id, "-", sizeof(c.imp_id));
@@ -1075,7 +1176,7 @@ bool applyLine(Ctx& c, char* line, size_t len) {
   } else if (!strcmp(s, "tariff")) {
     char id[9];
     if (!scanner::normaliseMeterId(d["id"] | "", id)) return true;
-    if (!ownMeter(id)) {
+    if (!ownMeter(id, id)) {
       notef(c, kCosts, false, "Tarif für %s übersprungen: kein eigener Zähler auf diesem Gerät", id);
       return true;
     }

@@ -638,15 +638,18 @@ function meterDetails(x, telegramOnly) {
   const rows = [];
   const num = (v) => v ? `<b>${esc(fmtDecStr(v.value))}</b> ${esc(v.unit || '')}` : '–';
   if (!telegramOnly && x.value != null) {
-    rows.push(['Zählerstand', `${num({ value: x.value, unit: x.unit })}${x.value_restored ? ' ' + pill('gespeichert') : ''}`]);
+    const pt = x.device_value != null;  // after a meter change: point value and the meter's own display (D67)
+    rows.push([pt ? 'Stand der Messstelle' : 'Zählerstand', `${num({ value: x.value, unit: x.unit })}${x.value_restored ? ' ' + pill('gespeichert') : ''}`]);
+    if (pt) rows.push(['Anzeige am Zähler', num({ value: x.device_value, unit: x.unit })]);
     if (x.value_source) rows.push(['Quelle', x.value_source === 'qds_walk_by' ? 'QUNDIS-Kurztelegramm' : 'Standard-Datensatz']);
   }
   if (e.month_value || e.month_date) {
     const d = e.month_date && fmtDateDe(e.month_date.date);
     rows.push([`Monatswert${d ? ' (' + d + ')' : ''}`, num(e.month_value)]);
     if (!telegramOnly && e.month_value && x.value != null && !x.value_restored && e.month_value.unit === x.unit) {
-      const n = Math.max(decPlaces(x.value), decPlaces(e.month_value.value));
-      const diff = (Number(x.value) - Number(e.month_value.value)).toFixed(n);
+      const own = x.device_value != null ? x.device_value : x.value;  // the month value is the meter's own
+      const n = Math.max(decPlaces(own), decPlaces(e.month_value.value));
+      const diff = (Number(own) - Number(e.month_value.value)).toFixed(n);
       rows.push([`Verbrauch seit ${d || 'Monatsstichtag'}`, `<b>${esc(fmtDecStr(diff))}</b> ${esc(x.unit)}`]);
     }
   }
@@ -685,7 +688,7 @@ function meterTable(list, actions) {
     <td class="hide-md">${esc(x.manufacturer || x.manufacturer_filter || '–')}</td><td>${fmtNum(x.count)}</td>
     <td>${x.encryption ? encPill(x) : x.security_mode == null ? '–' : x.security_mode === 0 ? pill('unverschlüsselt', 'ok') : pill('Mode ' + x.security_mode + ' · Schlüssel nötig', 'warn')}</td>
     <td class="nowrap">${fmtDbm(x.last_rssi_dbm)}</td>
-    ${actions ? `<td class="t-act"><div class="row nowrap"><button class="small" data-edit="${esc(x.id)}" aria-label="Zähler ${esc(x.id)} bearbeiten">Bearbeiten</button><button class="small" data-key="${esc(x.id)}" title="AES-Schlüssel hinterlegen oder entfernen" aria-label="Schlüssel für Zähler ${esc(x.id)}"><svg class="i"><use href="#i-key"/></svg></button></div></td>` : ''}
+    ${actions ? `<td class="t-act"><div class="row nowrap"><button class="small" data-edit="${esc(x.id)}" aria-label="Zähler ${esc(x.id)} bearbeiten">Bearbeiten</button><button class="small" data-point="${esc(x.id)}" title="Zählerwechsel, Korrektur und Ablesungen" aria-label="Zählerwechsel und Ablesungen für Zähler ${esc(x.id)}">Wechsel${x.point && x.point.changes ? ' (' + x.point.changes + ')' : ''}</button><button class="small" data-key="${esc(x.id)}" title="AES-Schlüssel hinterlegen oder entfernen" aria-label="Schlüssel für Zähler ${esc(x.id)}"><svg class="i"><use href="#i-key"/></svg></button></div></td>` : ''}
     </tr>`).join('');
   const h = (k, t, cls) => `<th class="sort ${cls || ''}" data-sort="${k}" tabindex="0">${t}</th>`;
   return `<table class="stack"><thead><tr>${h('name', 'Name')}${h('id', 'ID', 'hide-sm')}<th>Stand</th>${h('last_seen_ms_ago', 'Letzter Empfang')}<th>Gerät</th><th class="hide-md">Hersteller</th>${h('count', 'Anzahl')}<th>Verschlüsselung</th><th>RSSI</th>${actions ? '<th></th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
@@ -702,7 +705,9 @@ async function renderMeters() {
         <div><label for="m-name">Name (optional)</label><input id="m-name" maxlength="24" placeholder="z. B. Kaltwasser Küche"></div>
         <div class="form-btn"><button class="primary">Zähler hinzufügen</button></div>
       </form></details>
+    <div id="m-point"></div>
     <div id="m-details" class="grid grid-wide"></div>`;
+  S.pointEdit = false;
   $('#addm').onsubmit = async (e) => {
     e.preventDefault();
     const id = $('#m-id').value.trim();
@@ -786,8 +791,153 @@ function drawMeters() {
   });
   el.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => editMeter(b.dataset.edit, loadMeters); });
   el.querySelectorAll('[data-key]').forEach((b) => { b.onclick = () => keyDialog(b.dataset.key, loadMeters); });
+  el.querySelectorAll('[data-point]').forEach((b) => { b.onclick = () => { S.pointEdit = false; openPoint(b.dataset.point); }; });
   const det = $('#m-details');
   if (det) det.innerHTML = list.filter((x) => x.count || x.value != null).map((x) => `<div class="panel meter-card"><h2>${esc(x.name || x.id)}<small class="mono">${esc(x.id)}</small></h2>${meterDetails(x)}</div>`).join('');
+}
+
+/* ---------- Measuring point: meter change, correction, reference readings (D67) ---------- */
+// Decimal text -> micro units (integers up to 9e15 are exact in a JS number).
+const toMicro = (s) => {
+  const t = String(s ?? '').trim().replace(',', '.');
+  if (!/^[+-]?(\d{1,12}(\.\d{0,6})?|\.\d{1,6})$/.test(t)) return null;
+  return Math.round(Number(t) * 1e6);
+};
+const microStr = (u, dec) => (u / 1e6).toFixed(dec);
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+async function openPoint(id) {
+  S.pointId = id;
+  const el = $('#m-point');
+  if (!el) return;
+  let p;
+  try { p = await api('GET', `/meters/${id}/point`); } catch (e) { toast('Fehler: ' + e.message); return; }
+  drawPoint(p);
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function drawPoint(p) {
+  const el = $('#m-point');
+  if (!el) return;
+  const unit = p.unit || '';
+  const dec = Math.max(3, decPlaces(p.device_value || p.value || ''));
+  const meters = [p.meter_id, ...p.changes.flatMap((c) => [c.old_id, c.new_id])].filter((v, i, a) => a.indexOf(v) === i);
+  const last = p.changes.length ? p.changes[p.changes.length - 1] : null;
+  const chRows = p.changes.map((c, i) => `<tr><td>${esc(fmtDateDe(c.date))}</td>
+    <td>${c.kind === 'change' ? `<span class="mono">${esc(c.old_id)}</span> → <span class="mono">${esc(c.new_id)}</span>` : `Korrektur <span class="mono">${esc(c.new_id)}</span>`}</td>
+    <td class="num">${esc(fmtDecStr(c.old_end))}</td><td class="num">${esc(fmtDecStr(c.new_start))}</td><td class="num">${esc(fmtDecStr(c.offset_after))}</td>
+    <td class="t-act">${i === p.changes.length - 1 ? '<div class="row nowrap"><button class="small" id="mp-edit">Bearbeiten</button><button class="small danger" id="mp-undo">Rückgängig</button></div>' : ''}</td></tr>`).join('');
+  const refRows = p.references.map((r) => `<tr><td>${esc(fmtDateDe(r.date))}</td><td class="mono">${esc(r.meter_id)}</td>
+    <td class="num">${esc(fmtDecStr(r.value))}</td><td class="num">${r.point_value != null ? esc(fmtDecStr(r.point_value)) : '–'}</td>
+    <td class="num">${r.recorded_day_last != null ? esc(fmtDecStr(r.recorded_day_last)) : '–'}</td>
+    <td class="num">${r.difference != null ? esc(fmtDecStr(r.difference)) : '–'}</td>
+    <td class="t-act"><button class="small" data-refdel="${r.index}" aria-label="Ablesung vom ${esc(fmtDateDe(r.date))} löschen">Löschen</button></td></tr>`).join('');
+  el.innerHTML = `<div class="panel">
+    <div class="panel-head"><h2>Messstelle ${esc(p.name || p.meter_id)}</h2><button class="small" id="mp-close">Schließen</button></div>
+    <dl class="kv">
+      <dt>Stand der Messstelle</dt><dd>${p.value != null ? `<b>${esc(fmtDecStr(p.value))}</b> ${esc(unit)}${p.value_restored ? ' ' + pill('gespeichert') : ''}` : '– (noch kein Wert vom aktuellen Zähler)'}</dd>
+      <dt>Anzeige am Zähler</dt><dd>${p.device_value != null ? `${esc(fmtDecStr(p.device_value))} ${esc(unit)}` : '–'} <span class="small muted">Zähler <span class="mono">${esc(p.meter_id)}</span></span></dd>
+      <dt>Versatz</dt><dd>${esc(fmtDecStr(p.offset))} ${esc(unit)} <span class="small muted">Summe der Endstände abzüglich Anfangsstände aller Wechsel</span></dd>
+      <dt>Kennung</dt><dd><span class="mono">${esc(p.point_id)}</span> <span class="small muted">bleibt bei jedem Wechsel: Tageswerte, Tarif, MQTT und Home Assistant laufen darunter weiter</span></dd>
+    </dl>
+    <h3>Zählerwechsel und Korrekturen</h3>
+    ${p.changes.length ? `<div class="table-scroll"><table><thead><tr><th>Datum</th><th>Zähler</th><th class="num">Endstand alt</th><th class="num">Anfangsstand neu</th><th class="num">Versatz danach</th><th></th></tr></thead><tbody>${chRows}</tbody></table></div>` : '<p class="small muted">Noch kein Zählerwechsel erfasst.</p>'}
+    <details class="fold" id="mp-fold"${S.pointEdit ? ' open' : ''}><summary><b id="mp-form-h">${S.pointEdit ? 'Letzten Wechsel korrigieren' : 'Zählerwechsel oder Korrektur erfassen'}</b></summary>
+      <form id="mp-form" class="formgrid" novalidate>
+        <div${S.pointEdit ? ' hidden' : ''}><label for="mp-kind">Art</label><select id="mp-kind"><option value="change">Neuer Zähler eingebaut</option><option value="correction">Gleicher Zähler, Stand korrigieren (z. B. nach Rücksetzen)</option></select></div>
+        <div class="mp-new"${S.pointEdit ? ' hidden' : ''}><label for="mp-nid">Nummer des neuen Zählers (8 Stellen)</label><input id="mp-nid" maxlength="8" pattern="[0-9A-Fa-f]{8}" placeholder="vom Typenschild"><div class="field-error" id="mpe-nid"></div></div>
+        <div class="mp-new"${S.pointEdit ? ' hidden' : ''}><label for="mp-man">Hersteller (optional)</label><input id="mp-man" maxlength="3" pattern="[A-Za-z]{3}" placeholder="z. B. QDS"></div>
+        <div><label for="mp-date">Datum des Wechsels</label><input id="mp-date" type="date" max="${todayIso()}" value="${esc(S.pointEdit && last ? last.date : todayIso())}"><div class="field-error" id="mpe-date"></div></div>
+        <div><label for="mp-end">Endstand alter Zähler (${esc(unit || 'Einheit')})</label><input id="mp-end" inputmode="decimal" value="${esc(S.pointEdit && last ? last.old_end : '')}" placeholder="z. B. 128,450"><div class="field-error" id="mpe-end"></div></div>
+        <div><label for="mp-start">Anfangsstand neuer Zähler</label><input id="mp-start" inputmode="decimal" value="${esc(S.pointEdit && last ? last.new_start : '0')}" placeholder="meist 0,000"><div class="field-error" id="mpe-start"></div></div>
+      </form>
+      <p class="small" id="mp-preview"></p>
+      <div class="row"><button class="primary" id="mp-save">${S.pointEdit ? 'Korrektur speichern' : 'Wechsel speichern'}</button>${S.pointEdit ? '<button id="mp-cancel">Abbrechen</button>' : ''}</div>
+      <p class="small muted">Der Stand der Messstelle läuft über den Wechsel weiter: Endstand des alten Zählers minus Anfangsstand des neuen kommt als Versatz auf jeden Wert des neuen Zählers. Verbrauch zwischen dem letzten empfangenen Wert und dem Ausbau zählt am Tag des Wechsels. Beim neuen Zähler gilt ein eigener AES-Schlüssel (Schlüsselsymbol in der Liste); der alte Schlüssel wird gelöscht.</p>
+    </details>
+    <h3>Referenzablesungen</h3>
+    <p class="small muted">Vom Display abgelesene Stände, z. B. zur Abrechnung. Zum Vergleich steht daneben der letzte aufgezeichnete Wert dieses Tages (Tagesende, nur mit Aufzeichnung).</p>
+    ${p.references.length ? `<div class="table-scroll"><table><thead><tr><th>Datum</th><th>Zähler</th><th class="num">Ablesung</th><th class="num">Stand Messstelle</th><th class="num">Aufgezeichnet</th><th class="num">Abweichung</th><th></th></tr></thead><tbody>${refRows}</tbody></table></div>` : ''}
+    <form id="mp-ref" class="formgrid" novalidate>
+      <div><label for="mr-date">Datum</label><input id="mr-date" type="date" max="${todayIso()}" value="${todayIso()}"></div>
+      <div><label for="mr-meter">Zähler</label><select id="mr-meter">${meters.map((m) => `<option value="${esc(m)}">${esc(m)}${m === p.meter_id ? ' (aktuell)' : ''}</option>`).join('')}</select></div>
+      <div><label for="mr-val">Ablesung (${esc(unit || 'Einheit')})</label><input id="mr-val" inputmode="decimal" placeholder="z. B. 0,077"><div class="field-error" id="mre-val"></div></div>
+      <div class="form-btn"><button class="primary">Ablesung speichern</button></div>
+    </form>
+    ${p.references.length >= p.max_references ? `<p class="small muted">Höchstens ${p.max_references} Ablesungen: eine neue ersetzt die älteste.</p>` : ''}
+  </div>`;
+  const kind = () => $('#mp-kind').value;
+  const preview = () => {
+    const e = toMicro($('#mp-end').value), s = toMicro($('#mp-start').value);
+    const base = S.pointEdit && last ? toMicro(last.offset_before) : toMicro(p.offset);
+    $('#mp-preview').textContent = e == null || s == null ? '' :
+      `Neuer Versatz: ${fmtDecStr(microStr(base + e - s, dec))} ${unit} · bei ${fmtDecStr(microStr(s, dec))} am Zähler steht die Messstelle auf ${fmtDecStr(microStr(base + e, dec))} ${unit}.`;
+  };
+  ['#mp-end', '#mp-start'].forEach((q) => { $(q).oninput = preview; });
+  $('#mp-kind').onchange = () => {
+    el.querySelectorAll('.mp-new').forEach((x) => { x.hidden = kind() === 'correction'; });
+    $('label[for="mp-end"]').textContent = kind() === 'correction' ? `Stand vor der Korrektur (${unit || 'Einheit'})` : `Endstand alter Zähler (${unit || 'Einheit'})`;
+    $('label[for="mp-start"]').textContent = kind() === 'correction' ? 'Stand danach (Anzeige am Zähler)' : 'Anfangsstand neuer Zähler';
+  };
+  preview();
+  $('#mp-close').onclick = () => { S.pointId = null; S.pointEdit = false; el.innerHTML = ''; };
+  if ($('#mp-cancel')) $('#mp-cancel').onclick = () => { S.pointEdit = false; drawPoint(p); };
+  if ($('#mp-edit')) $('#mp-edit').onclick = () => { S.pointEdit = true; drawPoint(p); };
+  if ($('#mp-undo')) $('#mp-undo').onclick = async () => {
+    const txt = last.kind === 'change'
+      ? `Wechsel vom ${fmtDateDe(last.date)} rückgängig machen? Der Eintrag bekommt wieder die Nummer ${last.old_id}; Statistik und Schlüssel von ${last.new_id} werden verworfen, aufgezeichnete Tageswerte ab dem Wechsel um den Versatz zurückgerechnet.`
+      : `Korrektur vom ${fmtDateDe(last.date)} rückgängig machen? Aufgezeichnete Tageswerte ab dann werden zurückgerechnet.`;
+    if (!await confirmDlg('Rückgängig', txt, 'Rückgängig machen', true)) return;
+    try {
+      const r = await api('DELETE', `/meters/${p.meter_id}/change`);
+      toast(r.warning ? 'Rückgängig gemacht, Tageswerte nicht korrigiert: ' + r.warning : 'Rückgängig gemacht.');
+      S.pointEdit = false;
+      await loadMeters();
+      openPoint(r.point ? r.point.meter_id : p.meter_id);
+    } catch (e) { toast('Fehler: ' + e.message); }
+  };
+  $('#mp-save').onclick = async () => {
+    const err = (k, t) => { $('#mpe-' + k).textContent = t || ''; return !t; };
+    const date = $('#mp-date').value, end = toMicro($('#mp-end').value), start = toMicro($('#mp-start').value);
+    const nid = $('#mp-nid').value.trim();
+    let ok = err('date', /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= todayIso() ? '' : 'Datum wählen (nicht in der Zukunft).');
+    ok = err('end', end == null ? 'Zahl mit höchstens 6 Nachkommastellen.' : '') && ok;
+    ok = err('start', start == null ? 'Zahl mit höchstens 6 Nachkommastellen.' : '') && ok;
+    if (!S.pointEdit && kind() === 'change') ok = err('nid', /^[0-9A-Fa-f]{8}$/.test(nid) ? (nid.toUpperCase() === p.meter_id ? 'Für den gleichen Zähler „Stand korrigieren“ wählen.' : '') : 'Genau 8 Stellen (0–9, A–F).') && ok;
+    if (!ok) return;
+    const body = { date, old_end: $('#mp-end').value.trim().replace(',', '.'), new_start: $('#mp-start').value.trim().replace(',', '.') };
+    try {
+      let r;
+      if (S.pointEdit) {
+        r = await api('PUT', `/meters/${p.meter_id}/change`, body);
+      } else {
+        if (kind() === 'change') { body.new_id = nid; if ($('#mp-man').value.trim()) body.manufacturer = $('#mp-man').value.trim(); }
+        const what = kind() === 'change' ? `Zähler ${p.meter_id} durch ${nid.toUpperCase()} ersetzen (${fmtDateDe(date)})?` : `Stand von Zähler ${p.meter_id} korrigieren (${fmtDateDe(date)})?`;
+        if (!await confirmDlg(kind() === 'change' ? 'Zählerwechsel' : 'Korrektur', `${what} ${$('#mp-preview').textContent}`, 'Speichern')) return;
+        r = await api('POST', `/meters/${p.meter_id}/change`, body);
+      }
+      toast(r.warning ? 'Gespeichert, Tageswerte nicht korrigiert: ' + r.warning : r.days_corrected ? `Gespeichert, ${r.days_corrected} Tageswerte angepasst.` : 'Gespeichert.');
+      S.pointEdit = false;
+      await loadMeters();
+      if (r.point) drawPoint(r.point); else openPoint(p.meter_id);
+    } catch (e) { toast('Fehler: ' + e.message); }
+  };
+  $('#mp-ref').onsubmit = async (e) => {
+    e.preventDefault();
+    const v = toMicro($('#mr-val').value);
+    $('#mre-val').textContent = v == null ? 'Zahl mit höchstens 6 Nachkommastellen.' : '';
+    if (v == null) return;
+    try {
+      const r = await api('POST', `/meters/${p.meter_id}/references`, { date: $('#mr-date').value, meter_id: $('#mr-meter').value, value: $('#mr-val').value.trim().replace(',', '.') });
+      toast('Ablesung gespeichert.');
+      drawPoint(r.point);
+    } catch (err) { toast('Fehler: ' + err.message); }
+  };
+  el.querySelectorAll('[data-refdel]').forEach((b) => {
+    b.onclick = async () => {
+      try { const r = await api('DELETE', `/meters/${p.meter_id}/references?index=${b.dataset.refdel}`); drawPoint(r.point); } catch (e) { toast('Fehler: ' + e.message); }
+    };
+  });
 }
 
 /* ---------- Devices in range ---------- */
@@ -1870,7 +2020,7 @@ function editTariff(x, t) {
       <div><label for="te-sr">Zählerstand zu Beginn (${esc(unit)}, optional)</label><input id="te-sr" inputmode="decimal" value="${numIn(c.start_reading)}" placeholder="aus der letzten Abrechnung">
         ${due ? `<button type="button" class="small" id="te-due" style="margin-top:6px">Stichtagswert des Zählers übernehmen (${esc(fmtValue(due.due_value.value))} ${esc(unitDe(due.due_value.unit))} am ${esc(fmtDateDe(due.due_date.date))})</button>` : ''}</div>
       <div><label for="te-prov">Versorger (optional)</label><input id="te-prov" maxlength="40" value="${esc(c.provider || '')}" placeholder="z. B. Stadtwerke"></div></div>
-      <p class="hint">Der Zählerstand zu Beginn macht die Jahreswerte vollständig, auch wenn die Aufzeichnung erst später begann. Er steht auf der letzten Abrechnung (Ablesung zum Stichtag).</p></fieldset>
+      <p class="hint">Der Zählerstand zu Beginn macht die Jahreswerte vollständig, auch wenn die Aufzeichnung erst später begann. Er steht auf der letzten Abrechnung (Ablesung zum Stichtag). Nach einem Zählerwechsel gilt der fortlaufende Stand der Messstelle (siehe „Wechsel“ unter Eigene Zähler).</p></fieldset>
     <details class="group-fold"${showFactor ? ' open' : ''}><summary class="small">Umrechnung (z. B. Gas m³ in kWh)</summary><div class="formgrid">
       <div><label for="te-f">${esc(bu())} je ${esc(unit)}</label><input id="te-f" inputmode="decimal" value="${numIn(c.factor)}" placeholder="${kind === 'gas' ? 'z. B. 10,3' : '1'}"></div>
       <div><label for="te-bu">Abgerechnete Einheit</label><input id="te-bu" maxlength="8" value="${esc(c.billing_unit || '')}" placeholder="${esc(unit)}"></div></div></details>
@@ -2996,7 +3146,7 @@ async function loadManufacturers() {
 
 /* ---------- Help ---------- */
 const HELP_TOC = [['h-start', 'Kurzstart'], ['h-setup', 'Einrichtung'], ['h-pages', 'Seiten'], ['h-radio', 'Funkmodi'], ['h-profile', 'Welches Profil?'], ['h-values', 'Verbrauchswerte'],
-  ['h-costs', 'Kosten'], ['h-crypt', 'Verschlüsselung'], ['h-store', 'Aufzeichnung'], ['h-mqtt', 'MQTT'], ['h-mail', 'E-Mail'], ['h-led', 'Display und LED'], ['h-trouble', 'Fehlersuche'],
+  ['h-costs', 'Kosten'], ['h-change', 'Zählerwechsel'], ['h-crypt', 'Verschlüsselung'], ['h-store', 'Aufzeichnung'], ['h-mqtt', 'MQTT'], ['h-mail', 'E-Mail'], ['h-led', 'Display und LED'], ['h-trouble', 'Fehlersuche'],
   ['h-terms', 'Begriffe'], ['h-api', 'API'], ['h-usb', 'Update'], ['h-boards', 'Boards']];
 async function renderHelp() {
   const sec = (id, title, body) => `<div class="panel" id="${id}"><h2>${esc(title)}</h2>${body}</div>`;
@@ -3047,6 +3197,10 @@ async function renderHelp() {
       <dt>Heizkostenverteiler</dt><dd>Sie zählen Einheiten. Preis je Einheit = Verbrauchskosten geteilt durch die eigenen Einheiten der letzten Abrechnung; das Ergebnis ist eine Schätzung.</dd>
       <dt>Ohne Aufzeichnung</dt><dd>Ohne Tageswerte gibt es keine Kosten je Tag und Monat; das Abrechnungsjahr rechnet nur mit dem Zählerstand zu Beginn des Abrechnungsjahres (im Tarif eintragen; zeigt der Zähler einen Stichtagswert, lässt er sich per Knopf übernehmen).</dd></dl>
     <p class="small muted">Die Tarife liegen nur auf diesem Gerät und werden nur beim Speichern geschrieben. Die Beträge sind eine Schätzung aus den Funkdaten; maßgeblich ist die Abrechnung des Versorgers.</p>`)}
+  ${sec('h-change', 'Zählerwechsel und Ablesungen', `<p>Ein eingetragener Zähler ist eine <b>Messstelle</b>, z. B. „Kaltwasser Wohnung“. Wird der Zähler getauscht, bleibt die Messstelle: Name, Tageswerte, Tarif, Kosten, MQTT und Home Assistant laufen ohne Bruch weiter. Unter <a href="#/meters">Eigene Zähler</a> → „Wechsel“ die Nummer des neuen Zählers, das Datum, den Endstand des alten und den Anfangsstand des neuen Zählers eintragen.</p>
+    <p>Beispiel: alter Zähler Endstand 128,450 m³, neuer Zähler Anfangsstand 0,000 m³, jetzt 2,350 m³ am neuen Zähler. Die Messstelle steht dann auf <b>130,800 m³</b>. Dazu rechnet das Gerät den Versatz (Endstand minus Anfangsstand, hier 128,450) auf jeden Wert des neuen Zählers. Die Seite zeigt beides: den Stand der Messstelle und die Anzeige am Zähler selbst. Home Assistant bekommt den fortlaufenden Stand, die Anzeige am Zähler steht als <code>device_value</code> im MQTT-Wert.</p>
+    <p><b>Korrektur:</b> Fängt derselbe Zähler wieder bei null an (z. B. nach einem Rücksetzen), „Gleicher Zähler, Stand korrigieren“ wählen. Einen Tippfehler im letzten Wechsel über „Bearbeiten“ beheben, einen versehentlichen Wechsel über „Rückgängig“. Dabei werden die schon aufgezeichneten Tageswerte mit verschoben, bei einer Korrektur ab ihrem Datum. Der neue Zähler braucht gegebenenfalls einen eigenen AES-Schlüssel; der des alten wird gelöscht.</p>
+    <p><b>Referenzablesungen</b> sind vom Display abgelesene Stände, z. B. für die Abrechnung oder zum Vergleich. Daneben steht der Stand der Messstelle und, mit Aufzeichnung, der letzte aufgezeichnete Wert dieses Tages. Zählerwechsel und Ablesungen sind Teil der Sicherung.</p>`)}
   ${sec('h-crypt', 'Verschlüsselung', `<p>„Security Mode 0“ bedeutet unverschlüsselt. Bei Mode 5 ist ein gerätespezifischer AES-Schlüssel vom Messdienstleister nötig; ohne ihn zeigt wMBusScope „Schlüssel nötig“ (API: <code>key_required</code>). Kamstrup und einige andere verschlüsseln stattdessen im erweiterten Kopf (ELL, AES-CTR); auch das wird mit dem Schlüssel entschlüsselt. Mode 7 wird erkannt, aber noch nicht entschlüsselt. Diehl/Sappel IZAR verschleiert seine Werte herstellereigen (PRIOS); wMBusScope liest sie nur für eigene, eingetragene Zähler, dafür ist kein Schlüssel nötig. Fremde IZAR-Zähler stehen in der Geräteliste mit „herstellereigen verschlüsselt“ ohne Werte. Kompakte Telegramme (CI 79, 7B, 73) werden noch nicht ausgewertet, Werte kommen dann nur aus den vollständigen Telegrammen. Es gibt keine Schlüsselsuche.</p>
     <p>Den Schlüssel unter „Eigene Zähler“ beim jeweiligen Zähler hinterlegen (32 Hexadezimalzeichen). Er lässt sich danach nur ersetzen oder löschen, nicht mehr anzeigen, und erscheint in keinem Log, Export oder MQTT-Topic.</p>
     <p class="small muted">Gespeichert wird er im internen Speicher (NVS) ohne Flash-Verschlüsselung: Wer das Gerät in die Hand bekommt, kann ihn auslesen.</p>`)}
@@ -3084,7 +3238,7 @@ async function renderHelp() {
     <p class="small muted">Beispiel QUNDIS Q water 5.5 (Datenblatt): C-Mode Walk-by alle 112 s (08–18 Uhr), AMR alle 450 s ganztägig; S-Mode AMR alle 4 h. Die tatsächliche Konfiguration hängt vom Zähler ab.</p>`)}
   ${sec('h-api', 'API', `<p>REST unter <code>/api/v1</code>. ${S.tokenAuth ? 'Im Modus „Offen im WLAN“ ohne Anmeldung; geschützte Aktionen und der Modus „Token erforderlich“ verlangen <code>Authorization: Bearer &lt;Token&gt;</code>.' : 'Ohne Anmeldung (Token-Prüfung in dieser Firmware abgeschaltet).'} Maschinenlesbare Beschreibung: <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>. Live-Ereignisse über WebSocket <code>/ws/live</code> mit Einmal-Ticket aus <code>POST /api/v1/ws/ticket</code>.</p>
     <p class="small muted">Zusätzlich gibt es über USB (115200 Baud) einen zeilenweisen JSON-Kanal. Das Kommandozeilenwerkzeug <code>tools/wmbusscope.py</code> im Quellcode nutzt beide Wege.</p>`)}
-  ${sec('h-backup', 'Sicherung und Umzug', `<p>Unter <a href="#/system?tab=backup">System → Sicherung</a> lädt „Sicherung herunterladen“ alle Einstellungen als Datei: eigene Zähler mit Bezeichnungen, Tarife und Abrechnungszeiträume, WLAN und IP-Adresse, MQTT, E-Mail, Display und LED, Funkprofil, Aufzeichnung und Online-Update sowie die Pins dieses Boards. Auf Wunsch kommt die Verbrauchshistorie (Tageswerte) dazu.</p>
+  ${sec('h-backup', 'Sicherung und Umzug', `<p>Unter <a href="#/system?tab=backup">System → Sicherung</a> lädt „Sicherung herunterladen“ alle Einstellungen als Datei: eigene Zähler mit Bezeichnungen, Zählerwechseln und Referenzablesungen, Tarife und Abrechnungszeiträume, WLAN und IP-Adresse, MQTT, E-Mail, Display und LED, Funkprofil, Aufzeichnung und Online-Update sowie die Pins dieses Boards. Auf Wunsch kommt die Verbrauchshistorie (Tageswerte) dazu.</p>
     <p><b>Ohne Verschlüsselung</b> enthält die Datei keine Geheimnisse, also keine AES-Schlüssel und keine Passwörter. Sie ist eine lesbare Textdatei. <b>Verschlüsselt</b> (Passphrase, mindestens 8 Zeichen) kommen AES-Schlüssel und Passwörter dazu; die Datei ist dann mit AES-256 verschlüsselt und gegen Veränderung geschützt. Die Passphrase wird nirgends gespeichert. Ohne sie lässt sich die Datei nicht mehr öffnen.</p>
     <p><b>Wiederherstellen:</b> Datei wählen. Das Gerät prüft sie vollständig, zeigt den Inhalt und wendet erst danach die ausgewählten Bereiche an. Der Funkempfang läuft dabei weiter. Zähler werden ergänzt bzw. umbenannt, vorhandene Zähler ohne Eintrag in der Sicherung bleiben. Aus der Verbrauchshistorie kommen nur Tage hinzu, die älter sind als die ältesten Tage dieses Geräts. Netzwerkänderungen werden zuletzt angewendet und wie auf der Seite Netzwerk getestet und bestätigt.</p>
     <p><b>Wechsel auf ein anderes Board</b> (z. B. vom LILYGO T3 auf einen Heltec V4): Alle allgemeinen Einstellungen werden übernommen. Pins von Display, Taste und LED und die Verdrahtung von Eigenbau-Hardware gelten nur bei gleichem Board und bleiben sonst wie auf dem neuen Gerät. Ein Funkprofil, das der neue Funkchip nicht kann, wird übersprungen. Gerätename und Geräte-WLAN, die das alte Gerät selbst vergeben hatte (mit dessen MAC-Endung), werden nicht übernommen. Über die Kommandozeile (im WLAN): <code>python tools/wmbusscope.py backup export --host IP --encrypt</code> und <code>backup restore DATEI --sections meters,costs,… --host IP</code>; die Passphrase kommt aus der Umgebungsvariable <code>WMBUSSCOPE_BACKUP_PASSPHRASE</code> oder wird verdeckt abgefragt.</p>`)}
