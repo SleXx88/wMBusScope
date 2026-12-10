@@ -11,13 +11,17 @@
 #include <fcntl.h>
 #include <lwip/netdb.h>
 #include <lwip/sockets.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "fw_features.h"
+
+#if MS_FEATURE_TLS
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
 #include <mbedtls/error.h>
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
-#include <stdio.h>
-#include <string.h>
 
 extern "C" {
 esp_err_t arduino_esp_crt_bundle_attach(void* conf);
@@ -25,6 +29,7 @@ void arduino_esp_crt_bundle_set(const uint8_t* x509_bundle);
 }
 // Embedded by platformio.ini (board_build.embed_files).
 extern const uint8_t ca_bundle_start[] asm("_binary_src_mail_x509_crt_bundle_bin_start");
+#endif
 
 namespace tls {
 
@@ -33,6 +38,7 @@ constexpr uint32_t kConnectTimeoutMs = 10000;
 
 inline uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
+#if MS_FEATURE_TLS
 inline int netSend(void* ctx, const unsigned char* buf, size_t len) {
   const int fd = *static_cast<int*>(ctx);
   const int r = lwip_send(fd, buf, len, 0);
@@ -46,6 +52,7 @@ inline int netRecv(void* ctx, unsigned char* buf, size_t len) {
   if (r < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? MBEDTLS_ERR_SSL_TIMEOUT : MBEDTLS_ERR_NET_RECV_FAILED;
   return r;  // 0 = closed by peer
 }
+#endif
 
 class Conn {
  public:
@@ -89,6 +96,12 @@ class Conn {
   }
 
   // Upgrade to TLS. Returns nullptr or an error code.
+#if !MS_FEATURE_TLS
+  const char* startTls(const char*, bool, char* detail, size_t dcap) {
+    snprintf(detail, dcap, "this firmware has no TLS (fw_features.h)");
+    return "not_built";
+  }
+#else
   const char* startTls(const char* host, bool verify, char* detail, size_t dcap) {
     mbedtls_ssl_init(&ssl_);
     mbedtls_ssl_config_init(&conf_);
@@ -151,14 +164,18 @@ class Conn {
     verified_ = verify;
     return nullptr;
   }
+#endif
 
   bool write(const char* s, size_t n) {
     while (n) {
       int r;
+#if MS_FEATURE_TLS
       if (tls_) {
         r = mbedtls_ssl_write(&ssl_, reinterpret_cast<const unsigned char*>(s), n);
         if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
-      } else {
+      } else
+#endif
+      {
         r = lwip_send(fd_, s, n, 0);
       }
       if (r <= 0) return false;
@@ -175,11 +192,14 @@ class Conn {
     for (;;) {
       if (rpos_ >= rlen_) {
         int r;
+#if MS_FEATURE_TLS
         if (tls_) {
           do {
             r = mbedtls_ssl_read(&ssl_, reinterpret_cast<unsigned char*>(rbuf_), sizeof(rbuf_));
           } while (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE);
-        } else {
+        } else
+#endif
+        {
           r = lwip_recv(fd_, rbuf_, sizeof(rbuf_), 0);
         }
         if (r <= 0) return false;
@@ -206,18 +226,22 @@ class Conn {
       return static_cast<int>(n);
     }
     int r;
+#if MS_FEATURE_TLS
     if (tls_) {
       do {
         r = mbedtls_ssl_read(&ssl_, out, cap);
       } while (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE);
       if (r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY) r = 0;
-    } else {
+    } else
+#endif
+    {
       r = lwip_recv(fd_, out, cap, 0);
     }
     return r;
   }
 
   void close() {
+#if MS_FEATURE_TLS
     if (tls_init_) {
       if (tls_) mbedtls_ssl_close_notify(&ssl_);
       mbedtls_ssl_free(&ssl_);
@@ -226,6 +250,7 @@ class Conn {
       mbedtls_entropy_free(&entropy_);
       tls_init_ = tls_ = false;
     }
+#endif
     if (fd_ >= 0) {
       lwip_close(fd_);
       fd_ = -1;
@@ -239,10 +264,12 @@ class Conn {
  private:
   int fd_ = -1;
   bool tls_ = false, tls_init_ = false, verified_ = false;
+#if MS_FEATURE_TLS
   mbedtls_ssl_context ssl_;
   mbedtls_ssl_config conf_;
   mbedtls_ctr_drbg_context drbg_;
   mbedtls_entropy_context entropy_;
+#endif
   char rbuf_[256];
   size_t rpos_ = 0, rlen_ = 0;
 };

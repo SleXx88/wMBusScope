@@ -2,6 +2,24 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## Unveröffentlicht
+
+* Neu: Sicherung und Wiederherstellung der Konfiguration unter System → Sicherung (D65). Gesichert werden eigene
+  Zähler mit Bezeichnungen, Tarife und Abrechnungszeiträume, WLAN/IP-Adresse/Geräte-WLAN, MQTT, E-Mail, Display und
+  Status-LED, Funkprofil, Aufzeichnung, Online-Update und die Pins des Boards, auf Wunsch auch die Verbrauchshistorie.
+  Ohne Passphrase enthält die Datei keine Geheimnisse; mit Passphrase ist sie verschlüsselt (AES-256, PBKDF2,
+  HMAC) und enthält zusätzlich AES-Schlüssel und Passwörter. Die Wiederherstellung prüft die Datei zuerst vollständig,
+  zeigt den Inhalt und übernimmt nur die ausgewählten Bereiche, auch auf einem anderen Board (z. B. LILYGO T3 → Heltec
+  V4): Pins und Verdrahtung gelten nur auf dem gleichen Board, ein nicht unterstütztes Funkprofil wird übersprungen.
+  Auch per CLI: `wmbusscope.py backup export|inspect|restore|decrypt`.
+* Geändert: Die Firmware für selbst gebaute Geräte mit klassischem ESP32 (`custom_esp32`) enthält kein TLS mehr, weil
+  ihr Programmbereich sonst nicht mehr reicht (D66). E-Mail geht dort nur unverschlüsselt an einen Server im eigenen
+  Netz, Online-Updates lädt der Browser. Alle anderen Boards sind unverändert. Die README zeigt in einer Tabelle, was
+  auf welchem Board geht.
+* Entwicklung: `tools/build_all.py` baut mehrere Boards gleichzeitig; die Versionsnummer steht in
+  `include/fw_version.h`, das Release-Skript ändert `platformio.ini` nicht mehr. Beides vermeidet, dass alle Boards
+  das Framework neu übersetzen müssen.
+
 ## 1.0.0 (2026-12-10)
 
 Die erste stabile Version. Sie enthält alles aus 1.0.0-beta.7 (unten), das nicht als eigene Release erschienen ist:

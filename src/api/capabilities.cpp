@@ -1,3 +1,4 @@
+#include "fw_features.h"
 #include "capabilities.h"
 
 #include <esp_heap_caps.h>
@@ -179,8 +180,10 @@ void fillCapabilityFeatures(JsonObject f) {
   feat(f, "mqtt_tls", "not_built", "MQTT über TLS ist in dieser Firmware nicht enthalten");
 
   // ---- e-mail ----
-  const bool tls_ok = tlsFits();
-  if (tls_ok) {
+  const bool tls_ok = MS_FEATURE_TLS && tlsFits();
+  if (!MS_FEATURE_TLS) {
+    feat(f, "email_tls", "not_built", "Diese Firmware enthält kein TLS: der Flash des Boards reicht nicht (fw_features.h)");
+  } else if (tls_ok) {
     feat(f, "email_tls", "available");
   } else {
     tlsReason(buf, sizeof(buf));
@@ -190,6 +193,8 @@ void fillCapabilityFeatures(JsonObject f) {
     feat(f, "email", "disabled", kSafeMode);
   } else if (!mail::enabled()) {
     feat(f, "email", "disabled", "E-Mail ist ausgeschaltet");
+  } else if (mail::usesTls() && !MS_FEATURE_TLS) {
+    feat(f, "email", "not_built", "Verschlüsselung eingestellt, diese Firmware enthält aber kein TLS");
   } else if (mail::usesTls() && !tls_ok) {
     tlsReason(buf, sizeof(buf));
     feat(f, "email", "insufficient_memory", buf);

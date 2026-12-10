@@ -1945,7 +1945,7 @@ async function renderMail() {
         <div class="formgrid">
           <div><label for="ml-host">SMTP-Server</label><input id="ml-host" list="ml-hosts" maxlength="64" value="${esc(m.host)}" placeholder="z. B. smtp.gmail.com"><div class="field-error" id="mle-host"></div>
             <datalist id="ml-hosts"><option value="smtp.gmail.com"><option value="mail.gmx.net"><option value="smtp.web.de"><option value="securesmtp.t-online.de"><option value="smtp.ionos.de"></datalist></div>
-          <div><label for="ml-sec">Verschlüsselung</label><select id="ml-sec"><option value="starttls">STARTTLS (Port 587)</option><option value="tls">SSL/TLS (Port 465)</option><option value="none">keine (nur lokaler Relay, Port 25)</option></select></div>
+          <div><label for="ml-sec">Verschlüsselung</label><select id="ml-sec"><option value="starttls"${m.tls_built === false ? ' disabled' : ''}>STARTTLS (Port 587)</option><option value="tls"${m.tls_built === false ? ' disabled' : ''}>SSL/TLS (Port 465)</option><option value="none">keine (nur lokaler Relay, Port 25)</option></select></div>
           <div><label for="ml-port">Port</label><input id="ml-port" class="short" type="number" min="1" max="65535" value="${esc(m.port)}"><div class="field-error" id="mle-port"></div></div>
           <div><label for="ml-user">Benutzername</label><input id="ml-user" maxlength="64" autocomplete="off" spellcheck="false" value="${esc(m.username)}" placeholder="meist die E-Mail-Adresse"></div>
           <div><label for="ml-pass">Passwort</label><input id="ml-pass" type="password" maxlength="64" autocomplete="new-password" placeholder="${m.password_set ? '•••••• (unverändert)' : ''}"><div class="field-error" id="mle-pass"></div>
@@ -1956,7 +1956,7 @@ async function renderMail() {
           <div><label for="ml-fname">Absendername</label><input id="ml-fname" maxlength="32" value="${esc(m.from_name)}"></div>
           <div><label for="ml-to">Empfänger</label><input id="ml-to" maxlength="160" spellcheck="false" value="${esc(m.recipients)}" placeholder="bis zu 3, durch Komma getrennt"><div class="field-error" id="mle-to"></div></div>
         </div>
-        ${chk('ml-verify', m.verify_certificate, 'Serverzertifikat prüfen (empfohlen; Stammzertifikate der Mozilla-Liste)')}
+        ${m.tls_built === false ? `<p class="small">${pill('ohne TLS', 'warn')} Diese Firmware enthält kein TLS, weil der Flash dieses Boards dafür nicht reicht. E-Mails gehen nur unverschlüsselt an einen Mailserver oder Relay im eigenen Netz (Port 25).</p><input type="checkbox" id="ml-verify" hidden>` : chk('ml-verify', m.verify_certificate, 'Serverzertifikat prüfen (empfohlen; Stammzertifikate der Mozilla-Liste)')}
         <p class="small muted">Bei Gmail, GMX, WEB.DE u. a. ist meist ein App-Passwort bzw. die Freigabe für „externe Programme“ nötig. Das Passwort wird nur im Gerät gespeichert (NVS, unverschlüsselt) und nie angezeigt;
           ändert sich Server, Port oder Benutzer, muss es neu eingegeben werden. Die Mails enthalten nur die eigenen Zähler.</p>
         <div class="actions"><button type="button" id="ml-test">Testmail senden</button><span id="ml-testres" class="small"></span></div></div>
@@ -2304,7 +2304,7 @@ function otaOnlineHtml(o) {
   const browserPart = viaBrowser ? `${bline ? `<div class="small" style="margin-top:8px">${bline}</div>` : ''}
     <div class="row" style="margin-top:8px"><button id="s-onl-bcheck"${busy ? ' disabled' : ''}>Über diesen Browser suchen</button>${br && br.avail ? `<button id="s-onl-bgo" class="primary"${busy ? ' disabled' : ''}>${esc(br.version)} über den Browser installieren…</button>` : ''}</div>` : '';
   if (!on.device_fetch) {
-    return `<div class="small">Dieses Gerät hat zu wenig freien Arbeitsspeicher, um selbst über HTTPS zu laden (${fmtBytes(on.ram_free)} frei, nötig etwa ${fmtBytes(on.ram_needed)}). Suche und Download laufen deshalb über diesen Browser, das Gerät prüft die Datei danach wie beim Update aus einer Datei.</div>
+    return `<div class="small">${on.tls_built === false ? 'Diese Firmware enthält kein TLS (zu wenig Flash auf diesem Board), das Gerät lädt also nicht selbst über HTTPS.' : `Dieses Gerät hat zu wenig freien Arbeitsspeicher, um selbst über HTTPS zu laden (${fmtBytes(on.ram_free)} frei, nötig etwa ${fmtBytes(on.ram_needed)}).`} Suche und Download laufen deshalb über diesen Browser, das Gerät prüft die Datei danach wie beim Update aus einer Datei.</div>
       ${browserPart}
       <div id="s-onl-info" class="small" style="margin-top:6px"></div>
       <div id="s-onl-bar" class="otabar" hidden><div></div></div>
@@ -2570,12 +2570,13 @@ function otaBind(o, sys) {
 }
 // System (1.0.0): three sub-pages instead of one long page with narrow
 // columns; the firmware update has its own page (#/update).
-const SYS_TABS = [['', 'Übersicht'], ['diag', 'Diagnose'], ['log', 'Protokoll']];
+const SYS_TABS = [['', 'Übersicht'], ['backup', 'Sicherung'], ['diag', 'Diagnose'], ['log', 'Protokoll']];
 async function renderSystem() {
   const tab = new URLSearchParams(location.hash.split('?')[1] || '').get('tab') || '';
   const sub = `<nav class="subnav" aria-label="Bereiche der Systemseite">${SYS_TABS.map(([k, t]) => `<a href="#/system${k ? '?tab=' + k : ''}" class="${k === tab ? 'on' : ''}"${k === tab ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
   if (tab === 'log') return renderSystemLog(sub);
   if (tab === 'diag') return renderSystemDiag(sub);
+  if (tab === 'backup') return renderSystemBackup(sub);
   // /diagnostics already contains the /system object (one request less).
   const [d, pw, ota] = await Promise.all([api('GET', '/diagnostics'), api('GET', '/power').catch(() => null), api('GET', '/system/update').catch(() => null)]);
   const sys = d.system, hw = d.hardware, mem = sys.memory;
@@ -2655,6 +2656,195 @@ async function renderSystemLog(sub) {
   };
   $('#s-log-re').onclick = load;
   await load();
+}
+/* ---------- Configuration backup (D65) ---------- */
+const BK_SEC = [
+  ['meters', 'Eigene Zähler', 'Zählernummern, Bezeichnungen, Hersteller; AES-Schlüssel nur aus einer verschlüsselten Sicherung'],
+  ['costs', 'Tarife und Abrechnung', 'Preise, Grundgebühr, Abschlag, Abrechnungszeitraum, Währung'],
+  ['network', 'WLAN und Netzwerk', 'Heim-WLAN, IP-Adresse, Gerätename, eigener Access Point, Zeitserver, Zeitzone, Mesh-Wechsel'],
+  ['mqtt', 'MQTT / Home Assistant', 'Broker, Benutzer, Topics, Discovery; Passwort nur verschlüsselt'],
+  ['mail', 'E-Mail', 'Server, Absender, Empfänger, Berichte, Warnungen; Passwort nur verschlüsselt'],
+  ['display', 'Display und Status-LED', 'Seiten, Helligkeit, Abschaltung, Nachtmodus, LED-Signale'],
+  ['radio', 'Funk', 'gespeichertes Funkprofil, Autostart, Geräteliste ein/aus'],
+  ['system', 'Aufzeichnung und Update', 'Aufzeichnung, Rohdaten, Aufbewahrung, Online-Update'],
+  ['hardware', 'Hardware', 'Pins von Display, Taste und LED, Verdrahtung von Eigenbau-Hardware: nur bei gleichem Board'],
+  ['history', 'Verbrauchshistorie', 'Tageswerte der eigenen Zähler (Speichermedium nötig)'],
+];
+const BK_RES = { applied: ['übernommen', 'ok'], unchanged: ['unverändert', 'muted'], skipped: ['übersprungen', 'muted'], partial: ['teilweise', 'warn'], error: ['Fehler', 'err'] };
+async function bkPoll(id, info, bar) {
+  const fill = bar.firstElementChild;
+  bar.hidden = false;
+  let errors = 0;
+  for (let i = 0; i < 600; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    let x;
+    try { x = await api('GET', '/jobs/' + id); errors = 0; } catch (e) { if (++errors >= 10) throw e; continue; }
+    fill.style.width = (x.percent || 0) + '%';
+    if (x.state === 'done') { bar.hidden = true; return x.result; }
+    info.textContent = `Läuft… ${x.percent || 0} %`;
+  }
+  throw new Error('Zeitüberschreitung');
+}
+function bkSummary(r, key) {
+  const s = (r.sections || {})[key];
+  if (!s) return '';
+  switch (key) {
+    case 'meters': return `${fmtNum(s.count)} Zähler${s.keys ? ` · ${fmtNum(s.keys)} AES-Schlüssel` : ''}${s.list && s.list.length ? ': ' + s.list.map((m) => esc(m.id) + (m.name ? ' „' + esc(m.name) + '“' : '')).join(', ') : ''}`;
+    case 'costs': return `${fmtNum(s.tariffs || 0)} Tarif(e) · ${esc(s.currency || 'EUR')}`;
+    case 'network': return s.ssid ? `WLAN „${esc(s.ssid)}“ · ${s.dhcp ? 'DHCP' : 'feste IP ' + esc(s.static_ip || '')}${s.password_missing ? ' · ' + pill('Passwort fehlt', 'warn') : ''}` : 'kein Heim-WLAN';
+    case 'mqtt': case 'mail': return `${s.enabled ? 'eingeschaltet' : 'aus'}${s.host ? ' · ' + esc(s.host) : ''}${s.password_missing ? ' · ' + pill('Passwort fehlt', 'warn') : ''}`;
+    case 'radio': return `Profil ${esc(s.profile)} ${s.supported ? '' : pill('vom Funkchip nicht unterstützt', 'warn')}`;
+    case 'hardware': return s.applicable ? `Board ${esc(s.board)}` : pill('anderes Board', 'muted') + ' bleibt wie auf diesem Gerät';
+    case 'history': return `${fmtNum(s.days || 0)} Tage von ${fmtNum((s.meters || []).length)} Zähler(n)${s.possible ? '' : ' · ' + pill('kein Speichermedium', 'warn')}`;
+    default: return '';
+  }
+}
+async function renderSystemBackup(sub) {
+  const st = await api('GET', '/backup');
+  $('#view').innerHTML = `${sub}<div class="grid grid-wide">
+    <div class="panel"><h2>Sicherung erstellen</h2>
+      <p class="small">Die Datei enthält alle Einstellungen: eigene Zähler mit Bezeichnungen, Tarife, WLAN, MQTT, E-Mail, Display, Funk, Aufzeichnung und die Pins dieses Boards. Sie lässt sich auf jedem wMBusScope wiederherstellen, auch auf einem anderen Board.</p>
+      <label class="check"><input type="checkbox" id="bk-hist"${st.history_possible ? '' : ' disabled'}> Verbrauchshistorie (Tageswerte) einschließen${st.history_possible ? '' : ' <span class="small muted">– kein Speichermedium</span>'}</label>
+      <label class="check"><input type="checkbox" id="bk-enc"> Verschlüsseln, mit AES-Schlüsseln und Passwörtern</label>
+      <div id="bk-encf" hidden>
+        <div class="formgrid">
+          <div><label for="bk-p1">Passphrase</label><input id="bk-p1" type="password" minlength="${st.passphrase_min}" maxlength="${st.passphrase_max}" autocomplete="new-password" placeholder="mindestens ${st.passphrase_min} Zeichen"></div>
+          <div><label for="bk-p2">Passphrase wiederholen</label><input id="bk-p2" type="password" maxlength="${st.passphrase_max}" autocomplete="new-password"></div>
+        </div>
+        <p class="small muted">AES-256 mit einem Schlüssel aus der Passphrase (PBKDF2). Die Passphrase wird nirgends gespeichert: ohne sie lässt sich die Datei nicht wiederherstellen.</p>
+      </div>
+      <div class="row"><button class="primary" id="bk-go">Sicherung herunterladen</button></div>
+      <div id="bk-info" class="small" style="margin-top:6px"></div><div id="bk-bar" class="otabar" hidden><div></div></div>
+      <p class="small muted">Ohne Verschlüsselung enthält die Datei keine Geheimnisse: keine AES-Schlüssel und keine Passwörter. Sie ist eine lesbare Textdatei (JSON-Zeilen).</p></div>
+    <div class="panel"><h2>Wiederherstellen</h2>
+      <p class="small">Datei auswählen. Sie wird erst vollständig geprüft. Danach wählst du aus, was übernommen wird. Der Funkempfang läuft dabei weiter.</p>
+      <div class="row"><input type="file" id="bk-file" accept=".jsonl,.enc,.json,.txt,application/octet-stream" aria-label="Sicherungsdatei">${st.upload.present ? '<button id="bk-drop">Hochgeladene Datei verwerfen</button>' : ''}</div>
+      <div id="bk-up" class="small" style="margin-top:6px"></div><div id="bk-upbar" class="otabar" hidden><div></div></div>
+      <div id="bk-pass" hidden><div class="formgrid"><div><label for="bk-rp">Passphrase der Sicherung</label><input id="bk-rp" type="password" maxlength="${st.passphrase_max}" autocomplete="off"></div>
+        <div class="form-btn"><button id="bk-check">Prüfen</button></div></div></div>
+      <div id="bk-insp"></div></div>
+  </div>`;
+  const enc = $('#bk-enc');
+  enc.onchange = () => { $('#bk-encf').hidden = !enc.checked; };
+  $('#bk-go').onclick = async () => {
+    const info = $('#bk-info');
+    const body = { history: $('#bk-hist').checked };
+    if (enc.checked) {
+      const p1 = $('#bk-p1').value, p2 = $('#bk-p2').value;
+      if (p1.length < st.passphrase_min || !/^[\x20-\x7e]+$/.test(p1)) { info.innerHTML = pill('Passphrase', 'err') + ` mindestens ${st.passphrase_min} Zeichen, nur Buchstaben, Ziffern und Satzzeichen ohne Umlaute`; return; }
+      if (p1 !== p2) { info.innerHTML = pill('Passphrase', 'err') + ' Die beiden Eingaben sind verschieden.'; return; }
+      body.passphrase = p1;
+    }
+    $('#bk-go').disabled = true;
+    info.textContent = enc.checked ? 'Schlüssel wird aus der Passphrase abgeleitet…' : 'Wird erstellt…';
+    try {
+      const j = await api('POST', '/backup/export', body);
+      const r = await bkPoll(j.job_id, info, $('#bk-bar'));
+      if (!r.ok) throw new Error(r.message || r.code);
+      const h = {};
+      if (S.token) h.Authorization = 'Bearer ' + S.token;
+      const res = await fetch(API + '/backup/download?id=' + j.job_id, { headers: h });
+      if (!res.ok) throw new Error('Download: HTTP ' + res.status);
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = r.filename || 'wmbusscope-backup.jsonl';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      info.innerHTML = `${pill('fertig', 'ok')} ${esc(r.filename)} · ${fmtBytes(r.size)} · ${fmtNum(r.meters)} Zähler${r.keys ? ', ' + fmtNum(r.keys) + ' AES-Schlüssel' : ''}${r.history ? ` · ${fmtNum(r.history_days)} Tageswerte` : ''}${(r.warnings || []).map((w) => '<br>' + pill('Hinweis', 'warn') + ' ' + esc(w)).join('')}`;
+    } catch (e) { info.innerHTML = pill('fehlgeschlagen', 'err') + ' ' + esc(e.message); }
+    $('#bk-go').disabled = false;
+    $('#bk-p1').value = $('#bk-p2').value = '';
+  };
+  if ($('#bk-drop')) $('#bk-drop').onclick = async () => { try { await api('DELETE', '/backup/upload'); renderSystem(); } catch (e) { toast('Nicht möglich: ' + e.message); } };
+
+  let pass = '';
+  const insp = $('#bk-insp');
+  const inspect = async () => {
+    const up = $('#bk-up');
+    insp.innerHTML = '';
+    up.textContent = 'Datei wird geprüft…';
+    try {
+      const j = await api('POST', '/backup/inspect', pass ? { passphrase: pass } : {});
+      const r = await bkPoll(j.job_id, up, $('#bk-upbar'));
+      if (!r.ok && r.code === 'passphrase_required') { $('#bk-pass').hidden = false; up.innerHTML = pill('verschlüsselt', 'muted') + ' Passphrase der Sicherung eingeben.'; return; }
+      if (!r.ok) { up.innerHTML = pill(r.code === 'wrong_passphrase' ? 'Passphrase falsch' : 'nicht lesbar', 'err') + ' ' + esc(r.message); if (r.code === 'wrong_passphrase') $('#bk-pass').hidden = false; return; }
+      $('#bk-pass').hidden = true;
+      showInspect(r);
+      up.innerHTML = `${pill('geprüft', 'ok')} ${r.encrypted ? 'verschlüsselt, ' : ''}vollständig`;
+    } catch (e) { up.innerHTML = pill('fehlgeschlagen', 'err') + ' ' + esc(e.message); }
+  };
+  const showInspect = (r) => {
+    const src = r.source || {}, tgt = r.target || {};
+    const created = r.created_utc ? new Date(r.created_utc).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'unbekannt (ohne Uhrzeit erstellt)';
+    const rows = BK_SEC.filter(([k]) => (r.sections || {})[k]).map(([k, t, d]) => {
+      const s = r.sections[k];
+      const dis = (k === 'hardware' && !s.applicable) || (k === 'history' && !s.possible);
+      return `<label class="check"><input type="checkbox" data-sec="${k}"${dis ? ' disabled' : ' checked'}> <span><b>${esc(t)}</b> <span class="small">${bkSummary(r, k)}</span><br><span class="small muted">${esc(d)}</span></span></label>`;
+    }).join('');
+    insp.innerHTML = `<dl class="kv" style="margin-top:10px"><dt>Erstellt</dt><dd>${esc(created)} · Firmware ${esc(r.firmware)}</dd>
+        <dt>Von</dt><dd>${esc(src.board_name || src.board)} · ${esc(src.hostname || '')} · Funkchip ${esc(src.radio || '?')}</dd>
+        <dt>Auf</dt><dd>${esc(tgt.board_name || tgt.board)} · Funkchip ${esc(tgt.radio || '?')} ${r.same_device ? pill('dasselbe Gerät', 'muted') : r.same_board ? pill('gleiches Board', 'muted') : pill('anderes Board', 'warn')}</dd>
+        <dt>Inhalt</dt><dd>${r.secrets ? pill('mit AES-Schlüsseln und Passwörtern', 'ok') : 'ohne Geheimnisse'}</dd></dl>
+      ${(r.warnings || []).map((w) => `<p class="small">${pill('Hinweis', 'warn')} ${esc(w)}</p>`).join('')}
+      ${r.same_board ? '' : '<p class="small muted">Beim Wechsel auf ein anderes Board werden nur die allgemeinen Einstellungen übernommen. Pins und Verdrahtung bleiben wie auf diesem Gerät.</p>'}
+      <fieldset class="group"><legend>Übernehmen</legend>${rows}</fieldset>
+      <p class="small muted">Vorhandene Zähler, die nicht in der Sicherung stehen, bleiben eingetragen. Bei der Verbrauchshistorie kommen nur Tage hinzu, die älter sind als die ältesten Tage dieses Geräts. Netzwerkänderungen werden wie auf der Seite Netzwerk getestet und zuletzt angewendet.</p>
+      <div class="row"><button class="primary danger" id="bk-restore">Wiederherstellen…</button></div>
+      <div id="bk-rinfo" class="small" style="margin-top:6px"></div><div id="bk-rbar" class="otabar" hidden><div></div></div><div id="bk-res"></div>`;
+    $('#bk-restore').onclick = async () => {
+      const secs = [...insp.querySelectorAll('input[data-sec]')].filter((x) => x.checked && !x.disabled).map((x) => x.dataset.sec);
+      if (!secs.length) { toast('Nichts ausgewählt.'); return; }
+      const net = secs.includes('network') ? ' Netzwerkeinstellungen werden zuletzt angewendet; die Verbindung zum Gerät kann dabei kurz abreißen.' : '';
+      if (!await confirmDlg('Wiederherstellen', `Ausgewählte Einstellungen (${secs.map((k) => BK_SEC.find((x) => x[0] === k)[1]).join(', ')}) aus der Sicherung übernehmen? Die bisherigen Werte dieser Bereiche werden ersetzt.${net}`, 'Wiederherstellen', true)) return;
+      const info = $('#bk-rinfo');
+      $('#bk-restore').disabled = true;
+      info.textContent = 'Wird wiederhergestellt…';
+      try {
+        const j = await api('POST', '/backup/restore', { sections: secs, confirm: 'RESTORE', ...(pass ? { passphrase: pass } : {}) });
+        const res = await bkPoll(j.job_id, info, $('#bk-rbar'));
+        if (!res.ok) throw new Error(res.message || res.code);
+        const ap = res.applied || {};
+        info.innerHTML = pill('fertig', 'ok') + (res.restart_required ? ' Neustart nötig, damit die Hardware-Einstellungen gelten.' : '');
+        $('#bk-res').innerHTML = `<div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Bereich</th><th>Ergebnis</th><th>Hinweise</th></tr></thead><tbody>${
+          BK_SEC.filter(([k]) => ap[k]).map(([k, t]) => { const a = ap[k], x = BK_RES[a.result] || [a.result, '']; return `<tr><td>${esc(t)}</td><td>${pill(x[0], x[1])}</td><td class="small">${(a.messages || []).map(esc).join('<br>')}</td></tr>`; }).join('')}</tbody></table></div>
+          ${ap.network && ap.network.change && ap.network.change !== 'none' ? `<p class="small">${pill('Netzwerk', 'warn')} ${ap.network.change === 'awaiting_confirmation' ? 'Die neuen Netzwerkeinstellungen werden getestet. Auf der Seite <a href="#/network">Netzwerk</a> bestätigen, sonst kehrt das Gerät zur bisherigen Einstellung zurück.' : 'Das Gerät verbindet sich mit dem Heim-WLAN'}${ap.network.hostname ? ` – danach erreichbar unter <span class="mono">${esc(ap.network.hostname)}.local</span>` : ''}${ap.network.static_ip ? ` bzw. <span class="mono">${esc(ap.network.static_ip)}</span>` : ''}.</p>` : ''}
+          ${res.restart_required ? '<div class="row"><button class="danger" id="bk-reboot">Jetzt neu starten</button></div>' : ''}`;
+        if ($('#bk-reboot')) $('#bk-reboot').onclick = async () => { try { await api('POST', '/system/restart'); toast('Neustart…'); } catch (e) { toast('Fehler: ' + e.message); } };
+      } catch (e) { info.innerHTML = pill('fehlgeschlagen', 'err') + ' ' + esc(e.message); }
+      $('#bk-restore').disabled = false;
+    };
+  };
+  $('#bk-check').onclick = () => { pass = $('#bk-rp').value; $('#bk-rp').value = ''; inspect(); };
+  $('#bk-file').onchange = () => {
+    const f = $('#bk-file').files[0];
+    if (!f) return;
+    pass = '';
+    insp.innerHTML = '';
+    $('#bk-pass').hidden = true;
+    const up = $('#bk-up'), bar = $('#bk-upbar');
+    if (f.size > st.max_upload) { up.innerHTML = pill('zu groß', 'err') + ` höchstens ${fmtBytes(st.max_upload)}${st.history_possible ? '' : ' (ohne Speichermedium nur Sicherungen ohne Verbrauchshistorie)'}`; return; }
+    bar.hidden = false;
+    const fill = bar.firstElementChild;
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', API + '/backup/upload');
+    if (S.token) xhr.setRequestHeader('Authorization', 'Bearer ' + S.token);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) fill.style.width = Math.floor((e.loaded / e.total) * 100) + '%'; };
+    xhr.onerror = () => { bar.hidden = true; up.innerHTML = pill('fehlgeschlagen', 'err') + ' Verbindung zum Gerät unterbrochen.'; };
+    xhr.onload = () => {
+      bar.hidden = true;
+      let j = null;
+      try { j = JSON.parse(xhr.responseText); } catch (e) { /* no JSON */ }
+      if (xhr.status !== 200) { up.innerHTML = pill('fehlgeschlagen', 'err') + ' ' + esc((j && j.error && j.error.message) || `HTTP ${xhr.status}`); return; }
+      if (j.encrypted) { $('#bk-pass').hidden = false; up.innerHTML = pill('verschlüsselt', 'muted') + ' Passphrase der Sicherung eingeben und „Prüfen“ wählen.'; $('#bk-rp').focus(); return; }
+      inspect();
+    };
+    up.textContent = 'Wird hochgeladen…';
+    xhr.send(f);
+  };
 }
 async function renderUpdate() {
   const [sys, ota] = await Promise.all([api('GET', '/system'), api('GET', '/system/update')]);
@@ -2833,7 +3023,7 @@ async function renderHelp() {
     <dt>Empfang</dt><dd><b>Live-Telegramme:</b> Telegramme eigener Zähler mit Rohdaten und Feldinterpretation; „Pause“ hält nur die Anzeige an, nicht den Empfang.
       <b>Empfangsanalyse:</b> Signalstärke, Sendeintervalle, CRC-Fehler und Verluste. <b>Funk:</b> Empfangsprofil und Expertenparameter; „Anwenden“ gilt bis zum Neustart, „Speichern“ dauerhaft</dd>
     <dt>Einstellungen</dt><dd>Netzwerk (WLAN, IP-Adresse, Geräte-WLAN, Mesh), MQTT / Home Assistant, E-Mail-Berichte, Display und LED, Aufzeichnung (SD-Karte oder interner Flash)</dd>
-    <dt>System</dt><dd><b>Übersicht:</b> Firmware, Hardware, Arbeitsspeicher, Stromversorgung, Selbsttest, „Gerät finden“, Neustart. <b>Diagnose:</b> Speicherdetails, freier Stack je Task, Speicherplan und welche Funktionen diese Firmware auf dem Board hat. <b>Protokoll:</b> redigiertes Systemprotokoll</dd>
+    <dt>System</dt><dd><b>Übersicht:</b> Firmware, Hardware, Arbeitsspeicher, Stromversorgung, Selbsttest, „Gerät finden“, Neustart. <b>Sicherung:</b> alle Einstellungen als Datei sichern und wiederherstellen, auch auf ein anderes Board. <b>Diagnose:</b> Speicherdetails, freier Stack je Task, Speicherplan und welche Funktionen diese Firmware auf dem Board hat. <b>Protokoll:</b> redigiertes Systemprotokoll</dd>
     <dt>Firmware-Update</dt><dd>neue Version aus einer Datei oder online installieren</dd>
     <dt>Kompatibilität</dt><dd>erkannte Hersteller, Gerätefamilien und Decoder mit Unterstützungsstufe</dd></dl>`)}
   ${sec('h-radio', 'Funkmodi', `<dl class="kv hkv"><dt>C1</dt><dd>868,95 MHz, 100 kcps NRZ, Frame A oder B. Häufigster Modus moderner Zähler.</dd>
@@ -2894,6 +3084,10 @@ async function renderHelp() {
     <p class="small muted">Beispiel QUNDIS Q water 5.5 (Datenblatt): C-Mode Walk-by alle 112 s (08–18 Uhr), AMR alle 450 s ganztägig; S-Mode AMR alle 4 h. Die tatsächliche Konfiguration hängt vom Zähler ab.</p>`)}
   ${sec('h-api', 'API', `<p>REST unter <code>/api/v1</code>. ${S.tokenAuth ? 'Im Modus „Offen im WLAN“ ohne Anmeldung; geschützte Aktionen und der Modus „Token erforderlich“ verlangen <code>Authorization: Bearer &lt;Token&gt;</code>.' : 'Ohne Anmeldung (Token-Prüfung in dieser Firmware abgeschaltet).'} Maschinenlesbare Beschreibung: <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>. Live-Ereignisse über WebSocket <code>/ws/live</code> mit Einmal-Ticket aus <code>POST /api/v1/ws/ticket</code>.</p>
     <p class="small muted">Zusätzlich gibt es über USB (115200 Baud) einen zeilenweisen JSON-Kanal. Das Kommandozeilenwerkzeug <code>tools/wmbusscope.py</code> im Quellcode nutzt beide Wege.</p>`)}
+  ${sec('h-backup', 'Sicherung und Umzug', `<p>Unter <a href="#/system?tab=backup">System → Sicherung</a> lädt „Sicherung herunterladen“ alle Einstellungen als Datei: eigene Zähler mit Bezeichnungen, Tarife und Abrechnungszeiträume, WLAN und IP-Adresse, MQTT, E-Mail, Display und LED, Funkprofil, Aufzeichnung und Online-Update sowie die Pins dieses Boards. Auf Wunsch kommt die Verbrauchshistorie (Tageswerte) dazu.</p>
+    <p><b>Ohne Verschlüsselung</b> enthält die Datei keine Geheimnisse, also keine AES-Schlüssel und keine Passwörter. Sie ist eine lesbare Textdatei. <b>Verschlüsselt</b> (Passphrase, mindestens 8 Zeichen) kommen AES-Schlüssel und Passwörter dazu; die Datei ist dann mit AES-256 verschlüsselt und gegen Veränderung geschützt. Die Passphrase wird nirgends gespeichert. Ohne sie lässt sich die Datei nicht mehr öffnen.</p>
+    <p><b>Wiederherstellen:</b> Datei wählen. Das Gerät prüft sie vollständig, zeigt den Inhalt und wendet erst danach die ausgewählten Bereiche an. Der Funkempfang läuft dabei weiter. Zähler werden ergänzt bzw. umbenannt, vorhandene Zähler ohne Eintrag in der Sicherung bleiben. Aus der Verbrauchshistorie kommen nur Tage hinzu, die älter sind als die ältesten Tage dieses Geräts. Netzwerkänderungen werden zuletzt angewendet und wie auf der Seite Netzwerk getestet und bestätigt.</p>
+    <p><b>Wechsel auf ein anderes Board</b> (z. B. vom LILYGO T3 auf einen Heltec V4): Alle allgemeinen Einstellungen werden übernommen. Pins von Display, Taste und LED und die Verdrahtung von Eigenbau-Hardware gelten nur bei gleichem Board und bleiben sonst wie auf dem neuen Gerät. Ein Funkprofil, das der neue Funkchip nicht kann, wird übersprungen. Gerätename und Geräte-WLAN, die das alte Gerät selbst vergeben hatte (mit dessen MAC-Endung), werden nicht übernommen. Über die Kommandozeile (im WLAN): <code>python tools/wmbusscope.py backup export --host IP --encrypt</code> und <code>backup restore DATEI --sections meters,costs,… --host IP</code>; die Passphrase kommt aus der Umgebungsvariable <code>WMBUSSCOPE_BACKUP_PASSPHRASE</code> oder wird verdeckt abgefragt.</p>`)}
   ${sec('h-usb', 'Update und Wiederherstellung', `<p><b>Update über die Weboberfläche:</b> Unter <a href="#/update">Firmware-Update</a> die Datei <code>wmbusscope-…-&lt;board&gt;-firmware.bin</code> aus den <a href="https://github.com/SleXx88/wMBusScope/releases" target="_blank" rel="noopener">Releases</a> wählen. Sie enthält Firmware und Weboberfläche. Die Seite prüft vorab, ob die Datei zum Board passt, das Gerät prüft sie beim Empfang noch einmal vollständig. Während des Updates ruht der Funkempfang etwa eine Minute, danach startet das Gerät neu. Die neue Version muss eine Minute mit funktionierendem Funkchip laufen; stürzt sie vorher ab, startet das Gerät wieder mit der vorherigen Version. Einstellungen und Zähler bleiben erhalten. Eine Signaturprüfung gibt es nicht, deshalb nur Dateien aus den Releases oder eigene Builds verwenden. Versionen vor 1.0.0 lassen sich nur über USB installieren, ein Update von einer Beta auf 1.0.0 also einmal per USB.</p>
     <p><b>Online-Update:</b> Das Gerät sucht alle 12 Stunden auf der <a href="https://slexx88.github.io/wMBusScope/" target="_blank" rel="noopener">Installationsseite</a> nach einer neuen Version, die erste Suche ein paar Minuten nach dem Verbinden mit dem WLAN. Gibt es eine, steht das unter Firmware-Update und unter System, auf der Systemseite des Displays und in Home Assistant (Entität „Firmware“, mit Knopf zum Installieren). Installiert wird nur auf Klick. Wer möchte, schaltet „Selbst installieren“ ein: Dann installiert das Gerät eine neue Version zur gewählten Stunde, nur mit gültiger Uhrzeit und nie eine Version, die schon einmal zurückgenommen wurde. Der Download läuft über HTTPS mit Prüfung des Zertifikats, das Gerät vergleicht die Datei mit der Prüfsumme aus dem Release und prüft danach dasselbe wie beim Update aus einer Datei. „Auch Beta-Versionen“ bietet Vorabversionen an. Die Suche lässt sich ausschalten; ohne Internetzugang läuft alles andere normal weiter. Bei jeder Suche sieht GitHub die IP-Adresse des Internetanschlusses.</p>
     <p><b>Online-Update über den Browser:</b> Für eine HTTPS-Verbindung braucht das Gerät rund 64 KB freien Arbeitsspeicher. Boards mit klassischem ESP32 ohne PSRAM haben das oft nicht. Dann suchen und laden nicht das Gerät, sondern dein Browser: „Über diesen Browser suchen“ fragt die Installationsseite ab, „über den Browser installieren“ lädt die Firmware und spielt sie ein wie eine Datei. Derselbe Knopf erscheint, wenn die Suche des Geräts fehlschlägt, etwa weil das Gerät in einem Netz ohne Internetzugang hängt. Automatische Suche, automatische Installation und die Anzeige in Home Assistant gibt es auf diesem Weg nicht.</p>
@@ -2906,6 +3100,7 @@ python tools/wmbusscope.py auth show --port COM7       # AP-Passwort anzeigen</p
     <p class="small muted">Nicht bestätigte Netzwerkänderungen werden nach Ablauf des Bestätigungsfensters und nach jedem Neustart automatisch zurückgenommen. Nur HTTP ohne TLS: ausschließlich in vertrauenswürdigen lokalen Netzen betreiben, kein Portforwarding.</p>`)}
   ${sec('h-boards', 'Unterstützte Boards', `<p>Alle Boards brauchen die 868-MHz-Ausführung. Fast alle haben das gleiche 0,96-Zoll-OLED (SSD1306, 128 × 64), beim LILYGO T-Beam ist es nur gesteckt oder fehlt. Im Alltag getestet: LILYGO T3 V1.6/V1.6.1 (SX1276) und Heltec WiFi LoRa 32 V4 (SX1262). Auf echter Hardware gestartet, Empfang noch nicht geprüft: TTGO LoRa32 V2.0.</p>
     <p>Gebaut, aber ohne Hardware geprüft: LILYGO T3 V1.3, T3 V1.6.1 mit TCXO, T3-S3 V1.x mit SX1262 oder SX1276, T-Beam V1.x mit SX1276 oder SX1262, TTGO LoRa32 V1.0, Heltec WiFi LoRa 32 V1, V2 und V3. Für jedes Board gibt es eine eigene Firmware-Datei; welches Profil läuft, steht unter <a href="#/info">Info</a>.</p>
+    <p><b>Wenig Speicher:</b> Empfang, Zähler, Weboberfläche, MQTT, Update per Datei und Sicherung gibt es auf allen Boards. Boards ohne PSRAM (T3 V1.x, TTGO LoRa32, Heltec V1–V3) haben eine kleinere Geräteliste (160 statt 1000) und weniger Telegramme im Arbeitsspeicher (24 statt 500); verschlüsselte E-Mail (TLS) und die Suche nach Updates durch das Gerät selbst gibt es dort nur, wenn nach dem Start genug Arbeitsspeicher frei ist, sonst sucht der Browser. Die Firmware für selbst gebaute Geräte mit klassischem ESP32 enthält gar kein TLS (der Flash reicht nicht): E-Mail nur unverschlüsselt an einen Server im eigenen Netz, Updates über den Browser. Aufzeichnung, Verbrauch und Kosten je Tag brauchen eine SD-Karte oder 8 MB Flash. Was dieses Gerät kann, steht unter <a href="#/system?tab=diag">System → Diagnose</a> bei „Funktionen dieser Firmware“. Die Tabelle für alle Boards steht in der README.</p>
     <p class="small muted">Nicht geeignet: Varianten mit SX1278 (433 MHz) oder SX1280 (2,4 GHz). Boards mit anderem oder ohne Display (z. B. Heltec Wireless Stick, T-Beam Supreme) haben kein Profil. Für selbst verdrahtete Geräte mit ESP32 oder ESP32-S3 und SX1276, SX1262 oder CC1101 gibt es eine eigene Firmware. Den CC1101 gibt es oft als günstiges Modul mit ungenauem Quarz. Die Firmware gleicht die Abweichung selbst aus, sie lernt sie nach jedem Neustart aus den ersten gültigen Telegrammen.</p>
     <p><b>Akku:</b> Der T-Beam hat einen Ladechip (AXP192 oder AXP2101). Er liefert Akkuspannung, Ladezustand, USB-Spannung und beim AXP192 auch den Strom, beim AXP2101 einen geschätzten Ladestand in Prozent. Beim T-Beam schaltet die Firmware das GPS ab, sie nutzt es nicht. LILYGO T3 V1.x, T3-S3 und Heltec V4 messen die Akkuspannung über einen Spannungsteiler, das ist auf etwa ±3 % genau. Eine Prozentangabe gibt es dort nicht. Die Werte stehen auf dem Dashboard, unter System und auf der Displayseite „Akku“.</p>`)}`;
   document.querySelectorAll('.toc [data-to]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });

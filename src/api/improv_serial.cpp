@@ -1,4 +1,5 @@
 #include "improv_serial.h"
+#include "fw_version.h"
 
 #include <ArduinoJson.h>
 #include <WiFi.h>

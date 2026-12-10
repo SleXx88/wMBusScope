@@ -60,6 +60,11 @@ Result confirm();
 Result rollback();
 Result resetNetwork();  // back to factory network settings (setup AP)
 
+// Settings for the configuration backup (D65), in the form applyCandidate()
+// takes, plus "roaming" and "password_set". The WLAN passwords (station and
+// own AP password) only with secrets = true (encrypted backup).
+void fillBackup(JsonObject o, bool secrets);
+
 // Move to a better access point of the same network while connected (mesh,
 // repeaters; D60). Off by default, stored on its own (not part of NetConfig, no
 // transaction: it never changes how the device connects in the first place).

@@ -381,6 +381,12 @@ void customFillStatus(JsonObject o, bool with_gpio) {
   }
 }
 
+void customFillBackup(JsonObject o) {
+  Lock l;
+  fillConfig(o["radio"].to<JsonObject>(), g_store.active);
+  fillSd(o["sd"].to<JsonObject>());
+}
+
 HwResult customSet(JsonObjectConst in, JsonObject out, bool& restart) {
   Lock l;
   HwResult r;
@@ -487,6 +493,7 @@ void customFillStatus(JsonObject o, bool) {
   o["board_profile"] = profile().id;
   o["configured"] = true;
 }
+void customFillBackup(JsonObject) {}
 HwResult customSet(JsonObjectConst, JsonObject, bool&) { return kFixed; }
 HwResult customTest(JsonObject, bool&) { return kFixed; }
 HwResult customDiscard() { return kFixed; }

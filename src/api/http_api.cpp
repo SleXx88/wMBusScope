@@ -10,6 +10,7 @@
 
 #include "commands.h"
 #include "api/web_assets.h"
+#include "core/backup.h"
 #include "core/ota.h"
 #include "core/ota_online.h"
 #include "board/power.h"
@@ -113,7 +114,8 @@ int statusFor(const char* code) {
       {"busy", 503}, {"hardware_error", 503}, {"storage_error", 500}, {"not_supported", 422},
       {"not_implemented", 501}, {"forbidden", 403}, {"unauthorized", 401}, {"rate_limited", 429},
       {"too_large", 413}, {"method_not_allowed", 405}, {"low_memory", 503}, {"unavailable", 503},
-      {"invalid_image", 422}, {"io_error", 500}};
+      {"invalid_image", 422}, {"io_error", 500}, {"passphrase_required", 422}, {"wrong_passphrase", 422},
+      {"bad_file", 422}};
   for (const auto& m : map)
     if (!strcmp(m.c, code)) return m.s;
   return 500;
@@ -285,6 +287,13 @@ const Route kRoutes[] = {
     {HTTP_POST, "/mail/test", "mail_test"},
     {HTTP_POST, "/mail/send", "mail_send"},
     {HTTP_GET, "/jobs/{id}", "job"},
+    {HTTP_GET, "/backup", "backup"},
+    {HTTP_POST, "/backup/export", "backup_export"},
+    {HTTP_GET, "/backup/download", "!backup_download"},
+    {HTTP_POST, "/backup/upload", "!backup_upload"},  // own handler (backupBegin), listed for the route check
+    {HTTP_DELETE, "/backup/upload", "backup_discard"},
+    {HTTP_POST, "/backup/inspect", "backup_inspect"},
+    {HTTP_POST, "/backup/restore", "backup_restore"},
     {HTTP_POST, "/system/restart", "restart"},
     {HTTP_GET, "/system/update", "ota_status"},
     {HTTP_POST, "/system/update", "!ota_upload"},
@@ -423,7 +432,7 @@ class ApiHandler : public AsyncWebHandler {
     static const char* const kProtected[] = {"network_set", "network_confirm", "network_rollback", "network_reset", "network_roaming_set",
                                              "restart",     "ota_install",     "access_set",      "meter_key_set",    "meter_key_clear",
                                              "hardware_set", "hardware_test",  "hardware_discard", "hardware_reset",
-                                             "hardware_sd_set"};
+                                             "hardware_sd_set", "backup_export", "backup_restore", "backup_discard"};
     bool is_protected = false;
     for (const char* p : kProtected) is_protected = is_protected || !strcmp(route->cmd, p);
     const bool is_public = !strcmp(route->cmd, "health") || !strcmp(route->cmd, "access");
@@ -445,6 +454,38 @@ class ApiHandler : public AsyncWebHandler {
 
     if (!strcmp(route->cmd, "!ota_upload")) {  // reaches here only without a file
       sendError(req, "invalid_argument", "send the firmware file as multipart/form-data or application/octet-stream", rid);
+      return;
+    }
+    if (!strcmp(route->cmd, "!backup_upload")) {  // reaches here only without a file
+      sendError(req, "invalid_argument", "send the backup file as multipart/form-data or application/octet-stream", rid);
+      return;
+    }
+    if (!strcmp(route->cmd, "!backup_download")) {
+      const AsyncWebParameter* ip = req->getParam("id");
+      backup::Download dl;
+      const backup::Result r = backup::download(ip ? strtoul(ip->value().c_str(), nullptr, 10) : 0, dl);
+      if (r.code) {
+        sendError(req, r.code, r.message, rid);
+        return;
+      }
+      AsyncWebServerResponse* res;
+      if (dl.in_file) {
+        res = req->beginResponse(storage::fs(), dl.path, dl.mime, false);
+      } else {
+        std::shared_ptr<uint8_t> buf = dl.ram;
+        const size_t n = dl.size;
+        res = req->beginResponse(dl.mime, n, [buf, n](uint8_t* out, size_t max_len, size_t index) -> size_t {
+          if (index >= n) return 0;
+          const size_t k = (n - index) < max_len ? (n - index) : max_len;
+          memcpy(out, buf.get() + index, k);
+          return k;
+        });
+      }
+      char cd[140];
+      snprintf(cd, sizeof(cd), "attachment; filename=\"%s\"", dl.filename);
+      res->addHeader("Content-Disposition", cd);
+      res->addHeader("Cache-Control", "no-store");
+      req->send(res);
       return;
     }
     if (!strcmp(route->cmd, "!not_implemented")) {
@@ -687,6 +728,78 @@ void otaBegin() {
       });
 }
 
+// ---- backup upload (D65) ------------------------------------------------------------
+struct UpReq {
+  bool started;
+  const char* code;
+  char msg[112];
+};
+
+void backupData(AsyncWebServerRequest* req, const uint8_t* data, size_t len, bool first, bool last) {
+  if (!req->_tempObject) {
+    UpReq* t = static_cast<UpReq*>(malloc(sizeof(UpReq)));
+    if (!t) return;
+    t->started = false;
+    t->code = nullptr;
+    t->msg[0] = 0;
+    req->_tempObject = t;
+  }
+  UpReq* t = static_cast<UpReq*>(req->_tempObject);
+  if (t->code) return;
+  auto fail = [t](const char* code, const char* msg) {
+    t->code = code;
+    strlcpy(t->msg, msg ? msg : code, sizeof(t->msg));
+  };
+  if (first && !t->started) {
+    if (viaSetupWlan(req)) return fail("forbidden", "open setup WLAN: only the WLAN setup is available");
+    if (core::kTokenAuthEnabled && !authorized(req)) return fail("unauthorized", "missing or invalid bearer token");
+    const backup::Result r = backup::uploadBegin(req, req->contentLength());
+    if (r.code) return fail(r.code, r.message);
+    t->started = true;
+    req->onDisconnect([req]() { backup::uploadAbort(req); });
+  }
+  if (!t->started) return;
+  if (len) {
+    const backup::Result r = backup::uploadWrite(req, data, len);
+    if (r.code) {
+      backup::uploadAbort(req);
+      return fail(r.code, r.message);
+    }
+  }
+  (void)last;
+}
+
+void backupUploadBegin() {
+  g_server.on(
+      AsyncURIMatcher::exact("/api/v1/backup/upload"), HTTP_POST,
+      [](AsyncWebServerRequest* req) {
+        const uint32_t rid = ++g_request_id;
+        apiCounters().http_requests++;
+        UpReq* t = static_cast<UpReq*>(req->_tempObject);
+        if (!t) {
+          sendError(req, "invalid_argument", "no backup file in the request", rid);
+          return;
+        }
+        if (t->code) {
+          sendError(req, t->code, t->msg, rid);
+          return;
+        }
+        JsonDocument d;
+        const backup::Result r = backup::uploadEnd(req, d.to<JsonObject>());
+        if (r.code) {
+          sendError(req, r.code, r.message, rid);
+          return;
+        }
+        sendJson(req, 200, d);
+      },
+      [](AsyncWebServerRequest* req, const String&, size_t index, uint8_t* data, size_t len, bool final) {
+        backupData(req, data, len, index == 0, final);
+      },
+      [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index, size_t total) {
+        backupData(req, data, len, index == 0, index + len >= total);
+      });
+}
+
 // ---- WebSocket ------------------------------------------------------------
 uint32_t g_ws_seq = 0;
 
@@ -893,6 +1006,7 @@ void httpBegin() {
   g_server.addHandler(&g_ws);
 
   otaBegin();  // before the API handler: it takes /api/v1/system/update with its body
+  backupUploadBegin();  // same for /api/v1/backup/upload
   g_api = new ApiHandler();
   g_server.addHandler(g_api);
 

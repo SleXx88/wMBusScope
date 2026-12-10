@@ -1723,4 +1723,212 @@ Result fillHistory(const char* meter_id, const char* resolution, uint32_t count,
   return {};
 }
 
+// ---- configuration backup (D65) ------------------------------------------------------
+void fillSettings(JsonObject o) {
+  const Settings s = settings();
+  o["logging"] = s.logging;
+  o["raw_hex"] = s.raw;
+  o["retention_months"] = s.retention_months;
+  o["flush_minutes"] = s.flush_minutes;
+}
+
+int dayExportChunk(const char* meter_id, uint32_t& offset, char* buf, size_t cap, uint32_t wait_ms) {
+  char id[9];
+  if (!mounted() || cap < 256 || !meter_id || !scanner::normaliseMeterId(meter_id, id)) return -1;
+  Lock l(wait_ms);
+  if (!l.ok) return -1;
+  char path[48];
+  snprintf(path, sizeof(path), "%s/meterscope/daily/%s.csv", g_mount, id);
+  FILE* f = fopen(path, "r");
+  if (!f) return errno == ENOENT ? 0 : -1;  // SD: the only file slot may be in use
+  size_t n = 0;
+  if (fseek(f, static_cast<long>(offset), SEEK_SET) == 0) n = fread(buf, 1, cap - 1, f);
+  fclose(f);
+  if (n == cap - 1) {  // cut after the last complete line
+    while (n > 0 && buf[n - 1] != '\n') --n;
+    if (n == 0) {  // one line longer than the buffer: not a day line, skip it
+      buf[0] = 0;
+      offset += static_cast<uint32_t>(cap - 1);
+      return 1;
+    }
+  }
+  buf[n] = 0;
+  offset += static_cast<uint32_t>(n);
+  return static_cast<int>(n);
+}
+
+namespace {
+char g_imp_id[9] = "";
+
+void impPath(char* out, size_t cap, const char* id, const char* ext) {
+  snprintf(out, cap, "%s/meterscope/daily/%s.%s", g_mount, id, ext);
+}
+
+// Copies the day lines of `src` (from byte 0) to the end of `dst`, keeping a
+// line if keep(date) says so. Only one file is open at a time (SD: one FatFs
+// file slot). Returns false on a write error.
+template <typename Keep>
+bool copyDays(const char* src, const char* dst, char* buf, size_t cap, Keep keep, uint32_t& copied) {
+  long off = 0;
+  for (;;) {
+    FILE* f = fopen(src, "r");
+    if (!f) return errno == ENOENT;
+    size_t n = 0;
+    if (fseek(f, off, SEEK_SET) == 0) n = fread(buf, 1, cap - 1, f);
+    fclose(f);
+    if (n == 0) return true;
+    size_t end = n;
+    if (n == cap - 1) {
+      while (end > 0 && buf[end - 1] != '\n') --end;
+      if (end == 0) end = n;  // overlong line: dropped below (no date)
+    }
+    off += static_cast<long>(end);
+    buf[end] = 0;
+    // filter in place: keep whole lines
+    size_t w = 0;
+    for (char* line = buf; *line;) {
+      char* nl = strchr(line, '\n');
+      const size_t len = nl ? static_cast<size_t>(nl - line + 1) : strlen(line);
+      const uint32_t d = parseDate(line);
+      if (d && keep(d)) {
+        memmove(buf + w, line, len);
+        w += len;
+        if (buf[w - 1] != '\n') buf[w++] = '\n';  // last line of a file without line end
+        ++copied;
+      }
+      line += len;
+    }
+    if (w) {
+      FILE* o = fopen(dst, "a");
+      if (!o) return false;
+      const bool ok = fwrite(buf, 1, w, o) == w;
+      if (fclose(o) != 0 || !ok) return false;
+    }
+  }
+}
+}  // namespace
+
+Result dayImportBegin(const char* meter_id) {
+  char id[9];
+  if (!meter_id || !scanner::normaliseMeterId(meter_id, id)) return {"invalid_argument", "meter id"};
+  if (!mounted()) return {"unavailable", "no log medium"};
+  Lock l(5000);
+  if (!l.ok) return {"busy", "log medium busy"};
+  char path[56];
+  snprintf(path, sizeof(path), "%s/meterscope/daily", g_mount);
+  if (!ensureDir(path)) return {"io_error", "daily directory missing"};
+  impPath(path, sizeof(path), id, "imp");
+  remove(path);
+  strlcpy(g_imp_id, id, sizeof(g_imp_id));
+  return {};
+}
+
+Result dayImportAppend(const char* lines) {
+  if (!g_imp_id[0]) return {"conflict", "no history import started"};
+  if (!mounted()) return {"unavailable", "no log medium"};
+  Lock l(5000);
+  if (!l.ok) return {"busy", "log medium busy"};
+  closeOpen();  // SD: free the only file slot (flash: writes the staged lines)
+  char path[56];
+  impPath(path, sizeof(path), g_imp_id, "imp");
+  FILE* f = fopen(path, "a");
+  if (!f) return {"io_error", "import file could not be opened"};
+  bool ok = true;
+  for (const char* p = lines; *p && ok;) {
+    const char* nl = strchr(p, '\n');
+    const size_t len = nl ? static_cast<size_t>(nl - p) : strlen(p);
+    char line[128];
+    if (len > 0 && len < sizeof(line)) {
+      memcpy(line, p, len);
+      line[len] = 0;
+      DayRow r;
+      char probe[128];
+      strlcpy(probe, line, sizeof(probe));
+      if (parseDayLine(probe, r)) ok = fputs(line, f) >= 0 && fputc('\n', f) != EOF;
+    }
+    p += nl ? len + 1 : len;
+  }
+  ok = fclose(f) == 0 && ok;
+  return ok ? Result{} : Result{"io_error", "import file write failed"};
+}
+
+void dayImportAbort() {
+  if (!g_imp_id[0]) return;
+  if (mounted()) {
+    Lock l(5000);
+    if (l.ok) {
+      char path[56];
+      impPath(path, sizeof(path), g_imp_id, "imp");
+      remove(path);
+    }
+  }
+  g_imp_id[0] = 0;
+}
+
+Result dayImportCommit(uint32_t& added, uint32_t& kept) {
+  added = kept = 0;
+  if (!g_imp_id[0]) return {"conflict", "no history import started"};
+  if (!mounted()) return {"unavailable", "no log medium"};
+  char* buf = static_cast<char*>(malloc(1024));
+  if (!buf) return {"low_memory", "no memory for the history import"};
+  Lock l(10000);
+  if (!l.ok) {
+    free(buf);
+    return {"busy", "log medium busy"};
+  }
+  closeOpen();
+  char daily[56], imp[56], tmp[56], old[56];
+  impPath(daily, sizeof(daily), g_imp_id, "csv");
+  impPath(imp, sizeof(imp), g_imp_id, "imp");
+  impPath(tmp, sizeof(tmp), g_imp_id, "new");
+  impPath(old, sizeof(old), g_imp_id, "old");
+  // Oldest day the device has: the first day line of its file, else today's
+  // running aggregate, else today (backup days from today on are not taken).
+  uint32_t first = 0;
+  if (FILE* f = fopen(daily, "r")) {
+    char line[128];
+    while (!first && fgets(line, sizeof(line), f)) first = parseDate(line);
+    fclose(f);
+  }
+  uint32_t cutoff = first;
+  if (!cutoff)
+    if (const Agg* a = aggFor(g_imp_id, false); a && a->date) cutoff = a->date;
+  uint32_t today = 0;
+  if (todayLocal(today) && (!cutoff || today < cutoff)) cutoff = today;
+  remove(tmp);
+  bool ok = false;
+  if (FILE* f = fopen(tmp, "w")) {
+    ok = fputs(kDayHeader, f) >= 0;
+    ok = fclose(f) == 0 && ok;
+  }
+  uint32_t last = 0;
+  ok = ok && copyDays(imp, tmp, buf, 1024,
+                      [&](uint32_t d) {
+                        if ((cutoff && d >= cutoff) || d <= last) return false;  // device's own days win; sorted, no doubles
+                        last = d;
+                        return true;
+                      },
+                      added);
+  ok = ok && copyDays(daily, tmp, buf, 1024, [](uint32_t) { return true; }, kept);
+  free(buf);
+  Result r;
+  if (!ok) {
+    r = {"io_error", "history import: write failed (medium full?)"};
+  } else if (added > 0) {
+    // FAT cannot rename onto an existing name: old file aside, new one in place.
+    remove(old);
+    const bool had = rename(daily, old) == 0;
+    if (rename(tmp, daily) != 0) {
+      if (had) rename(old, daily);
+      r = {"io_error", "history import: rename failed"};
+    } else {
+      remove(old);
+    }
+  }
+  remove(tmp);
+  remove(imp);
+  g_imp_id[0] = 0;
+  return r;
+}
+
 }  // namespace storage

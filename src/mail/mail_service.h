@@ -39,6 +39,9 @@ void fillStatus(JsonObject o);
 // Validate and store (flat fields as returned by fillStatus; "password" empty
 // or absent = unchanged, "password_clear": true deletes it).
 Result applyConfig(JsonObjectConst in);
+// Settings for the configuration backup (D65) in the applyConfig() form; the
+// password only with secrets = true (encrypted backup).
+void fillBackup(JsonObject o, bool secrets);
 // Test mail with the stored configuration merged with `in` (not stored).
 uint32_t startTest(JsonObjectConst in, Result& r);
 // Send a report now ("daily" | "weekly" | "monthly") as a preview: does not

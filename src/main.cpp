@@ -6,6 +6,7 @@
 // docs/DECISIONS.md and docs/TEST_REPORT.md for the current status.
 
 #include <Arduino.h>
+#include "fw_version.h"
 #include <Wire.h>
 
 #include "core/heap_watch.h"
@@ -25,6 +26,7 @@
 #include "board/boot_button.h"
 #include "board/custom_hw.h"
 #include "board/frontend.h"
+#include "core/backup.h"
 #include "core/ota.h"
 #include "core/ota_online.h"
 #include "board/power.h"
@@ -173,6 +175,7 @@ void setup() {
   mqtt::begin();               // waits for the WLAN station itself
   display::begin();  // also without display: settings can be changed live
   storage::begin();  // SD card (own SPI bus), logging of own telegrams
+  backup::begin();   // configuration backup (D65)
   mail::begin();     // e-mail reports and alerts
 }
 
@@ -190,6 +193,7 @@ void loop() {
   ota::loopOnce(millis());
   ota_online::loopOnce(millis());
   storage::loopOnce();
+  backup::loopOnce(millis());
   mail::loopOnce();
   vTaskDelay(pdMS_TO_TICKS(200));
 }

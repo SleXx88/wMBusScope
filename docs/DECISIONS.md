@@ -1723,3 +1723,85 @@ erzeugten Daten.
 
 **Status:** `test_costs` auf dem Heltec V4: 6 von 6 Tests bestanden, Ergebnisse gleich der bisherigen
 Browser-Rechnung. MQTT-Entitäten und E-Mail gegen Mitschnitt-Server auf dem PC geprüft (siehe `docs/TEST_REPORT.md`).
+
+## D65 – Konfigurationssicherung und Wiederherstellung, auch auf ein anderes Board (2026-12-10, Nutzerwunsch)
+
+**Wunsch:** Eigene Zähler mit Bezeichnungen, AES-Schlüssel (nur verschlüsselt), WLAN, MQTT, E-Mail, Tarife und
+Abrechnungszeiträume, Display, Funkprofil und Hardware sowie optional die Verbrauchshistorie sichern und
+wiederherstellen, auch beim Wechsel von einem LILYGO T3 auf einen Heltec V4. Hardwarespezifisches getrennt behandeln.
+Jede neue Einstellung muss künftig in die Sicherung.
+
+**Format:** JSON Lines, eine Zeile je Bereich (`{"s":"header"|"meters"|"currency"|"tariff"|"radio"|"discovery"|
+"display"|"led"|"storage"|"update"|"mqtt"|"mail"|"hardware"|"network"|"day"|"end", …}`), am Ende `end` mit der
+Zeilenzahl. Zeilenweise, damit Gerät und Browser große Dateien (Historie) ohne ganzes Dokument im RAM verarbeiten;
+unbekannte Zeilen späterer Versionen werden übersprungen, ein höheres `schema` im Kopf wird abgelehnt. Die
+Verbrauchshistorie steht als CSV-Tageszeilen (bis 40 je JSON-Zeile) wie in `/meterscope/daily/<id>.csv`.
+
+**Verschlüsselung:** Container `WMBSENC1`, kdf 1 = PBKDF2-HMAC-SHA256 mit 20 000 Iterationen und 16 Byte Salz →
+64 Byte (AES-256-Schlüssel, HMAC-Schlüssel), AES-256-CTR mit 16 Byte Nonce, HMAC-SHA256 über Kopf und Geheimtext
+(Encrypt-then-MAC). mbedTLS aus ESP-IDF, keine neue Bibliothek. Passphrase 8–64 druckbare ASCII-Zeichen, nie
+gespeichert und nie im Log. Nur die verschlüsselte Sicherung enthält AES-Schlüssel und die Passwörter von WLAN,
+Geräte-WLAN, MQTT und E-Mail; die einfache Datei nur `password_set`. Die Iterationszahl ist ein Kompromiss: auf dem
+ESP32-S3 dauert die Ableitung rund 4 s (gemessen), mehr würde jede Prüfung und Wiederherstellung spürbar verlängern.
+Das CLI entschlüsselt lokal mit `cryptography` (`backup decrypt`).
+
+**Ablauf:** Export, Prüfen und Wiederherstellen laufen als Job in einer eigenen Task niedriger Priorität (Core 0,
+nicht im Funkpfad). Ohne Speichermedium bleibt die Datei im RAM (höchstens 32 KB, ohne Historie), sonst unter
+`/meterscope/backup/` auf SD oder Flash, 30 Minuten lang. Auf der SD-Karte gibt es nur einen FatFs-Dateiplatz, daher
+wird nie mehr als eine Datei gleichzeitig geöffnet. Wiederherstellen in zwei Durchgängen: erst die ganze Datei prüfen
+(bei Verschlüsselung zuerst nur die Prüfsumme, damit eine falsche Passphrase als solche gemeldet wird, dann jede Zeile
+und die Endzeile), erst danach anwenden. Nichts wird übernommen, wenn die Datei beschädigt ist.
+
+**Regeln beim Anwenden:**
+- Zähler werden ergänzt oder umbenannt, vorhandene Zähler ohne Eintrag bleiben (kein stilles Löschen).
+- Tarife nur für eigene Zähler.
+- Funkprofil nur, wenn der Funkchip es kann (sonst Hinweis, bisheriges Profil bleibt).
+- Hardware (Pins von Display, LED und Taste, Verdrahtung von Eigenbau-Hardware, SD-Pins) nur bei gleicher Board-ID;
+  beim Wechsel T3 → V4 bleibt sie wie auf dem neuen Gerät. Das ist die getrennte Behandlung des Hardwarespezifischen.
+- Netzwerk zuletzt, über denselben Kandidaten-/Bestätigungsweg wie die Seite Netzwerk (ohne Heim-WLAN sofort
+  bestätigt). Gerätename und AP-Name, die das alte Gerät aus seiner MAC-Endung gebildet hatte, werden auf einem
+  anderen Gerät nicht übernommen. Ohne Passwort (einfache Sicherung) wird das Heim-WLAN nur übernommen, wenn die SSID
+  gleich ist.
+- MQTT/E-Mail aus einer einfachen Sicherung behalten ein vorhandenes Passwort; fehlt eins, gibt es einen Hinweis.
+- Historie: nur Tage vor dem ältesten eigenen Tag dieses Geräts (keine doppelten oder überschriebenen Tage), über
+  temporäre Dateien und Umbenennen.
+- Nicht gesichert: Laufzeitwerte (letzte Zählerstände `ms_mval`, MQTT-Ankündigungen, Mail-Status, OTA-Zustand),
+  Gerätegeheimnisse (`ms_auth`), Telegrammdateien.
+
+**API:** `GET /backup`, `POST /backup/export`, `GET /backup/download?id=`, `POST|DELETE /backup/upload`,
+`POST /backup/inspect`, `POST /backup/restore` (`confirm: "RESTORE"`, `sections`). Export und Wiederherstellung
+gehören zu den geschützten Aktionen wie Neustart. Ergebnis je Bereich: `applied`, `unchanged`, `skipped`, `partial`,
+`error` mit Hinweisen.
+
+**Pflege:** Wer eine Einstellung hinzufügt oder ändert, ergänzt Export (`runExport` in `src/core/backup.cpp`) und
+Wiederherstellung (`applyLine`) und hebt bei einer inkompatiblen Formatänderung `kSchema` an.
+
+**Status:** auf Heltec V4 (Testgerät) und T3 V1.6 geprüft, siehe `docs/TEST_REPORT.md`. Echter Umzug T3 → V4,
+Netzwerk auf ein Gerät ohne WLAN und die Verbrauchshistorie sind noch nicht auf Hardware geprüft.
+
+**Boards mit wenig Speicher (Nutzerentscheidung 10.12.):** Boards ohne PSRAM bleiben unterstützt. Reicht der Speicher
+für eine Funktion nicht, wird nur diese Funktion dort abgeschaltet oder abgestuft, sichtbar unter „Funktionen dieser
+Firmware“ und in der Tabelle „Was geht auf welchem Board“ der README. Für neue Funktionen gilt: keine großen Blöcke am
+Stück reservieren, Puffer nach Bedarf wachsen lassen (wie hier der Exportpuffer).
+
+## D66 – Wenig Speicher: Funktionen statt Boards streichen; Eigenbau-ESP32 ohne TLS (2026-12-10, Nutzerentscheidung)
+
+**Anlass:** Mit der Sicherung (D65) war die Firmware `custom_esp32` 981 Byte größer als ihr Programmbereich
+(`partitions/wmbusscope_custom_4MB.csv`, 2 × 1,81 MB). Der Bereich lässt sich auf installierten Geräten nicht per
+Update ändern (Partitionstabelle nur per USB).
+
+**Entscheidung des Nutzers:** Boards mit wenig Speicher (ohne PSRAM, 4 MB Flash) bleiben unterstützt. Passt eine
+Funktion nicht, fällt sie nur auf diesem Board weg. Die README stellt in „Was geht auf welchem Board“ gegenüber, was
+wo geht; neue Funktionen werden darauf geprüft.
+
+**Umsetzung:** `include/fw_features.h` mit `MS_FEATURE_TLS` (0 für `MS_BOARD_CUSTOM` auf ESP32, sonst 1), bewusst
+nicht in `platformio.ini`. Ohne TLS: `tls::Conn::startTls` liefert `not_built` ohne mbedTLS-SSL-Code, die
+CA-Liste wird nicht gelinkt, E-Mail nur `security: none` (Standard Port 25, andere Werte `not_supported`),
+Online-Update lädt immer der Browser (`device_fetch: false`, `tls_built: false`), Funktionsanzeige `email_tls:
+not_built`. Die Weboberfläche sperrt STARTTLS/SSL und sagt warum. Die Sicherung bleibt (AES/PBKDF2/HMAC aus mbedTLS
+sind kein TLS).
+
+**Abgewogen:** OpenAPI-Beschreibung (14 KB) oder die Historie in der Sicherung wegzulassen hätte nur wenige KB
+gebracht. TLS spart den Großteil und war auf einem klassischen ESP32 ohne PSRAM ohnehin selten nutzbar (Handshake
+braucht rund 60 KB freien RAM).
+

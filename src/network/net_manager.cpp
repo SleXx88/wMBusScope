@@ -15,6 +15,7 @@
 #include "core/lazy_mutex.h"
 #include "network/captive_dns.h"
 #include "netutil.h"
+#include "wmbus_crypto.h"
 
 namespace net {
 
@@ -1076,6 +1077,43 @@ void begin(void (*on_stack_ready)()) {
   return;
 #endif
   xTaskCreatePinnedToCore(netTask, "net", 6144, nullptr, 3, nullptr, 0);
+}
+
+void fillBackup(JsonObject o, bool secrets) {
+  NetConfig c;
+  {
+    Lock l;
+    c = g_active;
+  }
+  char b[16];
+  JsonObject s = o["sta"].to<JsonObject>();
+  s["enabled"] = c.sta_enabled;
+  s["ssid"] = static_cast<const char*>(c.sta_ssid);
+  s["password_set"] = c.sta_pass[0] != 0;
+  if (secrets && c.sta_pass[0]) s["password"] = static_cast<const char*>(c.sta_pass);
+  s["dhcp"] = c.dhcp;
+  if (!c.dhcp) {
+    ipStr(c.ip, b); s["ip"] = b;
+    ipStr(c.mask, b); s["mask"] = b;
+    ipStr(c.gw, b); s["gateway"] = b;
+    if (c.dns1) ipStr(c.dns1, b); else b[0] = 0;
+    s["dns1"] = b;
+    if (c.dns2) ipStr(c.dns2, b); else b[0] = 0;
+    s["dns2"] = b;
+  }
+  JsonObject a = o["ap"].to<JsonObject>();
+  a["mode"] = toString(c.ap_mode);
+  a["ssid"] = static_cast<const char*>(c.ap_ssid);
+  a["password_set"] = c.ap_pass[0] != 0;  // false: the device's own generated password
+  if (secrets && c.ap_pass[0]) a["password"] = static_cast<const char*>(c.ap_pass);
+  a["channel"] = c.ap_channel;
+  o["hostname"] = static_cast<const char*>(c.hostname);
+  o["mdns"] = c.mdns;
+  o["ntp_server"] = static_cast<const char*>(c.ntp_server);
+  o["timezone"] = static_cast<const char*>(c.timezone);
+  o["confirm_timeout_s"] = c.confirm_timeout_s;
+  o["roaming"] = roaming();
+  wmbus::secureZero(&c, sizeof(c));
 }
 
 Result applyCandidate(JsonObjectConst in, bool auto_confirm) {

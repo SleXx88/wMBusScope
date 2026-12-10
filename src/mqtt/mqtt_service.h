@@ -30,6 +30,9 @@ void fillStatus(JsonObject o);
 // Validate and store a configuration change (fields as in fillStatus;
 // "password" empty/absent = unchanged, "password_clear": true = delete).
 Result applyConfig(JsonObjectConst in);
+// Settings for the configuration backup (D65) in the applyConfig() form; the
+// password only with secrets = true (encrypted backup).
+void fillBackup(JsonObject o, bool secrets);
 
 // Test a candidate configuration (same fields, not stored) as an
 // asynchronous job. Returns the job id (0 on error, see r).

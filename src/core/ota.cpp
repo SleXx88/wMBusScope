@@ -1,4 +1,5 @@
 #include "ota.h"
+#include "fw_version.h"
 
 #include <Arduino.h>
 #include <Preferences.h>

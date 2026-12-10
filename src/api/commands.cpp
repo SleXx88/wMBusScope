@@ -42,6 +42,7 @@
 #include "wmbus_values.h"
 #include "core/resource_plan.h"
 #include "costs/costs.h"
+#include "core/backup.h"
 
 namespace api {
 
@@ -1112,12 +1113,33 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
   if (!strcmp(cmd, "job")) {
     const uint32_t id = args["id"] | 0u;
     if (!net::fillScanJob(id, data) && !mqtt::fillTestJob(id, data) && !display::fillScanJob(id, data) &&
-        !storage::fillJob(id, data) && !mail::fillJob(id, data))
+        !storage::fillJob(id, data) && !mail::fillJob(id, data) && !backup::fillJob(id, data))
       return err("not_found", "unknown job");
     return {};
   }
   if (!strcmp(cmd, "mqtt")) {
     mqtt::fillStatus(data);
+    return {};
+  }
+  // Configuration backup (D65): jobs; upload and download only over HTTP.
+  if (!strcmp(cmd, "backup")) {
+    backup::fillStatus(data);
+    return {};
+  }
+  if (!strcmp(cmd, "backup_export") || !strcmp(cmd, "backup_inspect") || !strcmp(cmd, "backup_restore")) {
+    backup::Result r;
+    const uint32_t id = !strcmp(cmd, "backup_export")    ? backup::startExport(args, r)
+                        : !strcmp(cmd, "backup_inspect") ? backup::startInspect(args, r)
+                                                         : backup::startRestore(args, r);
+    if (!id) return err(r.code, r.message);
+    data["job_id"] = id;
+    if (accepted) *accepted = true;
+    return {};
+  }
+  if (!strcmp(cmd, "backup_discard")) {
+    const backup::Result r = backup::discardUpload();
+    if (r.code) return err(r.code, r.message);
+    data["discarded"] = true;
     return {};
   }
   if (!strcmp(cmd, "display")) {

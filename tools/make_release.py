@@ -9,15 +9,15 @@ plus SHA256SUMS.txt and FLASHEN.txt with the esptool commands. A USB update firs
 otadata (0xe000): after an update over the network the device may run from app1, and the
 bootloader only returns to app0 when otadata is empty.
 
-Flash mode, frequency and size are taken from PlatformIO's own upload command, so the files
-behave exactly like `pio run -t upload`.
+Flash mode, frequency, size and offsets are taken from PlatformIO's own upload settings
+(tools/pio_flash_info.py writes them during the build), so the files behave exactly like
+`pio run -t upload`. All boards are built first, in parallel (tools/build_all.py).
 
     python tools/make_release.py [--env heltec_v4_sx1262 ...]
 """
-import argparse, hashlib, os, re, shutil, subprocess, sys
+import argparse, hashlib, json, os, re, shutil, subprocess, sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-PIO = os.path.expanduser(r"~\.platformio\penv\Scripts\pio.exe") if os.name == "nt" else "pio"
 PY = os.path.expanduser(r"~\.platformio\penv\Scripts\python.exe") if os.name == "nt" else sys.executable
 ESPTOOL = os.path.expanduser(os.path.join("~", ".platformio", "packages", "tool-esptoolpy", "esptool.py"))
 CUSTOM_STATUS = "SX1276, SX1262 und CC1101 auf Hardware getestet"
@@ -48,52 +48,28 @@ def run(args, check=True):
 
 
 def version():
-    m = re.search(r'-DMS_FW_VERSION=\\"([^"\\]+)\\"', open(os.path.join(ROOT, "platformio.ini"), encoding="utf-8").read())
+    m = re.search(r'#define\s+MS_FW_VERSION\s+"([^"]+)"', open(os.path.join(ROOT, "include", "fw_version.h"), encoding="utf-8").read())
     return m.group(1)
 
 
 def flash_args(env):
-    """chip, mode, freq, size and the extra images (offset, path) from PlatformIO's upload command."""
-    dry = [PIO, "run", "-e", env, "-t", "upload", "-v", "--upload-port", "COM_NONE"]
-    r = run(dry, check=False)
-    line = next((l for l in (r.stdout + r.stderr).splitlines() if "write_flash" in l), None)
-    if not line:
-        # Boards with native USB (T3-S3) first reset via a 1200 baud touch and wait for the port
-        # to come back; that aborts on the dummy port before the esptool command is printed. Retry
-        # with both switched off in platformio.ini (empty value = off, PlatformIO tests the string
-        # for truth) and restore the file afterwards. A separate config via `pio run -c` breaks
-        # the build of firmware.bin.
-        ini_path = os.path.join(ROOT, "platformio.ini")
-        with open(ini_path, "rb") as f:
-            original = f.read()
-        head = f"[env:{env}]".encode()
-        off = b"\nboard_upload.use_1200bps_touch =\nboard_upload.wait_for_upload_port ="
-        try:
-            with open(ini_path, "wb") as f:
-                f.write(original.replace(head, head + off, 1))
-            # Build first without -v: SCons fails to print the firmware.bin step verbosely when
-            # the changed options force it to run again.
-            run([PIO, "run", "-e", env])
-            r = run(dry, check=False)
-        finally:
-            with open(ini_path, "wb") as f:
-                f.write(original)
-        # The restored configuration clears the build folder again; rebuild so the images exist.
-        run([PIO, "run", "-e", env])
-        line = next((l for l in (r.stdout + r.stderr).splitlines() if "write_flash" in l), None)
-    if not line:
-        sys.exit(f"{env}: upload command not found")
-    chip = re.search(r"--chip (\S+)", line).group(1)
-    mode = re.search(r"--flash_mode (\S+)", line).group(1)
-    freq = re.search(r"--flash_freq (\S+)", line).group(1)
-    size = re.search(r"--flash_size (\S+)", line).group(1)
-    # paths with spaces are quoted, the others are not
-    images = [(o, q or p) for o, q, p in
-              re.findall(r'(0x[0-9a-fA-F]+)\s+(?:"([^"]+\.bin)"|(\S+\.bin))', line.split("write_flash", 1)[1])]
+    """chip, mode, freq, size and the images (offset, path) as PlatformIO's esptool upload would write them.
+
+    tools/pio_flash_info.py writes them into the build folder during `pio run`. Earlier versions
+    used a dry-run upload and, for boards with native USB, edited platformio.ini for it; every edit
+    of platformio.ini deletes all build folders and made the next build of every board a full one."""
+    path = os.path.join(ROOT, ".pio", "build", env, "flash_args.json")
+    if not os.path.exists(path):
+        sys.exit(f"{env}: {path} missing (tools/pio_flash_info.py not run?)")
+    info = json.load(open(path, encoding="utf-8"))
+    images = [(o, p) for o, p in info["images"]]
     offsets = sorted(int(o, 16) for o, _ in images)
     if not offsets or offsets[0] > 0x1000 or 0x10000 not in offsets or len(images) < 4:
         sys.exit(f"{env}: unexpected image list {images}")
-    return chip, mode, freq, size, images
+    for _, p in images:
+        if not os.path.exists(p):
+            sys.exit(f"{env}: image {p} missing")
+    return info["chip"], info["flash_mode"], info["flash_freq"], info["flash_size"], images
 
 
 def main():
@@ -107,10 +83,12 @@ def main():
     howto = [f"wMBusScope {ver}: Firmware flashen", "",
              "Am einfachsten geht es im Browser: https://slexx88.github.io/wMBusScope/", "",
              "Von Hand mit esptool (python -m pip install esptool). Bei mehreren Anschlüssen --port COMx ergänzen.", ""]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "build_all.py"), "-e"] + a.env, cwd=ROOT)
+    if r.returncode != 0:
+        sys.exit("build failed")
     for env in a.env:
         name, desc, status = BOARDS[env]
         print(f"== {env}")
-        run([PIO, "run", "-e", env])
         chip, mode, freq, size, images = flash_args(env)
         app = next(p for o, p in images if int(o, 16) == 0x10000)
         base = f"wmbusscope-{ver}-{name}"

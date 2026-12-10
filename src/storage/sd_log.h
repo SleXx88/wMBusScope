@@ -89,4 +89,23 @@ int forEachDay(const char* meter_id, DayFn fn, void* ctx, uint32_t wait_ms = 500
 // API: daily (days 1..100) or monthly (months 1..36) consumption.
 Result fillHistory(const char* meter_id, const char* resolution, uint32_t count, JsonObject o);
 
+// ---- configuration backup (D65) ----------------------------------------------
+// Logging settings in the PUT /storage form (logging, raw_hex,
+// retention_months, flush_minutes).
+void fillSettings(JsonObject o);
+// Raw day lines of one meter (the CSV header included, the reader skips it)
+// from byte `offset` on, complete lines only, NUL terminated, into buf
+// (cap >= 256). Advances offset. Returns the byte count, 0 at the end (or no
+// file), -1 if there is no log medium or it is busy (retry).
+int dayExportChunk(const char* meter_id, uint32_t& offset, char* buf, size_t cap, uint32_t wait_ms = 1000);
+// Restore of the daily history of one own meter: begin, append the lines of
+// the backup (oldest first, any number of calls), commit. Commit puts the
+// days that are older than the oldest day already on this device in front of
+// them; days the device has itself stay unchanged (D65). Only one import at a
+// time; begin() discards an unfinished one.
+Result dayImportBegin(const char* meter_id);
+Result dayImportAppend(const char* lines);  // newline separated day lines
+Result dayImportCommit(uint32_t& added, uint32_t& kept);
+void dayImportAbort();
+
 }  // namespace storage

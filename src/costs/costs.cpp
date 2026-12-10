@@ -250,6 +250,22 @@ Result applyMeter(const char* meter_id, JsonObjectConst in, JsonObject out) {
   return {};
 }
 
+bool exportMeter(const char* meter_id, JsonObject out) {
+  char id[9];
+  if (!meter_id || !scanner::normaliseMeterId(meter_id, id)) return false;
+  Preferences p;
+  if (!p.begin(kNs, true)) return false;
+  char buf[kMaxJson + 1] = {0};
+  const size_t len = p.isKey(id) ? p.getString(id, buf, sizeof(buf)) : 0;
+  p.end();
+  JsonDocument d;
+  if (!len || deserializeJson(d, buf) != DeserializationError::Ok || !d.is<JsonObject>()) return false;
+  out.set(d.as<JsonObjectConst>());
+  return true;
+}
+
+void exportCurrency(char out[4]) { currency(out); }
+
 void forget(const char* meter_id) {
   char id[9];
   if (!meter_id || !scanner::normaliseMeterId(meter_id, id)) return;

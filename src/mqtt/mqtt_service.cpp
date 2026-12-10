@@ -1,4 +1,5 @@
 #include "wmbus_catalog.h"
+#include "fw_version.h"
 #include "mqtt_service.h"
 
 #include <Arduino.h>
@@ -22,6 +23,7 @@
 #include "scanner/radio_task.h"
 #include "scanner/rx_types.h"
 #include "scanner/telegram_store.h"
+#include "wmbus_crypto.h"
 #include "wmbus_flags.h"
 #include "wmbus_header.h"
 #include "wmbus_records.h"
@@ -1507,6 +1509,26 @@ void fillStatus(JsonObject o) {
   s["discovery_messages"] = g_st.discovery_messages;
   s["raw_published"] = g_st.raw_published;
   s["raw_dropped"] = g_st.raw_dropped;
+}
+
+void fillBackup(JsonObject o, bool secrets) {
+  Config c;
+  {
+    Lock l;
+    c = g_cfg;
+  }
+  o["enabled"] = c.enabled;
+  o["host"] = c.host;
+  o["port"] = c.port;
+  o["username"] = c.user;
+  o["password_set"] = c.pass[0] != 0;
+  if (secrets && c.pass[0]) o["password"] = c.pass;
+  o["client_id"] = c.client_id;
+  o["topic_prefix"] = c.prefix;
+  o["discovery"] = c.discovery;
+  o["discovery_prefix"] = c.disc_prefix;
+  o["raw_telegrams"] = c.raw;
+  wmbus::secureZero(c.pass, sizeof(c.pass));
 }
 
 Result applyConfig(JsonObjectConst in) {

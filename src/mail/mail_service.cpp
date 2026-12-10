@@ -1,4 +1,6 @@
 #include "core/ota_online.h"
+#include "fw_features.h"
+#include "fw_version.h"
 #include "mail_service.h"
 
 #include <Arduino.h>
@@ -48,8 +50,13 @@ struct Config {
   uint8_t version = kCfgVersion;
   bool enabled = false;
   char host[65] = {0};
+#if MS_FEATURE_TLS
   uint16_t port = 587;
   uint8_t security = static_cast<uint8_t>(Security::StartTls);
+#else
+  uint16_t port = 25;  // no TLS in this firmware (fw_features.h)
+  uint8_t security = static_cast<uint8_t>(Security::None);
+#endif
   bool verify = true;
   char user[65] = {0};
   char pass[65] = {0};  // write-only
@@ -333,6 +340,10 @@ Result buildCandidate(JsonObjectConst in, const Config& base, Config& c) {
     else if (!strcmp(s, "starttls")) c.security = static_cast<uint8_t>(Security::StartTls);
     else if (!strcmp(s, "tls")) c.security = static_cast<uint8_t>(Security::Tls);
     else return {"invalid_argument", "security: tls|starttls|none"};
+#if !MS_FEATURE_TLS
+    if (c.security != static_cast<uint8_t>(Security::None))
+      return {"not_supported", "Diese Firmware enthält kein TLS (zu wenig Flash): nur unverschlüsselt an einen Server im eigenen Netz"};
+#endif
   }
   if ((r = flag("verify_certificate", c.verify)).code) return r;
   if ((r = str("username", c.user, sizeof(c.user), "username: max. 64 characters", nullptr)).code) return r;
@@ -1245,6 +1256,7 @@ void fillStatus(JsonObject o) {
   o["host"] = c.host;
   o["port"] = c.port;
   o["security"] = securityStr(c.security);
+  o["tls_built"] = MS_FEATURE_TLS != 0;
   o["verify_certificate"] = c.verify;
   o["username"] = c.user;
   o["password_set"] = c.pass[0] != 0;  // never the password itself
@@ -1320,6 +1332,15 @@ void fillStatus(JsonObject o) {
     x["detail"] = static_cast<const char*>(e.detail);
     if (!e.ok) x["final"] = e.final_attempt;
   }
+}
+
+void fillBackup(JsonObject o, bool secrets) {
+  fillStatus(o);
+  o.remove("state");
+  o.remove("log");
+  o.remove("tls_built");
+  Lock l;
+  if (secrets && g_cfg.pass[0]) o["password"] = static_cast<const char*>(g_cfg.pass);  // copied
 }
 
 Result applyConfig(JsonObjectConst in) {

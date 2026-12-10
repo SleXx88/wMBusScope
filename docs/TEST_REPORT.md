@@ -2032,3 +2032,56 @@ Der Test-V4 findet 1.0.0 online („aktuell“), Größe und SHA-256 stimmen mit
 
 Das Haupt-Gerät des Nutzers ist nicht aktualisiert. Ein Online-Update von einer Beta auf 1.0.0 gibt es nicht: Betas
 bis 1.0.0-beta.6 haben noch kein Online-Update und aktualisieren einmal per USB.
+
+## 2026-12-10 – Sicherung und Wiederherstellung der Konfiguration (D65)
+
+Testgeräte: Heltec V4 (Testgerät, Flash-Aufzeichnung) und LILYGO T3 V1.6 (ohne SD-Karte, ohne WLAN). Das Haupt-Gerät
+wurde nicht verwendet. Prüfung über die API, das CLI und ein eigenes Python-Skript; ausgegeben wurde nur die Struktur
+der Dateien, keine Werte von Passwörtern oder Schlüsseln.
+
+* **Export ohne Passphrase (V4):** 15 Zeilen, 3,3 KB, im RAM, Download mit Dateinamen. Keine Passwörter und keine
+  AES-Schlüssel in der Datei (geprüft mit einem synthetischen Schlüssel), Hinweis darauf in der Antwort.
+* **Export mit Passphrase (V4):** Container `WMBSENC1`, mit Python (`hashlib`, `cryptography`) unabhängig
+  entschlüsselt, Prüfsumme stimmt, gleiche Zeilen wie die einfache Datei plus Geheimnisse. Schlüsselableitung
+  (PBKDF2, 20 000 Iterationen): 4,1 s auf dem ESP32-S3, 4,8 s auf dem klassischen ESP32 (T3).
+* **Prüfen:** ohne Passphrase `passphrase_required`, falsche Passphrase `wrong_passphrase` (vorher fälschlich „Zeile 1
+  ist kein gültiger Eintrag“; jetzt wird zuerst nur die Prüfsumme geprüft), ein verändertes Byte `wrong_passphrase`
+  („Passphrase falsch oder Datei beschädigt“), abgeschnittene Datei `bad_file` („Ende fehlt“). Zusammenfassung ohne
+  geheime Werte.
+* **Wiederherstellen auf demselben Gerät:** alle Bereiche; Zähler und Netzwerk „unverändert“, Empfang ohne Lücke
+  weiter (`gaps: 0`).
+* **AES-Schlüssel:** synthetischer Zähler 99999901 mit Zufallsschlüssel angelegt, verschlüsselt gesichert (Schlüssel
+  in der Datei stimmt), Zähler gelöscht, nur „Zähler“ wiederhergestellt: Zähler mit Name und Schlüssel wieder da
+  (`added 1, keys 1`). Danach wieder gelöscht.
+* **Wechsel auf ein anderes Board:** Sicherung des V4 mit Kopf, Hardwarezeile, Gerätename und AP-Name eines T3
+  (`t3_v1_6_sx1276`, `wmbusscope-b4d0`) auf dem V4 wiederhergestellt: Hardware „übersprungen“ (anderes Board), Tarife,
+  Display, Funk, Aufzeichnung, MQTT, E-Mail übernommen, Gerätename und AP-Name des alten Geräts nicht übernommen
+  (jetzt mit Hinweis), Heim-WLAN gleich und daher unverändert.
+* **T3 ohne Speichermedium:** Export brach zuerst mit `low_memory` ab, weil 32 KB am Stück reserviert wurden (ohne
+  PSRAM kein so großer freier Block). Jetzt wächst der Puffer in Schritten ab 4 KB: einfache und verschlüsselte
+  Sicherung (2,7 KB) über USB erstellt.
+* **CLI:** `backup status`, `export`, `inspect`, `decrypt` gegen den V4; Passphrase nur aus Umgebungsvariable oder
+  verdeckter Abfrage.
+
+**Nicht geprüft:** echter Umzug von einem T3 auf einen V4 (der T3 ist nicht im WLAN, eine Datei lässt sich nur über
+das Netz hochladen), Wiederherstellen des Netzwerks auf einem Gerät ohne Heim-WLAN, Verbrauchshistorie (das Testgerät
+hat noch keine Tageswerte, der T3 keine SD-Karte), Bedienung der Weboberfläche im Browser, Sicherung auf SD-Karte.
+
+
+## 2026-12-10 – Eigenbau-ESP32 ohne TLS (D66) und paralleler Build aller Boards
+
+* **Build:** `tools/build_all.py` nach einer Änderung an `platformio.ini` (alle Build-Ordner werden geleert), 15
+  Boards, 4 gleichzeitig: alle 15 ok in 1678 s. Nacheinander dauerte derselbe vollständige Neubau 1748 s; der Rechner
+  ist dabei durch Festplatte und Virenscanner begrenzt, nicht durch die Prozessorkerne. Der eigentliche Gewinn: Die
+  Versionsnummer steht in `include/fw_version.h` und das Release-Skript ändert `platformio.ini` nicht mehr, daher
+  baut ein Versionssprung nicht mehr alle Boards von Grund auf neu. Erster Versuch mit gleichzeitigem Aufräumen der
+  Build-Ordner scheiterte (`WinError 2`, die Builds löschten sich gegenseitig Dateien); jetzt baut das erste Board
+  allein, die übrigen mit `--disable-auto-clean`.
+* **Programmbereich:** `custom_esp32` 91,4 % von 1,81 MB (vorher 981 Byte zu groß), `custom_esp32s3` 95,3 %,
+  T-Beam 94,6 %, T3 V1.6 92,4 %, Heltec V4 55,6 %.
+* **`flash_args.json`:** wird nach jedem Build geschrieben (`tools/pio_flash_info.py`); Chip, Flash-Modus,
+  -Frequenz, -Größe und Adressen (Bootloader 0x1000 bzw. 0x0 beim S3, Partitionen 0x8000, otadata 0xe000, App
+  0x10000) stimmen für `custom_esp32` und `heltec_v4_sx1262` mit den bisherigen Werten überein.
+
+**Nicht geprüft:** Eigenbau-ESP32 ohne TLS auf Hardware (E-Mail ohne Verschlüsselung, Online-Update über den
+Browser); es gibt kein solches Gerät im Test.

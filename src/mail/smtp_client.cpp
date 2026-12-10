@@ -1,7 +1,11 @@
 #include "smtp_client.h"
+#include "fw_version.h"
 
 #include <Arduino.h>
+#include "fw_features.h"
+#if MS_FEATURE_TLS
 #include <WiFiClientSecure.h>  // links the Arduino copy of esp_crt_bundle
+#endif
 
 #include "core/tls_conn.h"
 #include <errno.h>
@@ -153,6 +157,13 @@ void Writer::text(const char* s) {
 bool smtpSend(const SmtpParams& p, const char* subject, BodyFn body, void* ctx, SmtpResult& r) {
   r = SmtpResult{};
   const uint32_t t0 = nowMs();
+#if !MS_FEATURE_TLS
+  if (p.security != Security::None) {
+    r.code = "not_built";
+    snprintf(r.detail, sizeof(r.detail), "this firmware has no TLS: security none to a server in the LAN");
+    return false;
+  }
+#endif
   if (p.security != Security::None &&
       (heap_caps_get_free_size(MALLOC_CAP_8BIT) < kTlsMinFreeHeap ||
        heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < kTlsMinBlock)) {

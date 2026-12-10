@@ -1,4 +1,5 @@
 #include "ota_online.h"
+#include "fw_version.h"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -18,6 +19,7 @@
 #include "core/ota.h"
 #include "core/resource_plan.h"
 #include "core/tls_conn.h"
+#include "fw_features.h"
 #include "mail/mail_service.h"
 #include "network/net_manager.h"
 
@@ -465,12 +467,22 @@ void runJob(Job job) {
   g_busy = false;
 }
 
-bool enoughRam() { return core::internalFree() >= kTlsMinFree && core::internalLargestBlock() >= kTlsMinBlock; }
+bool enoughRam() {
+#if !MS_FEATURE_TLS
+  return false;  // no TLS in this firmware (fw_features.h): the browser fetches
+#else
+  return core::internalFree() >= kTlsMinFree && core::internalLargestBlock() >= kTlsMinBlock;
+#endif
+}
 
 bool g_low_ram = false;  // the last attempt was skipped for lack of RAM
 
 Result refuse() {
   if (!g_mtx) return {"unavailable", "online update not initialised"};
+#if !MS_FEATURE_TLS
+  return {"not_supported", "Diese Firmware lädt nicht selbst über HTTPS (kein TLS, zu wenig Flash). "
+                           "Die Weboberfläche lädt das Update über den Browser."};
+#endif
   if (!enoughRam())
     return {"low_memory", "Zu wenig freier Arbeitsspeicher, um selbst über HTTPS zu laden (nötig etwa 64 KB). "
                           "Die Weboberfläche lädt das Update dann über den Browser."};
@@ -683,6 +695,7 @@ void fill(JsonObject o) {
   o["device_fetch"] = ram;
   o["ram_free"] = core::internalFree();
   o["ram_needed"] = kTlsMinFree;
+  o["tls_built"] = MS_FEATURE_TLS != 0;
 }
 
 Summary summary() {

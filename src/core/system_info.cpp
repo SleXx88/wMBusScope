@@ -1,4 +1,5 @@
 #include "system_info.h"
+#include "fw_version.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -16,9 +17,6 @@
 #include "board_profile.h"
 #include "storage/sd_log.h"
 
-#ifndef MS_FW_VERSION
-#define MS_FW_VERSION "0.0.0-dev"
-#endif
 
 namespace core {
 

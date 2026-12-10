@@ -38,6 +38,9 @@ HwResult customSet(JsonObjectConst in, JsonObject out, bool& restart);
 HwResult customTest(JsonObject out, bool& restart);   // test the current wiring again
 HwResult customDiscard();                             // forget a failed candidate, no restart
 HwResult customReset(JsonObject out, bool& restart);  // forget the radio wiring
+// Configuration backup (D65): active radio wiring ("radio", customSet() form)
+// and SD pins ("sd", customSetSd() form). Nothing on the fixed board profiles.
+void customFillBackup(JsonObject o);
 // Pins of the SD card, all -1 = no card reader. Used from the next start on.
 HwResult customSetSd(JsonObjectConst in, JsonObject out, bool& restart);
 

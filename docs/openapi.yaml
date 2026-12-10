@@ -700,6 +700,47 @@ paths:
     post: {summary: "Look for a new version now: reads update.json from the installer page (HTTPS, certificate check). 202, result in GET /system/update (online). Needs WLAN with internet access and ~64 KB free internal RAM (low_memory otherwise).", responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /system/update/install:
     post: {summary: "Download and install the newest version for this board (online update, D59): reads update.json again, refuses if there is no newer version or it is a pre-release while beta is off, downloads the firmware, checks size and SHA-256 against update.json, then installs it like POST /system/update (pause of the radio, restart, rollback). 202, progress in GET /system/update. Same access rule as /system/restart. No signature check.", responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /backup:
+    get: {summary: "Configuration backup (D65): medium (sd|flash|null), history_possible, max_upload (bytes; 32 KB without a log medium), schema, passphrase_min/max, upload {present, size, encrypted, age_s, receiving}, export {present, size, encrypted}, job {id, type, state}", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /backup/export:
+    post:
+      summary: "Create a backup file (job, 202 + job_id). Without passphrase: plain JSON Lines without secrets (no AES keys, no passwords). With passphrase (8-64 printable ASCII characters): encrypted container WMBSENC1 (PBKDF2-HMAC-SHA256, AES-256-CTR, HMAC-SHA256) including AES keys and WLAN/AP/MQTT/mail passwords. history: also the daily values of the own meters (needs a log medium). Job result: ok, filename, size, encrypted, meters, keys, tariffs, history_meters, history_days, kdf_ms, warnings. Download with GET /backup/download?id=<job_id> (kept 30 min). Same access rule as /system/restart."
+      requestBody: {content: {application/json: {schema: {type: object, properties: {history: {type: boolean, default: false}, passphrase: {type: string, minLength: 8, maxLength: 64}}}}}}
+      responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /backup/download:
+    get:
+      summary: "The file of a finished export job (Content-Disposition with the file name; application/x-ndjson or application/octet-stream when encrypted)"
+      parameters: [{name: id, in: query, required: true, schema: {type: integer}}]
+      responses: {'200': {description: backup file}, default: {$ref: '#/components/responses/Error'}}
+  /backup/upload:
+    post:
+      summary: "Upload a backup file for inspect/restore (application/octet-stream or multipart/form-data, at most max_upload). Kept 30 min. Answer: size, encrypted, stored (ram|file)."
+      requestBody:
+        content:
+          application/octet-stream: {schema: {type: string, format: binary}}
+          multipart/form-data: {schema: {type: object, properties: {file: {type: string, format: binary}}}}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+    delete: {summary: "Discard the uploaded file", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+  /backup/inspect:
+    post:
+      summary: "Check the uploaded file completely (tag, every line, end marker) and summarise it (job, 202). Result: encrypted, schema, firmware, created_utc, secrets, source/target {board, board_name, radio, device, hostname}, same_board, same_device, sections {meters {count, keys, list}, costs, network {ssid, dhcp, password_missing, hostname}, mqtt, mail, display, radio {profile, supported}, system, hardware {board, applicable}, history {days, meters, possible}}, warnings. No secret values. Errors: passphrase_required, wrong_passphrase, bad_file (422)."
+      requestBody: {content: {application/json: {schema: {type: object, properties: {passphrase: {type: string}}}}}}
+      responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /backup/restore:
+    post:
+      summary: "Restore the selected sections from the uploaded file (job, 202). The whole file is checked first; nothing is applied if it is damaged. Meters are added or renamed (others stay), tariffs only for own meters, radio profile only if the chip supports it, hardware (pins, custom wiring) only on the same board, history only days older than the own ones, network last via the candidate/confirm logic. Result as inspect plus applied {<section>: {result applied|unchanged|skipped|partial|error, messages}}, restored, restart_required. Same access rule as /system/restart."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sections, confirm]
+              properties:
+                sections: {type: array, items: {type: string, enum: [meters, costs, network, mqtt, mail, display, radio, system, hardware, history]}}
+                confirm: {type: string, enum: [RESTORE]}
+                passphrase: {type: string}
+      responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /ws/ticket:
     post: {summary: "Single-use ticket (30 s) for the WebSocket /ws/live?ticket=...", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /access:

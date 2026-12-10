@@ -54,6 +54,10 @@ Result applyGlobal(JsonObjectConst in);
 // One meter (the caller checks that it is an own meter, D10): validated,
 // stored canonically. {"clear": true} removes it.
 Result applyMeter(const char* meter_id, JsonObjectConst in, JsonObject out);
+// Configuration backup (D65): the stored settings of one meter in the
+// applyMeter() form (false = no tariff), and the currency.
+bool exportMeter(const char* meter_id, JsonObject out);
+void exportCurrency(char out[4]);
 // Called after a meter was removed from the whitelist.
 void forget(const char* meter_id);
 

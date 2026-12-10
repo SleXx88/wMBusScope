@@ -104,6 +104,7 @@ HTTP_ROUTES = {
     "history": ("GET", "/history"), "mail": ("GET", "/mail"), "mail_set": ("PUT", "/mail"),
     "mail_test": ("POST", "/mail/test"), "mail_send": ("POST", "/mail/send"),
     "meter_key_set": ("PUT", "/meters/{id}/key"), "meter_key_clear": ("DELETE", "/meters/{id}/key"),
+    "backup": ("GET", "/backup"), "backup_discard": ("DELETE", "/backup/upload"),
     "catalog": ("GET", "/catalog"), "catalog_manufacturers": ("GET", "/catalog/manufacturers"),
     "catalog_families": ("GET", "/catalog/families"), "catalog_lookup": ("GET", "/catalog/lookup"),
 }
@@ -848,6 +849,165 @@ def cmd_update(args) -> int:
     return EXIT_TRANSPORT
 
 
+# ---- configuration backup (D65) ----------------------------------------------------------
+BACKUP_SECTIONS = ["meters", "costs", "network", "mqtt", "mail", "display", "radio", "system", "hardware", "history"]
+BACKUP_PASS_ENV = "WMBUSSCOPE_BACKUP_PASSPHRASE"
+
+
+def _backup_passphrase(confirm: bool) -> str:
+    """Never from the command line: environment variable or hidden prompt."""
+    pw = os.environ.get(BACKUP_PASS_ENV)
+    if pw:
+        return pw
+    pw = getpass.getpass("Backup passphrase (8-64 characters, not shown): ")
+    if confirm and getpass.getpass("Repeat passphrase: ") != pw:
+        raise ValueError("the passphrases differ")
+    return pw
+
+
+def _http_raw(host: str, method: str, path: str, data: bytes | None = None, ctype: str | None = None,
+              timeout: float = 60) -> tuple[int, bytes, dict]:
+    base = (host if host.startswith("http") else "http://" + host).rstrip("/") + "/api/v1"
+    req = urllib.request.Request(base + path, data=data, method=method)
+    tok = load_token()
+    if tok:
+        req.add_header("Authorization", "Bearer " + tok)
+    if ctype:
+        req.add_header("Content-Type", ctype)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read(), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), dict(e.headers)
+
+
+def _backup_job(client, body_cmd: tuple[str, str], body: dict, host: str) -> dict:
+    """Starts an export/inspect/restore job and waits for its result."""
+    st, raw, _ = _http_raw(host, body_cmd[0], body_cmd[1], json.dumps(body).encode(), "application/json")
+    try:
+        j = json.loads(raw or b"{}")
+    except ValueError:
+        j = {}
+    if st != 202:
+        return {"ok": False, "code": j.get("error", {}).get("code", f"http_{st}"),
+                "message": j.get("error", {}).get("message")}
+    jid = j["job_id"]
+    for _ in range(900):
+        time.sleep(1)
+        r = client.request("job", {"id": jid})
+        if r.get("ok") and r["data"].get("state") == "done":
+            res = r["data"].get("result", {})
+            res["job_id"] = jid
+            return res
+    return {"ok": False, "code": "timeout", "message": "job did not finish within 15 minutes"}
+
+
+def backup_decrypt(data: bytes, passphrase: str) -> bytes:
+    """Decrypts a .jsonl.enc file locally (needs the 'cryptography' package)."""
+    import hashlib
+    import hmac
+    import struct
+    try:
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    except ImportError as exc:
+        raise ValueError("decrypt needs: python -m pip install cryptography") from exc
+    if data[:8] != b"WMBSENC1" or len(data) < 48 + 32 or data[8] != 1:
+        raise ValueError("not an encrypted wMBusScope backup")
+    iters = struct.unpack("<I", data[12:16])[0]
+    salt, nonce = data[16:32], data[32:48]
+    k = hashlib.pbkdf2_hmac("sha256", passphrase.encode(), salt, iters, 64)
+    tag = hmac.new(k[32:], data[:-32], hashlib.sha256).digest()
+    if not hmac.compare_digest(tag, data[-32:]):
+        raise ValueError("wrong passphrase or damaged file")
+    return Cipher(algorithms.AES(k[:32]), modes.CTR(nonce)).decryptor().update(data[48:-32])
+
+
+def cmd_backup(args) -> int:
+    a = args.action
+    if a == "decrypt":
+        if not args.file or not args.output:
+            print("decrypt needs FILE and --output", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            plain = backup_decrypt(open(args.file, "rb").read(), _backup_passphrase(False))
+        except (OSError, ValueError) as e:
+            emit({"error": {"code": "decrypt", "message": str(e)}}, args.json)
+            return EXIT_DEVICE
+        with open(args.output, "wb") as f:
+            f.write(plain)
+        emit({"output": args.output, "bytes": len(plain),
+              "note": "the file contains AES keys and passwords in plain text: keep it safe and delete it after use"},
+             args.json)
+        return EXIT_OK
+    if a == "status":
+        return device_call(args, "backup")
+    if a == "discard":
+        return device_call(args, "backup_discard")
+    if not args.host:
+        print("backup %s needs --host (HTTP)" % a, file=sys.stderr)
+        return EXIT_USAGE
+    client = HttpClient(args.host, timeout=max(args.timeout, 5))
+    if a == "export":
+        body = {"history": bool(args.history)}
+        if args.encrypt:
+            try:
+                body["passphrase"] = _backup_passphrase(True)
+            except ValueError as e:
+                emit({"error": {"code": "passphrase", "message": str(e)}}, args.json)
+                return EXIT_USAGE
+        res = _backup_job(client, ("POST", "/backup/export"), body, args.host)
+        if not res.get("ok"):
+            emit({"error": {"code": res.get("code"), "message": res.get("message")}}, args.json)
+            return EXIT_DEVICE
+        st, data, _ = _http_raw(args.host, "GET", "/backup/download?id=%d" % res["job_id"], timeout=120)
+        if st != 200:
+            emit({"error": {"code": f"http_{st}", "message": "download failed"}}, args.json)
+            return EXIT_DEVICE
+        out = args.output or res.get("filename") or "wmbusscope-backup.jsonl"
+        with open(out, "wb") as f:
+            f.write(data)
+        res.pop("job_id", None)
+        res["output"] = out
+        emit(res, args.json)
+        return EXIT_OK
+    if a in ("inspect", "restore"):
+        if not args.file:
+            print("%s needs the backup FILE" % a, file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            data = open(args.file, "rb").read()
+        except OSError as e:
+            emit({"error": {"code": "file", "message": str(e)}}, args.json)
+            return EXIT_USAGE
+        st, raw, _ = _http_raw(args.host, "POST", "/backup/upload", data, "application/octet-stream", timeout=300)
+        up = json.loads(raw or b"{}") if raw[:1] == b"{" else {}
+        if st != 200:
+            emit({"error": up.get("error", {"code": f"http_{st}"})}, args.json)
+            return EXIT_DEVICE
+        body = {}
+        if up.get("encrypted"):
+            body["passphrase"] = _backup_passphrase(False)
+        if a == "restore":
+            secs = [x.strip() for x in (args.sections or "").split(",") if x.strip()]
+            bad = [x for x in secs if x not in BACKUP_SECTIONS]
+            if not secs or bad:
+                print("--sections: comma separated list of " + ",".join(BACKUP_SECTIONS), file=sys.stderr)
+                return EXIT_USAGE
+            if not args.yes:
+                ans = input("Restore %s on %s? Current values of these areas are replaced. [y/N] "
+                            % (",".join(secs), args.host))
+                if ans.strip().lower() not in ("y", "yes", "j", "ja"):
+                    return EXIT_USAGE
+            body.update({"sections": secs, "confirm": "RESTORE"})
+            res = _backup_job(client, ("POST", "/backup/restore"), body, args.host)
+        else:
+            res = _backup_job(client, ("POST", "/backup/inspect"), body, args.host)
+        res.pop("job_id", None)
+        emit(res, args.json)
+        return EXIT_OK if res.get("ok") else EXIT_DEVICE
+    return EXIT_USAGE
+
+
 def cmd_mail(args) -> int:
     """E-mail reports: status, settings (JSON; password only interactively),
     test mail, report preview."""
@@ -1111,6 +1271,16 @@ def main(argv=None) -> int:
     up.add_argument("--set", metavar="JSON", help="""online settings, e.g. '{"check":true,"beta":true,"auto_install":false,"auto_hour":3}'""")
     up.add_argument("--no-wait", action="store_true", help="do not wait for the restart")
 
+    bk = add("backup", "configuration backup: status, export, inspect FILE, restore FILE --sections ..., decrypt FILE")
+    bk.add_argument("action", choices=["status", "export", "inspect", "restore", "decrypt", "discard"])
+    bk.add_argument("file", nargs="?", help="backup file for inspect/restore/decrypt")
+    bk.add_argument("--output", help="target file for export/decrypt")
+    bk.add_argument("--history", action="store_true", help="export: include the daily consumption history")
+    bk.add_argument("--encrypt", action="store_true",
+                    help="export: encrypted, with AES keys and passwords (passphrase from %s or prompt)" % BACKUP_PASS_ENV)
+    bk.add_argument("--sections", help="restore: " + ",".join(BACKUP_SECTIONS))
+    bk.add_argument("--yes", action="store_true", help="restore without the interactive question")
+
     hi = add("history", "consumption history of an own meter from the SD card")
     hi.add_argument("meter_id")
     hi.add_argument("--month", action="store_true", help="per month instead of per day")
@@ -1215,6 +1385,8 @@ def main(argv=None) -> int:
             return cmd_mail(args)
         if c == "update":
             return cmd_update(args)
+        if c == "backup":
+            return cmd_backup(args)
         if c == "history":
             a = {"meter_id": args.meter_id, "resolution": "month" if args.month else "day"}
             if args.count:

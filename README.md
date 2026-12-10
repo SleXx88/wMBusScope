@@ -70,8 +70,9 @@ Daneben ist wMBusScope ein Diagnosewerkzeug: Wer wissen will, welche Geräte in 
 * WLAN als Client, als eigener Access Point oder beides, mit DHCP oder fester IPv4 Adresse
 * Neue Netzwerkeinstellungen werden zuerst getestet und müssen bestätigt werden. Klappt die Verbindung nicht, kehrt das Gerät von selbst zur letzten funktionierenden Einstellung zurück. Aussperren kann man sich damit nicht.
 * Firmware-Update über die Weboberfläche mit Prüfung der Datei und automatischer Rückkehr zur vorherigen Version, falls die neue nicht sauber startet
-* Online-Update: sucht selbst nach neuen Versionen, Installation per Klick, aus Home Assistant oder nachts automatisch
+* Online-Update: sucht selbst nach neuen Versionen, Installation per Klick, aus Home Assistant oder nachts automatisch (auf Boards ohne PSRAM über den Browser, siehe [Was geht auf welchem Board](#was-geht-auf-welchem-board))
 * Wiederherstellung jederzeit über USB, abgesicherter Modus nach wiederholten Abstürzen, Watchdog bleibt aktiv
+* Sicherung aller Einstellungen als Datei, auf Wunsch verschlüsselt mit AES-Schlüsseln und Passwörtern und mit Verbrauchshistorie; Wiederherstellung auch auf einem anderen Board, zum Beispiel beim Wechsel vom T3 auf einen Heltec V4
 
 ## Was es nicht kann
 
@@ -121,6 +122,28 @@ Ein paar Unterschiede aus der Praxis:
 * **Heltec V2 und V3** zeichnen ebenfalls im internen Flash auf, mit 8 MB ist dort etwa halb so viel Platz wie beim V4.
 * **T-Beam** hat einen Ladechip. Er liefert Akkuspannung, Ladestatus und USB-Spannung, je nach Version auch Strom oder Ladestand in Prozent. Das Display ist beim T-Beam nur gesteckt oder fehlt ganz. Die Pins hat ein Nutzer auf einem T22 V1.1 mit eigenem Build bestätigt, das fertige Profil ist noch nicht auf Hardware getestet.
 * **Akku:** T3 V1.x, T3-S3 und Heltec V4 messen die Akkuspannung über einen Spannungsteiler, ohne Prozentangabe. Zu sehen ist sie auf dem Dashboard, unter System und auf der Displayseite „Akku“, per MQTT auch in Home Assistant.
+
+### Was geht auf welchem Board
+
+Funkempfang (C1, T1, S1 je nach Funkchip), Dekodierung, eigene Zähler, Weboberfläche, API, MQTT mit Home Assistant, E-Mail an einen Server im eigenen Netz, Update per Datei und die Sicherung der Einstellungen gibt es auf allen Boards. Unterschiede machen Arbeitsspeicher (PSRAM), Flash und SD Slot. Reicht der Speicher eines Boards für eine Funktion nicht, fällt nur diese Funktion weg, nicht das Board.
+
+| Board | Speicher | Aufzeichnung, Verbrauch, Kosten je Tag | E-Mail verschlüsselt (TLS) | Online-Update durch das Gerät | Geräteliste / Telegramme im RAM |
+|---|---|---|---|---|---|
+| Heltec V4 | ESP32-S3, 2 MB PSRAM, 16 MB Flash | ja, im internen Flash | ja | ja | 1000 / 500 |
+| LILYGO T3-S3 | ESP32-S3, 2 MB PSRAM, 4 MB Flash, SD Slot | ja, auf SD Karte | ja | ja | 1000 / 500 |
+| LILYGO T-Beam | ESP32, 8 MB PSRAM, 4 MB Flash | nein | ja | ja | 1000 / 500 |
+| Heltec V3 | ESP32-S3, kein PSRAM, 8 MB Flash | ja, im internen Flash | je nach freiem RAM¹ | je nach freiem RAM¹ | 160 / 24 |
+| Heltec V2 | ESP32, kein PSRAM, 8 MB Flash | ja, im internen Flash | nein¹ | über den Browser² | 160 / 24 |
+| LILYGO T3 V1.6 / V1.6.1, TTGO LoRa32 V2.0 | ESP32, kein PSRAM, 4 MB Flash, SD Slot | ja, auf SD Karte | nein | über den Browser² | 160 / 24 |
+| LILYGO T3 V1.3, TTGO LoRa32 V1.0, Heltec V1 | ESP32, kein PSRAM, 4 MB Flash | nein | nein | über den Browser² | 160 / 24 |
+| Selbst gebaut mit ESP32-S3 | je nach Modul | mit SD Karte oder 8 MB Flash | mit PSRAM ja, sonst je nach freiem RAM¹ | je nach freiem RAM¹ | mit PSRAM 1000 / 500, sonst 160 / 24 |
+| Selbst gebaut mit ESP32 | je nach Modul | mit SD Karte oder 8 MB Flash | nein³ | über den Browser² | mit PSRAM 1000 / 500, sonst 160 / 24 |
+
+¹ Das Gerät prüft beim Start, ob genug Arbeitsspeicher frei ist (TLS braucht rund 60 KB). Auf dem T3 V1.6 reicht es nicht. Was das eigene Board kann, steht in der Weboberfläche unter System → Diagnose → „Funktionen dieser Firmware“, jeweils mit Grund.
+² Das Gerät sucht keine neue Version selbst. Die Weboberfläche fragt die Installationsseite über deinen Browser und spielt die Datei dann auf.
+³ Die Firmware für selbst gebaute Geräte mit klassischem ESP32 enthält kein TLS, weil ihr Programmbereich (1,81 MB) dafür nicht mehr reicht und sich per Update nicht vergrößern lässt. E-Mail geht dort nur unverschlüsselt an einen Mailserver oder Relay im eigenen Netz.
+
+Ohne Aufzeichnung gibt es keinen Verbrauch je Tag und Monat, bei den Kosten nur Preis und Abrechnungsjahr aus dem Zählerstand zu Beginn. Eine Sicherung kann dann keine Verbrauchshistorie enthalten. Neue Funktionen, die für kleine Boards zu viel Speicher brauchen, werden dort abgeschaltet und in dieser Tabelle ergänzt.
 
 ### Selbst gebaute Geräte
 
@@ -314,6 +337,23 @@ Als Funkprofil passt fast immer der Standard `C1T1`. „C1T1 breit“ hilft nur 
 
 Mehr zur Einrichtung und zur Wiederherstellung, falls etwas schiefgeht: [docs/NETWORK_RECOVERY.md](docs/NETWORK_RECOVERY.md).
 
+### Einstellungen sichern und auf ein anderes Board umziehen
+
+Unter System → Sicherung lädt „Sicherung herunterladen“ alle Einstellungen als Datei: eigene Zähler mit Bezeichnungen, Tarife und Abrechnungszeiträume, WLAN und IP-Adresse, MQTT, E-Mail, Display und LED, Funkprofil, Aufzeichnung und die Pins des Boards. Die Verbrauchshistorie kann dazukommen.
+
+* **Ohne Passphrase** enthält die Datei keine AES-Schlüssel und keine Passwörter.
+* **Mit Passphrase** (mindestens 8 Zeichen) ist die Datei verschlüsselt (AES-256) und enthält auch Schlüssel und Passwörter. Die Passphrase wird nirgends gespeichert. Ohne sie ist die Datei nicht mehr zu öffnen.
+
+Zum Wiederherstellen die Datei auf dem neuen Gerät unter System → Sicherung auswählen. Das Gerät prüft sie zuerst vollständig und zeigt, was drinsteht; danach wählst du die Bereiche aus. Auf einem anderen Board (zum Beispiel T3 → Heltec V4) werden alle allgemeinen Einstellungen übernommen, die Pins bleiben wie auf dem neuen Board. Netzwerkänderungen werden zuletzt angewendet und wie gewohnt getestet und bestätigt.
+
+```
+python tools/wmbusscope.py backup export --host 192.168.x.y --encrypt --history
+python tools/wmbusscope.py backup inspect wmbusscope-backup-….jsonl.enc --host 192.168.x.y
+python tools/wmbusscope.py backup restore wmbusscope-backup-….jsonl.enc --sections meters,costs,mqtt,mail,display,radio,system,network --host 192.168.x.y
+```
+
+Die Passphrase fragt das Werkzeug verdeckt ab oder liest sie aus der Umgebungsvariable `WMBUSSCOPE_BACKUP_PASSPHRASE`, nie aus der Kommandozeile. `backup decrypt DATEI --output klar.jsonl` entschlüsselt eine Sicherung am PC (braucht `pip install cryptography`).
+
 ## Home Assistant
 
 1. In der Weboberfläche unter „MQTT / Home Assistant“ Broker, Port, Benutzer und Passwort eintragen, „Verbindung testen“ und dann „Speichern und verbinden“.
@@ -399,7 +439,7 @@ Tests laufen auf dem Board selbst:
 pio test -e t3_v1_6_sx1276 --upload-port COM7 --test-port COM7
 ```
 
-Release-Dateien für alle Boards baut `tools/make_release.py` nach `dist/`. Daraus erzeugt `tools/make_installer.py` die Installationsseite, bei einem Release macht das GitHub von selbst. `tools/build_web.py` komprimiert die Weboberfläche für die Firmware und prüft dabei, ob jede Route der Firmware in `docs/openapi.yaml` beschrieben ist. Für Netzlasttests gegen den laufenden Empfang gibt es `tools/load_test.py`, für Abstürze `tools/crash_capture.py`, das den Backtrace gleich dekodiert. Die Bilder in diesem README entstehen mit `tools/doc_screenshots.py`, das persönliche Daten vor der Aufnahme ausblendet.
+`tools/build_all.py` baut mehrere Boards gleichzeitig und zeigt danach eine Übersicht mit RAM- und Flash-Belegung. Release-Dateien für alle Boards baut `tools/make_release.py` nach `dist/`, die Versionsnummer steht in `include/fw_version.h`. `platformio.ini` möglichst selten ändern: Jede Änderung dort löscht die Zwischenstände aller Boards, und jedes muss danach das Arduino-Framework komplett neu übersetzen. Daraus erzeugt `tools/make_installer.py` die Installationsseite, bei einem Release macht das GitHub von selbst. `tools/build_web.py` komprimiert die Weboberfläche für die Firmware und prüft dabei, ob jede Route der Firmware in `docs/openapi.yaml` beschrieben ist. Für Netzlasttests gegen den laufenden Empfang gibt es `tools/load_test.py`, für Abstürze `tools/crash_capture.py`, das den Backtrace gleich dekodiert. Die Bilder in diesem README entstehen mit `tools/doc_screenshots.py`, das persönliche Daten vor der Aufnahme ausblendet.
 
 Fehler und Ideen gerne als [Issue](https://github.com/SleXx88/wMBusScope/issues). Wer einen Zähler hat, der noch nicht richtig erkannt wird, hilft am meisten mit Hersteller, Modell und einem Telegramm aus der Detailansicht. Bitte vorher prüfen, dass es wirklich der eigene Zähler ist.
 
