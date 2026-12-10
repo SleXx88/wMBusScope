@@ -45,10 +45,12 @@ Die Tests laufen auf dem Board selbst:
 pio test -e t3_v1_6_sx1276 --upload-port COM7 --test-port COM7
 ```
 
+Einzelne Gruppen mit `-f`, z. B. `-f test_modbus` für Registerplan und Protokoll des Modbus-Servers.
+
 ## Projektaufbau
 
 ```
-src/            Firmware: Funk, Parser, Netzwerk, API, Display, MQTT, Speicher
+src/            Firmware: Funk, Parser, Netzwerk, API, Display, MQTT, Modbus, Speicher
 lib/wmbus/      wM-Bus Bibliothek: Frames, CRC, Kopfdaten, Datensätze, AES, Gerätekatalog
 lib/            CC1101, Prüfung der Pins, WLAN-Einrichtung über USB, Netzwerkprüfung
 web/            Weboberfläche (HTML, CSS, JavaScript ohne Framework)

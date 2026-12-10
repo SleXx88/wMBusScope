@@ -314,6 +314,8 @@ const Route kRoutes[] = {
     {HTTP_GET, "/mqtt", "mqtt"},
     {HTTP_PUT, "/mqtt", "mqtt_set"},
     {HTTP_POST, "/mqtt/test", "mqtt_test"},
+    {HTTP_GET, "/modbus", "modbus"},
+    {HTTP_PUT, "/modbus", "modbus_set"},
     {HTTP_GET, "/display", "display"},
     {HTTP_PUT, "/display", "display_set"},
     {HTTP_POST, "/display/action", "display_action"},

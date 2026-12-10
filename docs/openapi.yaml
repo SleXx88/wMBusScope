@@ -124,6 +124,16 @@ components:
         button_gpio: {type: integer, description: "-1 = none; input only"}
         button_active_low: {type: boolean}
         button_pull: {type: string, enum: [none, up, down]}
+    ModbusConfig:
+      type: object
+      properties:
+        enabled: {type: boolean, default: false}
+        port: {type: integer, minimum: 1, maximum: 65535, default: 502, description: "not 80 or 53"}
+        word_order: {type: string, enum: [high_first, low_first], default: high_first, description: "order of the two registers of 32-bit values"}
+        max_clients: {type: integer, minimum: 1, maximum: 4, default: 2}
+        stale_minutes: {type: integer, minimum: 1, maximum: 1440, default: 60, description: "status bit 3 (stale) after this time without a telegram"}
+        allow: {type: string, maxLength: 71, description: "up to 4 IPv4 addresses or networks (a.b.c.d/n), comma separated; empty = every client in the network"}
+        slots: {type: object, additionalProperties: {type: integer, minimum: 1, maximum: 16}}
     MqttConfig:
       type: object
       properties:
@@ -634,6 +644,15 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/MqttConfig'}
       responses: {'202': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
+  /modbus:
+    get: {summary: "Modbus TCP server (D68, read only): settings, state (status disabled|waiting_network|listening|error, clients, connections, rejected, requests, exceptions, last_client), register layout (offsets, types, units of the point and system blocks) and the measuring points with slot, first register (30001 + (slot-1)*100) and, while the server runs, the values it serves (NaN = null)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    put:
+      summary: "Change the Modbus settings (NVS ms_mb). slots assigns measuring points (point or current meter id) to slots 1..16; points not named keep their slot or move to the lowest free one."
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ModbusConfig'}
+      responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /display:
     get: {summary: "Display state, effective hardware, configuration and a GPIO overview (usable pins, reasons, warnings)", parameters: [{name: gpio, in: query, description: "0 = without the GPIO overview (state refresh)", schema: {type: integer, enum: [0, 1], default: 1}}], responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     put:

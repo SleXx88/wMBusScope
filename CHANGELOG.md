@@ -4,6 +4,17 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 
 ## Unveröffentlicht
 
+* Neu: Modbus-TCP-Server für Gebäudeleittechnik, DDC-Regler und SPS (D68), Menü „Modbus TCP“, ab Werk aus. Nur
+  lesend (Funktion 04 und 03, dieselben Werte; Schreibbefehle werden mit „illegal function“ abgelehnt), Port 502,
+  jede Unit-ID. Jede Messstelle hat einen festen Block aus 100 Registern ab 30001 (Messstelle n ab 30001 + (n − 1) ×
+  100, bis 16 Blöcke), der beim Löschen anderer Zähler und beim Zählerwechsel bleibt: Zählerstand, Verbrauch heute,
+  Momentanleistung, Vor- und Rücklauftemperatur (Float32), RSSI, Status-Bits, Alter des Messwerts, dazu Zählernummer,
+  Gerätetyp, Einheit, Zählerstand ganzzahlig mit Exponent (exakt, Float32 hat nur 7 Stellen), Durchfluss, Verbrauch
+  gestern, Stichtags- und Monatswert. Einheiten fest (kWh, kW, m³/h, °C), fehlende Werte NaN statt 0. Systemwerte ab
+  39001 mit Testwert für die Wortfolge (einstellbar), Read Device Identification. Erlaubte Clients einstellbar, keine
+  Verbindungen über das offene Einrichtungs-WLAN, bis zu 4 Verbindungen. Eigener Task mit niedrigster Priorität, der
+  nur läuft, wenn Modbus eingeschaltet ist. Teil der Sicherung. API `GET|PUT /modbus`, CLI `wmbusscope.py modbus
+  status|set|read` mit eingebautem Modbus-Client. Doku: [docs/modbus.md](docs/modbus.md).
 * Neu: Zählerwechsel und Verbrauchskorrektur (D67). Jeder eigene Zähler ist eine Messstelle mit fester Kennung.
   Nach einem Tausch („Eigene Zähler“ → „Wechsel“: neue Nummer, Datum, Endstand alt, Anfangsstand neu) läuft der Stand
   der Messstelle fortlaufend weiter, z. B. 128,450 m³ + 2,350 m³ = 130,800 m³. Tageswerte, Verbrauch, Tarif, Kosten,

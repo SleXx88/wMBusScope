@@ -381,7 +381,7 @@ const ROUTES = {
   telegrams: ['Live-Telegramme', renderTelegrams], radio: ['Funk', renderRadio],
   stats: ['Empfangsanalyse', renderStats], network: ['Netzwerk', renderNetwork],
   captures: ['Aufzeichnung', renderStorage], mail: ['E-Mail-Berichte', renderMail],
-  mqtt: ['MQTT / Home Assistant', renderMqtt], display: ['Display und LED', renderDisplay],
+  mqtt: ['MQTT / Home Assistant', renderMqtt], modbus: ['Modbus TCP', renderModbus], display: ['Display und LED', renderDisplay],
   system: ['System', renderSystem], update: ['Firmware-Update', renderUpdate], compat: ['Kompatibilität', renderCompat], help: ['Hilfe', renderHelp], info: ['Info', renderInfo],
 };
 function route() {
@@ -2345,6 +2345,118 @@ async function renderMqtt() {
   };
 }
 
+/* ---------- Modbus TCP (D68) ---------- */
+const MB_STATE = { listening: ['bereit', 'ok'], waiting_network: ['wartet auf Netzwerk', 'warn'], error: ['Störung', 'err'], disabled: ['aus', ''] };
+const MB_ERR = { port_unavailable: 'Port belegt oder nicht verfügbar', socket_error: 'Netzwerkfehler, wird neu gestartet', low_memory: 'zu wenig Arbeitsspeicher' };
+const MB_UNIT = { 0: '', 1: 'm³', 2: 'kWh', 3: 'Einheiten', 4: 'kg' };
+const MB_BITS = [
+  [0, 'Messstelle belegt'], [1, 'Zählerstand vorhanden'], [2, 'Zählerstand seit dem Neustart empfangen'], [3, 'Messwert veraltet (Grenze siehe Einstellungen) oder noch nie empfangen'],
+  [4, 'verschlüsselt, Schlüssel fehlt oder passt nicht'], [5, 'Telegramm nicht dekodierbar'], [6, 'Batteriewarnung des Zählers'], [7, 'Zähler meldet einen Fehler'],
+  [8, 'Tagesverbrauch unvollständig (Aufzeichnung begann heute oder Tage ohne Empfang)'], [9, 'Zählerwechsel erfasst: Stand der Messstelle']];
+const MB_SYSBITS = [[0, 'Funk empfängt'], [1, 'Uhrzeit synchronisiert'], [2, 'Tageswerte werden aufgezeichnet'], [3, 'mit dem Heim-WLAN verbunden'], [4, 'Wortfolge: niederwertiges Register zuerst']];
+const MB_TYPE = { float32: 'Float32', int32: 'Int32', uint32: 'UInt32', int16: 'Int16', uint16: 'UInt16' };
+function mbRegs(base, f) {
+  const n = /32$/.test(f.type) ? 2 : 1;
+  return n === 2 ? `${base + f.offset}–${base + f.offset + 1}` : String(base + f.offset);
+}
+async function renderModbus() {
+  const m = await api('GET', '/modbus');
+  const L = m.layout;
+  const unitOf = (f, p) => (f.unit === '*' ? (p && p.values ? MB_UNIT[p.values.unit] || '' : 'm³ / kWh') : f.unit);
+  $('#view').innerHTML = `
+    <div class="grid">
+      <div class="panel"><h2>Status</h2><div id="mb-state"></div></div>
+      <div class="panel"><h2>So liest die Leittechnik</h2><dl class="kv">
+        <dt>Adresse</dt><dd class="mono">${esc(location.hostname)}:${esc(m.port)}</dd>
+        <dt>Funktion</dt><dd>04 Input Register (3xxxx) oder 03 Holding Register (4xxxx), gleiche Werte</dd>
+        <dt>Unit-ID</dt><dd>beliebig (wird zurückgegeben)</dd>
+        <dt>Messstelle n</dt><dd>ab Register ${fmtNum(30001)} + (n − 1) × ${esc(L.slot_stride)}</dd>
+        <dt>Systemwerte</dt><dd>ab Register ${fmtNum(30001 + L.system_base)}</dd></dl>
+        <p class="small muted">Nur lesend. Fehlende Werte sind NaN (Float32), −32768 (Int16) oder 4294967295 (UInt32), nie 0.</p></div>
+    </div>
+    <form class="panel" id="mb-form" novalidate><h2>Einstellungen</h2>
+      <label class="check"><input type="checkbox" id="mb-en" ${m.enabled ? 'checked' : ''}> Modbus-TCP-Server einschalten</label>
+      <div class="formgrid">
+        <div><label for="mb-port">Port</label><input id="mb-port" class="short" type="number" min="1" max="65535" value="${esc(m.port)}"><div class="field-error" id="mbe-port"></div></div>
+        <div><label for="mb-wo">Wortfolge bei 32-Bit-Werten</label><select id="mb-wo">
+          <option value="high_first" ${m.word_order === 'high_first' ? 'selected' : ''}>höherwertiges Register zuerst (Standard, ABCD)</option>
+          <option value="low_first" ${m.word_order === 'low_first' ? 'selected' : ''}>niederwertiges Register zuerst (CDAB)</option></select></div>
+        <div><label for="mb-max">Verbindungen gleichzeitig</label><input id="mb-max" class="short" type="number" min="1" max="4" value="${esc(m.max_clients)}"><div class="field-error" id="mbe-max"></div></div>
+        <div><label for="mb-stale">Veraltet nach (Minuten)</label><input id="mb-stale" class="short" type="number" min="1" max="1440" value="${esc(m.stale_minutes)}"><div class="field-error" id="mbe-stale"></div></div>
+        <div class="span-all"><label for="mb-allow">Erlaubte Clients (optional)</label><input id="mb-allow" maxlength="71" spellcheck="false" autocomplete="off" value="${esc(m.allow)}" placeholder="leer = jedes Gerät im Netz, z. B. 192.168.1.20, 192.168.1.0/24"><div class="field-error" id="mbe-allow"></div></div>
+      </div>
+      <p class="hint">Modbus kennt kein Passwort: Wer das Gerät im Netz erreicht, kann die Werte der eigenen Zähler lesen. Am besten nur die Adresse der Leittechnik erlauben.
+        Über das offene Einrichtungs-WLAN werden keine Verbindungen angenommen.</p>
+      <div class="actions"><button class="primary">Speichern</button></div>
+    </form>
+    <div class="panel"><h2>Messstellen</h2><div id="mb-points"></div>
+      <p class="small muted">Jede Messstelle behält ihren Block, auch wenn andere gelöscht werden oder der Zähler getauscht wird. Neue Messstellen bekommen den ersten freien Block.</p></div>
+    <details class="panel fold"><summary><h2>Registerplan je Messstelle</h2></summary>
+      <p class="small muted">Register für Messstelle 1. Für Messstelle n kommen (n − 1) × ${esc(L.slot_stride)} dazu. Freie Register innerhalb des Blocks lesen sich als 0.</p>
+      <div class="table-scroll"><table><thead><tr><th>Register</th><th>Typ</th><th>Wert</th><th>Einheit</th></tr></thead><tbody>
+        ${L.point.map((f) => `<tr><td class="mono">${mbRegs(30001, f)}</td><td>${MB_TYPE[f.type]}</td><td>${esc(f.name)}</td><td>${esc(unitOf(f))}</td></tr>`).join('')}</tbody></table></div>
+      <h3>Status-Bits (Register 30012)</h3><table><tbody>${MB_BITS.map(([b, t]) => `<tr><td class="mono">Bit ${b}</td><td>${esc(t)}</td></tr>`).join('')}</tbody></table>
+      <h3>Einheit des Zählerstands (Register 30016)</h3><p>0 unbekannt · 1 m³ · 2 kWh · 3 Einheiten (Heizkostenverteiler) · 4 kg. Energie wird immer in kWh geliefert, auch wenn der Zähler MJ oder GJ sendet.</p>
+      <p class="small muted">„Zählerstand ganzzahlig“ ist der Stand ohne Rundungsfehler: Wert × 10 hoch Exponent, z. B. 130800 mit −3 = 130,800 m³.</p></details>
+    <details class="panel fold"><summary><h2>Systemwerte</h2></summary>
+      <div class="table-scroll"><table><thead><tr><th>Register</th><th>Typ</th><th>Wert</th><th>Einheit</th></tr></thead><tbody>
+        ${L.system.map((f) => `<tr><td class="mono">${mbRegs(30001 + L.system_base, f)}</td><td>${MB_TYPE[f.type]}</td><td>${esc(f.name)}</td><td>${esc(f.unit)}</td></tr>`).join('')}</tbody></table></div>
+      <h3>Systemstatus-Bits</h3><table><tbody>${MB_SYSBITS.map(([b, t]) => `<tr><td class="mono">Bit ${b}</td><td>${esc(t)}</td></tr>`).join('')}</tbody></table>
+      <p class="small muted">Der Testwert 1234,5 zeigt, ob die Wortfolge in der Leittechnik stimmt.</p></details>`;
+  const fv = (v, u, d = 3) => (v == null ? '–' : Number(v).toLocaleString('de-DE', { maximumFractionDigits: d }) + (u ? ' ' + u : ''));
+  const drawState = (x) => {
+    const st = x.state, [txt, cls] = MB_STATE[st.status] || [st.status, ''];
+    $('#mb-state').innerHTML = `<dl class="kv"><dt>Zustand</dt><dd>${pill(txt, cls)}${st.last_error ? ' ' + esc(MB_ERR[st.last_error] || st.last_error) : ''}</dd>
+      <dt>Verbunden</dt><dd>${fmtNum(st.clients)} von ${fmtNum(x.max_clients)}${st.last_client ? ` · zuletzt ${esc(st.last_client)}` : ''}</dd>
+      <dt>Anfragen</dt><dd>${fmtNum(st.requests)}${st.exceptions ? ` · ${fmtNum(st.exceptions)} abgelehnt (ungültige Adresse oder Funktion)` : ''}${st.last_request_ago_ms != null ? ` · letzte vor ${fmtMs(st.last_request_ago_ms)}` : ''}</dd>
+      <dt>Verbindungen</dt><dd>${fmtNum(st.connections)}${st.rejected ? ` · ${fmtNum(st.rejected)} abgewiesen` : ''}</dd></dl>`;
+    const pts = x.points || [];
+    $('#mb-points').innerHTML = !pts.length ? '<p class="muted">Noch keine eigenen Zähler eingetragen.</p>'
+      : `<div class="table-scroll"><table><thead><tr><th>Block</th><th>Messstelle</th><th>Ab Register</th><th class="num">Zählerstand</th><th class="num hide-sm">Heute</th><th class="num hide-sm">Alter</th><th class="hide-sm">Status</th></tr></thead><tbody>
+        ${pts.map((p) => { const v = p.values; const u = v ? MB_UNIT[v.unit] : '';
+          return `<tr><td><input class="mb-slot short" type="number" min="1" max="${L.max_slots}" value="${p.slot}" data-point="${esc(p.point)}" aria-label="Block"></td>
+          <td>${esc(p.name || p.meter_id || p.point)}<div class="small muted mono">${esc(p.meter_id || p.point)}</div></td><td class="mono">${fmtNum(p.register)}</td>
+          <td class="num">${v ? fv(v.reading, u) : '<span class="muted">aus</span>'}</td><td class="num hide-sm">${v ? fv(v.today, u) : ''}</td>
+          <td class="num hide-sm">${v ? (v.age == null ? '–' : fmtMs(v.age * 1000)) : ''}</td>
+          <td class="hide-sm mono small">${v ? '0x' + v.status.toString(16).toUpperCase().padStart(4, '0') : ''}</td></tr>`; }).join('')}</tbody></table></div>
+        <div class="actions"><button type="button" id="mb-slots">Blöcke speichern</button></div>`;
+    const b = $('#mb-slots');
+    if (b) b.onclick = async () => {
+      const slots = {};
+      const used = new Set();
+      for (const i of document.querySelectorAll('.mb-slot')) {
+        const n = Number(i.value);
+        if (!Number.isInteger(n) || n < 1 || n > L.max_slots) { toast(`Block 1 – ${L.max_slots}`); return; }
+        if (used.has(n)) { toast('Jeder Block nur einmal'); return; }
+        used.add(n);
+        slots[i.dataset.point] = n;
+      }
+      try { await api('PUT', '/modbus', { slots }); toast('Gespeichert.'); renderModbus(); } catch (ex) { toast('Abgelehnt: ' + ex.message, 6000); }
+    };
+  };
+  drawState(m);
+  every(3000, async () => {
+    if (document.activeElement && document.activeElement.classList.contains('mb-slot')) return;  // do not overwrite an input
+    drawState(await api('GET', '/modbus'));
+  });
+  $('#mb-form').onsubmit = async (e) => {
+    e.preventDefault();
+    document.querySelectorAll('#mb-form .field-error').forEach((x) => { x.textContent = ''; });
+    let bad = false;
+    const err = (k, msg) => { $('#mbe-' + k).textContent = msg; bad = true; };
+    const body = { enabled: $('#mb-en').checked, port: Number($('#mb-port').value), word_order: $('#mb-wo').value,
+      max_clients: Number($('#mb-max').value), stale_minutes: Number($('#mb-stale').value), allow: $('#mb-allow').value.trim() };
+    if (!Number.isInteger(body.port) || body.port < 1 || body.port > 65535 || body.port === 80 || body.port === 53) err('port', '1 – 65535, nicht 80 oder 53');
+    if (!Number.isInteger(body.max_clients) || body.max_clients < 1 || body.max_clients > 4) err('max', '1 – 4');
+    if (!Number.isInteger(body.stale_minutes) || body.stale_minutes < 1 || body.stale_minutes > 1440) err('stale', '1 – 1440');
+    const ipn = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(\/([89]|[12]\d|3[0-2]))?$/;
+    const parts = body.allow.split(/[\s,;]+/).filter(Boolean);
+    if (parts.length > 4 || parts.some((p) => !ipn.test(p))) err('allow', 'bis zu 4 Adressen oder Netze (a.b.c.d/n), durch Komma getrennt');
+    if (bad) return;
+    try { await api('PUT', '/modbus', body); toast('Gespeichert.'); renderModbus(); } catch (ex) { toast('Abgelehnt: ' + ex.message, 6000); }
+  };
+}
+
 /* ---------- System ---------- */
 // Feature report from /capabilities (PLAN_HARDWARE phase 1): state + reason.
 const FEAT_STATE = { available: ['verfügbar', 'ok'], not_built: ['nicht enthalten', ''], no_hardware: ['keine Hardware', 'warn'],
@@ -2353,7 +2465,7 @@ const FEAT_GROUPS = [
   ['Funk', [['radio_rx', 'Funkempfang'], ['mode_c1', 'Modus C1'], ['mode_t1', 'Modus T1'], ['mode_s1', 'Modus S1'], ['payload_decoding', 'Dekodierung auf dem Gerät'], ['device_list', 'Geräteliste']]],
   ['Schnittstellen', [['usb_serial', 'USB (NDJSON)'], ['wifi', 'WLAN'], ['http_api', 'REST-API'], ['websocket', 'Live-Stream (WebSocket)'], ['web_ui', 'Weboberfläche'], ['oled', 'Display']]],
   ['Speicher', [['sd_logging', 'Aufzeichnung (SD/Flash)'], ['history', 'Verbrauchsverlauf']]],
-  ['Dienste', [['mqtt', 'MQTT'], ['home_assistant_discovery', 'Home-Assistant-Discovery'], ['mqtt_tls', 'MQTT mit TLS'], ['email', 'E-Mail'], ['email_tls', 'E-Mail mit TLS'], ['ota', 'OTA-Update'], ['battery', 'Akkumessung']]]];
+  ['Dienste', [['mqtt', 'MQTT'], ['home_assistant_discovery', 'Home-Assistant-Discovery'], ['mqtt_tls', 'MQTT mit TLS'], ['modbus_tcp', 'Modbus TCP'], ['email', 'E-Mail'], ['email_tls', 'E-Mail mit TLS'], ['ota', 'OTA-Update'], ['battery', 'Akkumessung']]]];
 function featuresPanel(cap) {
   const f = cap && cap.features;
   if (!f) return '';
@@ -2814,6 +2926,7 @@ const BK_SEC = [
   ['network', 'WLAN und Netzwerk', 'Heim-WLAN, IP-Adresse, Gerätename, eigener Access Point, Zeitserver, Zeitzone, Mesh-Wechsel'],
   ['mqtt', 'MQTT / Home Assistant', 'Broker, Benutzer, Topics, Discovery; Passwort nur verschlüsselt'],
   ['mail', 'E-Mail', 'Server, Absender, Empfänger, Berichte, Warnungen; Passwort nur verschlüsselt'],
+  ['modbus', 'Modbus TCP', 'Ein/aus, Port, Wortfolge, erlaubte Clients, Registerblöcke der Messstellen'],
   ['display', 'Display und Status-LED', 'Seiten, Helligkeit, Abschaltung, Nachtmodus, LED-Signale'],
   ['radio', 'Funk', 'gespeichertes Funkprofil, Autostart, Geräteliste ein/aus'],
   ['system', 'Aufzeichnung und Update', 'Aufzeichnung, Rohdaten, Aufbewahrung, Online-Update'],
@@ -2843,6 +2956,7 @@ function bkSummary(r, key) {
     case 'costs': return `${fmtNum(s.tariffs || 0)} Tarif(e) · ${esc(s.currency || 'EUR')}`;
     case 'network': return s.ssid ? `WLAN „${esc(s.ssid)}“ · ${s.dhcp ? 'DHCP' : 'feste IP ' + esc(s.static_ip || '')}${s.password_missing ? ' · ' + pill('Passwort fehlt', 'warn') : ''}` : 'kein Heim-WLAN';
     case 'mqtt': case 'mail': return `${s.enabled ? 'eingeschaltet' : 'aus'}${s.host ? ' · ' + esc(s.host) : ''}${s.password_missing ? ' · ' + pill('Passwort fehlt', 'warn') : ''}`;
+    case 'modbus': return `${s.enabled ? 'eingeschaltet' : 'aus'} · Port ${esc(s.port)} · ${fmtNum(s.slots || 0)} Messstelle(n)`;
     case 'radio': return `Profil ${esc(s.profile)} ${s.supported ? '' : pill('vom Funkchip nicht unterstützt', 'warn')}`;
     case 'hardware': return s.applicable ? `Board ${esc(s.board)}` : pill('anderes Board', 'muted') + ' bleibt wie auf diesem Gerät';
     case 'history': return `${fmtNum(s.days || 0)} Tage von ${fmtNum((s.meters || []).length)} Zähler(n)${s.possible ? '' : ' · ' + pill('kein Speichermedium', 'warn')}`;
@@ -3146,7 +3260,7 @@ async function loadManufacturers() {
 
 /* ---------- Help ---------- */
 const HELP_TOC = [['h-start', 'Kurzstart'], ['h-setup', 'Einrichtung'], ['h-pages', 'Seiten'], ['h-radio', 'Funkmodi'], ['h-profile', 'Welches Profil?'], ['h-values', 'Verbrauchswerte'],
-  ['h-costs', 'Kosten'], ['h-change', 'Zählerwechsel'], ['h-crypt', 'Verschlüsselung'], ['h-store', 'Aufzeichnung'], ['h-mqtt', 'MQTT'], ['h-mail', 'E-Mail'], ['h-led', 'Display und LED'], ['h-trouble', 'Fehlersuche'],
+  ['h-costs', 'Kosten'], ['h-change', 'Zählerwechsel'], ['h-crypt', 'Verschlüsselung'], ['h-store', 'Aufzeichnung'], ['h-mqtt', 'MQTT'], ['h-modbus', 'Modbus TCP'], ['h-mail', 'E-Mail'], ['h-led', 'Display und LED'], ['h-trouble', 'Fehlersuche'],
   ['h-terms', 'Begriffe'], ['h-api', 'API'], ['h-usb', 'Update'], ['h-boards', 'Boards']];
 async function renderHelp() {
   const sec = (id, title, body) => `<div class="panel" id="${id}"><h2>${esc(title)}</h2>${body}</div>`;
@@ -3211,6 +3325,10 @@ async function renderHelp() {
     <p>Hat ein Zähler unter <a href="#/costs">Kosten</a> einen Tarif, kommen Preis (z. B. EUR/m³, für das Energie-Dashboard als Preis-Entität), Kosten heute, Monat, Vormonat, Ø pro Tag, Kosten im Abrechnungsjahr, Prognose und voraussichtliche Erstattung (+) oder Nachzahlung (−) dazu. Das Gerät rechnet sie höchstens alle 5 Minuten neu (nach einem Telegramm frühestens nach einer Minute). Wird der Tarif entfernt, verschwinden die Entitäten wieder.</p>
     <p>Für das Gerät selbst gibt es die Update-Entität „Firmware“ (<code>update</code>, Zustand in <code>wmbusscope/&lt;MAC&gt;/update</code>). Sie zeigt eine neue Version an, wenn das Online-Update eine gefunden hat, und „Installieren“ in Home Assistant startet es über <code>update/install</code>.</p>
     <p class="small muted">Es werden nur eigene Zähler gesendet, nie fremde Geräte und nie Schlüssel.</p>`)}
+  ${sec('h-modbus', 'Modbus TCP', `<p>Für Gebäudeleittechnik, DDC-Regler und SPS: Unter <a href="#/modbus">Modbus TCP</a> einschalten (Port 502), dann liest die Leittechnik die Werte der eigenen Zähler mit Funktion 04 (Input Register) oder 03 (Holding Register). Die Unit-ID ist egal. Nur lesend, Schreibbefehle lehnt das Gerät ab.</p>
+    <p>Jede Messstelle hat einen festen Block aus 100 Registern: Messstelle 1 ab 30001, Messstelle 2 ab 30101 usw. Darin Zählerstand (30001), Verbrauch heute (30003), Leistung (30005), Vorlauf- und Rücklauftemperatur (30007, 30009) als Float32, RSSI (30011), Status-Bits (30012) und das Alter des Messwerts in Sekunden (30013). Der vollständige Plan steht auf der Modbus-Seite. Energie kommt immer in kWh, Leistung in kW, Durchfluss in m³/h.</p>
+    <p>Fehlende Werte sind NaN, nie 0. Verbrauch heute und gestern brauchen eine eingeschaltete Aufzeichnung. Systemwerte ab 39001, mit dem Testwert 1234,5 in 39017 lässt sich die Wortfolge prüfen.</p>
+    <p class="small muted">Modbus hat kein Passwort: Unter „Erlaubte Clients“ am besten nur die Adresse der Leittechnik eintragen. Über das offene Einrichtungs-WLAN gibt es keine Verbindung. Nur eigene Zähler, nie Geräte in Reichweite.</p>`)}
   ${sec('h-mail', 'E-Mail-Berichte', `<p>Berichte mit Zählerständen, Verbrauch und – für Zähler mit Tarif – Kosten täglich, wöchentlich oder monatlich sowie Warnungen (z. B. kein Empfang eines eigenen Zählers). Versand per SMTP mit SSL/TLS (Port 465), STARTTLS (587) oder unverschlüsselt an ein Relay im LAN (25). Das Serverzertifikat wird gegen die eingebauten Mozilla-Stammzertifikate geprüft.</p>
     <p>Kosten im Bericht: Kosten seit dem letzten Bericht (Verbrauch zu den Preisen der Tage dazwischen, Grundgebühr anteilig), im Monatsbericht der Vormonat, dazu Kosten im Abrechnungsjahr, Prognose und voraussichtliche Erstattung oder Nachzahlung. Abschaltbar unter Inhalt.</p>
     <p class="small muted">TLS braucht rund 50 KB zusammenhängenden Arbeitsspeicher. Auf Boards ohne PSRAM wird der Versand bei zu wenig Speicher abgelehnt (<code>low_memory</code>) statt den Empfang zu gefährden.</p>`)}
@@ -3238,7 +3356,7 @@ async function renderHelp() {
     <p class="small muted">Beispiel QUNDIS Q water 5.5 (Datenblatt): C-Mode Walk-by alle 112 s (08–18 Uhr), AMR alle 450 s ganztägig; S-Mode AMR alle 4 h. Die tatsächliche Konfiguration hängt vom Zähler ab.</p>`)}
   ${sec('h-api', 'API', `<p>REST unter <code>/api/v1</code>. ${S.tokenAuth ? 'Im Modus „Offen im WLAN“ ohne Anmeldung; geschützte Aktionen und der Modus „Token erforderlich“ verlangen <code>Authorization: Bearer &lt;Token&gt;</code>.' : 'Ohne Anmeldung (Token-Prüfung in dieser Firmware abgeschaltet).'} Maschinenlesbare Beschreibung: <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>. Live-Ereignisse über WebSocket <code>/ws/live</code> mit Einmal-Ticket aus <code>POST /api/v1/ws/ticket</code>.</p>
     <p class="small muted">Zusätzlich gibt es über USB (115200 Baud) einen zeilenweisen JSON-Kanal. Das Kommandozeilenwerkzeug <code>tools/wmbusscope.py</code> im Quellcode nutzt beide Wege.</p>`)}
-  ${sec('h-backup', 'Sicherung und Umzug', `<p>Unter <a href="#/system?tab=backup">System → Sicherung</a> lädt „Sicherung herunterladen“ alle Einstellungen als Datei: eigene Zähler mit Bezeichnungen, Zählerwechseln und Referenzablesungen, Tarife und Abrechnungszeiträume, WLAN und IP-Adresse, MQTT, E-Mail, Display und LED, Funkprofil, Aufzeichnung und Online-Update sowie die Pins dieses Boards. Auf Wunsch kommt die Verbrauchshistorie (Tageswerte) dazu.</p>
+  ${sec('h-backup', 'Sicherung und Umzug', `<p>Unter <a href="#/system?tab=backup">System → Sicherung</a> lädt „Sicherung herunterladen“ alle Einstellungen als Datei: eigene Zähler mit Bezeichnungen, Zählerwechseln und Referenzablesungen, Tarife und Abrechnungszeiträume, WLAN und IP-Adresse, MQTT, E-Mail, Modbus TCP, Display und LED, Funkprofil, Aufzeichnung und Online-Update sowie die Pins dieses Boards. Auf Wunsch kommt die Verbrauchshistorie (Tageswerte) dazu.</p>
     <p><b>Ohne Verschlüsselung</b> enthält die Datei keine Geheimnisse, also keine AES-Schlüssel und keine Passwörter. Sie ist eine lesbare Textdatei. <b>Verschlüsselt</b> (Passphrase, mindestens 8 Zeichen) kommen AES-Schlüssel und Passwörter dazu; die Datei ist dann mit AES-256 verschlüsselt und gegen Veränderung geschützt. Die Passphrase wird nirgends gespeichert. Ohne sie lässt sich die Datei nicht mehr öffnen.</p>
     <p><b>Wiederherstellen:</b> Datei wählen. Das Gerät prüft sie vollständig, zeigt den Inhalt und wendet erst danach die ausgewählten Bereiche an. Der Funkempfang läuft dabei weiter. Zähler werden ergänzt bzw. umbenannt, vorhandene Zähler ohne Eintrag in der Sicherung bleiben. Aus der Verbrauchshistorie kommen nur Tage hinzu, die älter sind als die ältesten Tage dieses Geräts. Netzwerkänderungen werden zuletzt angewendet und wie auf der Seite Netzwerk getestet und bestätigt.</p>
     <p><b>Wechsel auf ein anderes Board</b> (z. B. vom LILYGO T3 auf einen Heltec V4): Alle allgemeinen Einstellungen werden übernommen. Pins von Display, Taste und LED und die Verdrahtung von Eigenbau-Hardware gelten nur bei gleichem Board und bleiben sonst wie auf dem neuen Gerät. Ein Funkprofil, das der neue Funkchip nicht kann, wird übersprungen. Gerätename und Geräte-WLAN, die das alte Gerät selbst vergeben hatte (mit dessen MAC-Endung), werden nicht übernommen. Über die Kommandozeile (im WLAN): <code>python tools/wmbusscope.py backup export --host IP --encrypt</code> und <code>backup restore DATEI --sections meters,costs,… --host IP</code>; die Passphrase kommt aus der Umgebungsvariable <code>WMBUSSCOPE_BACKUP_PASSPHRASE</code> oder wird verdeckt abgefragt.</p>`)}

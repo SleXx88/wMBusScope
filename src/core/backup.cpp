@@ -28,6 +28,7 @@
 #include "costs/costs.h"
 #include "display/oled.h"
 #include "mail/mail_service.h"
+#include "modbus/modbus_server.h"
 #include "mqtt/mqtt_service.h"
 #include "network/net_manager.h"
 #include "radio/driver.h"
@@ -58,20 +59,20 @@ constexpr const char* kFormat = "wmbusscope-backup";
 // Areas a restore can select; lines of the file map to one of them.
 enum Sec : uint16_t {
   kMeters = 1, kCosts = 2, kNetwork = 4, kMqtt = 8, kMail = 16,
-  kDisplay = 32, kRadio = 64, kSystem = 128, kHardware = 256, kHistory = 512,
+  kDisplay = 32, kRadio = 64, kSystem = 128, kHardware = 256, kHistory = 512, kModbus = 1024,
 };
 struct SecName { Sec bit; const char* name; };
 const SecName kSecNames[] = {{kMeters, "meters"}, {kCosts, "costs"},     {kNetwork, "network"}, {kMqtt, "mqtt"},
                              {kMail, "mail"},     {kDisplay, "display"}, {kRadio, "radio"},     {kSystem, "system"},
-                             {kHardware, "hardware"}, {kHistory, "history"}};
-constexpr uint16_t kAllSecs = 1023;
+                             {kHardware, "hardware"}, {kHistory, "history"}, {kModbus, "modbus"}};
+constexpr uint16_t kAllSecs = 2047;
 
 uint16_t secOfLine(const char* s) {
   struct M { const char* s; Sec b; };
   static const M m[] = {{"meters", kMeters}, {"currency", kCosts}, {"tariff", kCosts},    {"network", kNetwork},
                         {"mqtt", kMqtt},     {"mail", kMail},      {"display", kDisplay}, {"led", kDisplay},
                         {"radio", kRadio},   {"discovery", kRadio}, {"storage", kSystem}, {"update", kSystem},
-                        {"hardware", kHardware}, {"day", kHistory}};
+                        {"hardware", kHardware}, {"day", kHistory}, {"modbus", kModbus}};
   for (const auto& x : m)
     if (!strcmp(x.s, s)) return x.b;
   return 0;
@@ -554,6 +555,9 @@ void runExport(JsonObject res) {
   d["s"] = "mail";
   mail::fillBackup(d["v"].to<JsonObject>(), secrets);
   w.emit(d);
+  d["s"] = "modbus";  // D68
+  modbus::fillBackup(d["v"].to<JsonObject>());
+  w.emit(d);
   // hardware-specific settings
 #ifdef MS_BOARD_CUSTOM
   board::customFillBackup(hwv["custom"].to<JsonObject>());
@@ -853,6 +857,10 @@ bool checkLine(Ctx& c, char* line, size_t len) {
     sec["password"] = !v["sta"]["password"].isNull();
     sec["password_missing"] = (v["sta"]["password_set"] | false) && v["sta"]["password"].isNull();
     sec["hostname"] = v["hostname"];
+  } else if (!strcmp(s, "modbus")) {
+    sec["enabled"] = v["enabled"];
+    sec["port"] = v["port"];
+    sec["slots"] = v["slots"].size();
   } else if (!strcmp(s, "mqtt") || !strcmp(s, "mail")) {
     sec["enabled"] = v["enabled"];
     sec["host"] = v["host"];
@@ -1227,6 +1235,23 @@ bool applyLine(Ctx& c, char* line, size_t len) {
     const ota_online::Result r = ota_online::applySettings(v);
     if (r.code) notef(c, kSystem, true, "Online-Update: %s", r.message ? r.message : r.code);
     else outcome(c, kSystem);
+  } else if (!strcmp(s, "modbus")) {
+    // Slots only for measuring points that exist on this device.
+    JsonDocument m;
+    m.set(v);
+    JsonObject sl = m["slots"];
+    if (!sl.isNull()) {
+      JsonDocument keep;
+      JsonObject k = keep.to<JsonObject>();
+      for (JsonPair kv : sl) {
+        char pt[9];
+        if (scanner::metersPointKey(kv.key().c_str(), pt)) k[static_cast<const char*>(pt)] = kv.value();
+      }
+      m["slots"] = k;
+    }
+    const modbus::Result r = modbus::applyConfig(m.as<JsonObjectConst>());
+    if (r.code) notef(c, kModbus, true, "Modbus: %s", r.message ? r.message : r.code);
+    else outcome(c, kModbus);
   } else if (!strcmp(s, "mqtt")) {
     applyWithPassword<mqtt::Result>(c, kMqtt, v, [](JsonObjectConst a) { return mqtt::applyConfig(a); }, "MQTT");
   } else if (!strcmp(s, "mail")) {
@@ -1585,7 +1610,7 @@ uint32_t startRestore(JsonObjectConst in, Result& r) {
     return 0;
   }
   if (!in["sections"].is<JsonArrayConst>() || in["sections"].size() == 0) {
-    r = {"invalid_argument", "sections: list of meters, costs, network, mqtt, mail, display, radio, system, hardware, history"};
+    r = {"invalid_argument", "sections: list of meters, costs, network, mqtt, mail, modbus, display, radio, system, hardware, history"};
     return 0;
   }
   for (JsonVariantConst x : in["sections"].as<JsonArrayConst>()) {

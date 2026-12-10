@@ -12,6 +12,7 @@
 #include "board/power.h"
 #include "mail/mail_service.h"
 #include "mail/smtp_client.h"
+#include "modbus/modbus_server.h"
 #include "mqtt/mqtt_service.h"
 #include "scanner/discovery.h"
 #include "core/resource_plan.h"
@@ -178,6 +179,11 @@ void fillCapabilityFeatures(JsonObject f) {
     else feat(f, "home_assistant_discovery", "available");
   }
   feat(f, "mqtt_tls", "not_built", "MQTT über TLS ist in dieser Firmware nicht enthalten");
+  // ---- Modbus TCP (D68) ----
+  if (safe) feat(f, "modbus_tcp", "disabled", kSafeMode);
+  else if (!modbus::enabled()) feat(f, "modbus_tcp", "disabled", "Modbus TCP ist ausgeschaltet");
+  else if (!strcmp(modbus::stateString(), "error")) feat(f, "modbus_tcp", "error", "Port belegt oder zu wenig Speicher");
+  else feat(f, "modbus_tcp", "available");
 
   // ---- e-mail ----
   const bool tls_ok = MS_FEATURE_TLS && tlsFits();

@@ -11,7 +11,7 @@ Unter **System → Sicherung** lädt „Sicherung herunterladen“ alle Einstell
 | Eigene Zähler mit Namen, Zählerwechseln und Referenzablesungen | ✅ | ✅ |
 | Tarife und Abrechnungszeiträume | ✅ | ✅ |
 | WLAN und IP-Adresse, MQTT, E-Mail | ✅ ohne Passwörter | ✅ |
-| Display, LED, Funkprofil, Aufzeichnung, Pins des Boards | ✅ | ✅ |
+| Display, LED, Funkprofil, Aufzeichnung, Modbus TCP, Pins des Boards | ✅ | ✅ |
 | AES-Schlüssel der Zähler | ❌ | ✅ |
 | Verbrauchshistorie | auf Wunsch | auf Wunsch |
 

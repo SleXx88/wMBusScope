@@ -17,6 +17,7 @@
 #include "core/resource_plan.h"
 #include "display/oled.h"
 #include "board/status_led.h"
+#include "modbus/modbus_server.h"
 #include "mqtt/mqtt_service.h"
 #include "mail/mail_service.h"
 #include "storage/sd_log.h"
@@ -173,6 +174,7 @@ void setup() {
   core::authBegin();  // before WiFi: secrets need the bootloader RNG source
   net::begin(api::httpBegin);  // HTTP server starts once the TCP/IP stack is up
   mqtt::begin();               // waits for the WLAN station itself
+  modbus::begin();             // Modbus TCP (D68): task only when switched on
   display::begin();  // also without display: settings can be changed live
   storage::begin();  // SD card (own SPI bus), logging of own telegrams
   backup::begin();   // configuration backup (D65)

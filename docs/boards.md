@@ -39,7 +39,7 @@ Wer eines davon ausprobiert, hilft sehr mit einer kurzen Rückmeldung als [Issue
 
 ## Was geht auf welchem Board
 
-**Auf jedem Board:** Funkempfang C1 und T1, Dekodierung und AES-Entschlüsselung, eigene Zähler mit Zählerwechsel, Geräte in Reichweite, Weboberfläche, REST API und Kommandozeile, MQTT mit Home Assistant, E-Mail an einen Server im eigenen Netz, Kosten aus dem Tarif, Netzwerk mit Test und Rückfall, Update per Datei und Sicherung der Einstellungen.
+**Auf jedem Board:** Funkempfang C1 und T1, Dekodierung und AES-Entschlüsselung, eigene Zähler mit Zählerwechsel, Geräte in Reichweite, Weboberfläche, REST API und Kommandozeile, MQTT mit Home Assistant, Modbus TCP *(neu, ab der nächsten Version)*, E-Mail an einen Server im eigenen Netz, Kosten aus dem Tarif, Netzwerk mit Test und Rückfall, Update per Datei und Sicherung der Einstellungen.
 
 Den Rest entscheiden Arbeitsspeicher (PSRAM), Flash, SD Slot und die Bauteile auf der Platine. Reicht der Speicher für eine Funktion nicht, fällt nur diese Funktion weg, nicht das Board.
 

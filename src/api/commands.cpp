@@ -25,6 +25,7 @@
 #include "core/ota_online.h"
 #include "board/status_led.h"
 #include "mail/mail_service.h"
+#include "modbus/modbus_server.h"
 #include "mqtt/mqtt_service.h"
 #include "network/net_manager.h"
 #include "scanner/discovery.h"
@@ -1317,6 +1318,17 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     mqtt::fillStatus(data);
     return {};
   }
+  if (!strcmp(cmd, "modbus")) {
+    modbus::fillStatus(data);
+    return {};
+  }
+  if (!strcmp(cmd, "modbus_set")) {
+    if (app.safe_mode) return err("unavailable", "safe mode: Modbus is disabled");
+    const modbus::Result r = modbus::applyConfig(args);
+    if (r.code) return err(r.code, r.message);
+    modbus::fillStatus(data);
+    return {};
+  }
   // Configuration backup (D65): jobs; upload and download only over HTTP.
   if (!strcmp(cmd, "backup")) {
     backup::fillStatus(data);
@@ -1527,7 +1539,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     st["radio"] = scanner::radioTaskStackFree();
     st["processor"] = scanner::processorTaskStackFree();
     st["current"] = uxTaskGetStackHighWaterMark(nullptr);
-    for (const char* n : {"loopTask", "async_tcp", "serial_api", "ws_pub", "mqtt", "net", "oled", "tiT", "wifi"})
+    for (const char* n : {"loopTask", "async_tcp", "serial_api", "ws_pub", "mqtt", "modbus", "net", "oled", "tiT", "wifi"})
       if (TaskHandle_t h = xTaskGetHandle(n)) st[n] = uxTaskGetStackHighWaterMark(h);
     JsonObject ac = data["api"].to<JsonObject>();
     ac["http_requests"] = g_api_counters.http_requests;
@@ -1889,7 +1901,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
                           "health", "capabilities", "selftest", "logs", "network", "network_set", "network_confirm",
                           "network_rollback", "network_reset", "network_scan", "network_roaming_set", "network_roaming_check", "job", "storage", "auth_show",
                           "auth_rotate_token", "auth_rotate_ap_password", "access", "access_set", "devices",
-                          "devices_clear", "discovery_set", "mqtt", "mqtt_set", "mqtt_test", "display", "display_set",
+                          "devices_clear", "discovery_set", "mqtt", "mqtt_set", "mqtt_test", "modbus", "modbus_set", "display", "display_set",
                           "display_action", "display_scan", "led", "led_set", "led_action", "power", "hardware",
                           "hardware_set", "hardware_test", "hardware_discard", "hardware_reset", "hardware_sd_set",
                           "storage_set", "storage_action",

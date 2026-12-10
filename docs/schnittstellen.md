@@ -11,6 +11,7 @@ Alles, was die Weboberfläche kann, geht auch ohne sie: über die REST API, übe
 | USB | 115200 Baud, eine JSON-Zeile je Befehl | Einrichtung und Hilfe, wenn das Netzwerk nicht geht |
 | Kommandozeile | `tools/wmbusscope.py` | nutzt API oder USB |
 | MQTT | eigener Broker | siehe [Home Assistant](home-assistant.md) |
+| Modbus TCP | Port 502, nur lesend | Leittechnik und SPS, siehe [Modbus TCP](modbus.md) |
 
 ## REST API
 
@@ -28,6 +29,7 @@ python tools/wmbusscope.py --host 192.168.1.50 devices --medium water
 python tools/wmbusscope.py --host 192.168.1.50 telegrams --limit 10
 python tools/wmbusscope.py --port COM8 capture --duration 1800 --output captures/messung.jsonl
 python tools/wmbusscope.py analyze captures/messung.jsonl
+python tools/wmbusscope.py --host 192.168.1.50 modbus read --slot 1
 ```
 
 `python tools/wmbusscope.py --help` zeigt alle Befehle. Mit `--json` kommt die Ausgabe maschinenlesbar.

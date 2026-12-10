@@ -39,6 +39,7 @@ Nebenbei ist es ein Diagnosewerkzeug: Welche Geräte funken in Reichweite, in we
 | **Kosten** aus deinem Tarif, mit Prognose für das Abrechnungsjahr und Erstattung oder Nachzahlung | alle, je Tag nur mit Aufzeichnung |
 | **Geräte in Reichweite** mit Hersteller, Modell und Signal, 140 bekannte Gerätefamilien. Nur im Arbeitsspeicher | alle |
 | **Home Assistant** über MQTT Discovery, passend für das Energie-Dashboard | alle |
+| **Modbus TCP** für Gebäudeleittechnik und SPS: fester Registerblock je Messstelle mit Stand, Tagesverbrauch, Leistung, Temperaturen und Status, nur lesend *(neu, ab der nächsten Version)* | alle, Tagesverbrauch nur mit Aufzeichnung |
 | **E-Mail-Berichte** mit Verbrauch und Kosten, Warnungen bei Leck oder Funkstille | alle, TLS nicht überall |
 | **Weboberfläche** für PC und Handy, REST API, WebSocket und Kommandozeile | alle |
 | **Display** mit wählbaren Seiten, Status-LED, Akkuwerte | je nach Board |
@@ -107,6 +108,7 @@ Ausführlich: [Installation und Update](docs/installation.md) · [Einrichtung](d
 | [Zähler](docs/zaehler.md) | Verschlüsselung, Zählerwechsel, Referenzablesungen |
 | [Verbrauch und Kosten](docs/verbrauch-und-kosten.md) | Aufzeichnung, Tarife, Abrechnungsjahr |
 | [Home Assistant und MQTT](docs/home-assistant.md) | Einrichtung, Entitäten, Topics |
+| [Modbus TCP](docs/modbus.md) | Registerplan für Leittechnik und SPS |
 | [E-Mail-Berichte](docs/email.md) | Berichte und Warnungen |
 | [Sicherung und Umzug](docs/sicherung.md) | Einstellungen sichern, Wiederherstellung |
 | [Schnittstellen](docs/schnittstellen.md) | REST API, WebSocket, USB, Kommandozeile |

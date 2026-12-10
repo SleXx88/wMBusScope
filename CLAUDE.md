@@ -272,7 +272,7 @@ MeterScope/
   include/
   src/
     board/ radio/ wmbus/ scanner/ storage/
-    network/ api/ display/ mqtt/
+    network/ api/ display/ mqtt/ modbus/
     main.cpp
   data/                 # lokale Webassets für LittleFS
   web/                  # optionaler Quellcode/Build der WebApp
@@ -281,7 +281,7 @@ MeterScope/
   captures/             # lokale eigene Messungen, gitignored
   docs/                 # Nutzerdoku (Stand 10.12.2026, Index docs/README.md)
     README.md installation.md einrichtung.md boards.md eigenbau.md zaehler.md
-    verbrauch-und-kosten.md home-assistant.md email.md sicherung.md
+    verbrauch-und-kosten.md home-assistant.md modbus.md email.md sicherung.md
     schnittstellen.md entwickeln.md bilder.md
     HARDWARE.md NETWORK_RECOVERY.md GERAETE.md COMPATIBILITY.md TEST_CC1101.md
     openapi.yaml

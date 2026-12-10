@@ -1839,3 +1839,49 @@ Seite) – verworfen; Neuschreiben aller Tageswerte bei jedem Wechsel – unnöt
 stimmen. Versatz in Home Assistant über `total_increasing` mit Rücksprung – verworfen, weil HA einen Rücksprung als
 Zählerreset und damit als neuen Verbrauch wertet.
 
+
+## D68 – Modbus TCP für Gebäudeleittechnik, nur lesend (2026-12-10, Nutzeranforderung)
+
+**Anlass:** Die Werte der eigenen Zähler sollen auch in Gebäudeleittechnik ohne MQTT ankommen (DDC-Regler, SPS,
+z. B. Siemens Desigo PXC7). Vorgabe des Nutzers war ein beispielhafter Registerplan: Zählerstand, Tagesverbrauch,
+Momentanleistung, Vor- und Rücklauftemperatur als Float32 ab 30001, RSSI, Gerätestatus und Alter des Messwerts.
+BACnet/IP vielleicht später.
+
+**Entscheidung:**
+
+* **Ein Block je Messstelle.** Das Beispiel beschreibt einen Zähler, das Gerät hat bis zu 8. Jede Messstelle bekommt
+  einen Block aus 100 Registern, Messstelle 1 genau nach dem Beispiel (30001–30014), danach Erweiterungen ab 30015.
+  Die Zuordnung Block → Messstelle steht in NVS `ms_mb` unter der festen Kennung der Messstelle (D67). Löschen eines
+  anderen Zählers oder ein Zählerwechsel verschiebt nichts; die Leittechnik muss nie umkonfiguriert werden. Neue
+  Messstellen nehmen den ersten freien Block, von Hand umsortierbar. 16 Blöcke, damit Lücken nach dem Löschen nicht
+  stören. Unit-ID je Messstelle wurde verworfen: nicht jeder Client kann mehrere Unit-IDs an einer Adresse, Blöcke
+  kann jeder.
+* **Nur lesen.** Funktion 04 und 03 liefern dieselben Werte (viele Clients können nur 03). Schreiben, Coils und alles
+  andere: Ausnahme 01. Das passt zu „Funk nur RX“ und zu einem Protokoll ohne Anmeldung.
+* **Feste Einheiten in den Float-Registern** (kWh, kW, m³/h, °C, K, Volumen m³), damit die Leittechnik nicht je Zähler
+  umrechnen muss. MJ/GJ werden zu kWh. Die Einheit des Zählerstands steht in 30016.
+* **Zählerstand zusätzlich exakt** als Int32 mit Zehnerexponent: Float32 hat nur 24 Bit Mantisse, ein Wärmezähler mit
+  123.456,789 kWh verliert sonst Stellen.
+* **Keine 0 für fehlende Werte** (CLAUDE.md §11): Float32 NaN, Int16 −32768, UInt32 0xFFFFFFFF. Ein Wasserzähler hat
+  keine Temperatur, ein Zähler ohne Empfang keinen frischen Wert. Status-Bits sagen warum (aus Speicher, veraltet,
+  Schlüssel fehlt, nicht dekodierbar, Batterie, Zählerfehler, Tageswert unvollständig, Zählerwechsel).
+* **Tagesverbrauch** aus den aufgezeichneten Tageswerten, mit derselben Rechnung wie die Seite „Verbrauch“ (letzter
+  Stand des Vortags bis neuester Stand). Ohne Aufzeichnung oder Uhrzeit NaN. Eine eigene Mitternachtsrechnung im RAM
+  wurde verworfen: nach jedem Neustart falsch.
+* **Wortfolge einstellbar**, Standard höherwertiges Register zuerst. Ein Testwert 1234,5 im Systemblock (39017)
+  macht die Einstellung in der Leittechnik prüfbar.
+* **Sicherheit:** ab Werk aus; Liste erlaubter Clients (bis 4 Adressen/Netze); keine Verbindung über das offene
+  Einrichtungs-WLAN (wie die Weboberfläche); bis 4 Verbindungen, Trennen nach 120 s ohne Anfrage; nur eigene
+  Zähler (D10).
+* **Umsetzung:** eigene Implementierung (`src/modbus/`, rund 1.400 Zeilen mit Registerplan) statt einer Bibliothek: es braucht nur
+  drei Funktionen, und das Protokoll liegt so header-only und auf dem Gerät testbar vor (`test/test_modbus`).
+  lwIP-Sockets mit `select()` in einem Task auf Core 0, Priorität 1, Stack 6 KB (Dateizugriff für die Tageswerte). Der Task und seine Puffer (~5 KB
+  Heap) entstehen erst beim ersten Einschalten, ausgeschaltet kostet Modbus nur ~0,3 KB statischen RAM. Werte
+  werden einmal pro Sekunde aus dem Zähler-Snapshot berechnet, Tageswerte höchstens einmal pro Minute aus der
+  Aufzeichnung gelesen. Funk- und Prozessor-Task rufen das Modul nie auf.
+* **Für BACnet vorbereitet:** Die Werte einer Messstelle liegen normalisiert in `modbus::PointValues`, getrennt von der
+  Kodierung in Register. Ein späterer BACnet/IP-Server kann dieselben Werte als Objekte ausliefern.
+
+**Abgewogen:** eModbus/ModbusIP-Bibliotheken (mehr Code, eigener Task-/Speicherbedarf, Schreibfunktionen, die wir
+nicht wollen); ein Block für alle Zähler ohne Lücken (Adressen verschieben sich beim Löschen); Modbus RTU (keine
+RS-485-Hardware auf den Boards).

@@ -22,6 +22,7 @@ Ringpuffer (eigene Telegramme, Größe je nach RAM, Mutex, sequenzbasiert)
    ▼
 Verbraucher: serial_api-Task (Core 0, Prio 2) – Befehle, optionales Streaming
              HTTP-API, WebSocket, MQTT, OLED, Aufzeichnung, E-Mail
+             modbus-Task (Core 0, Prio 1, nur wenn eingeschaltet, D68)
 ```
 
 ### Zeitbudget (gemessen, nicht geschätzt)
@@ -108,6 +109,7 @@ Radio: `stopped`, `scanning`, `reconfiguring`, `error`.
 | `ms_sd` | SD-Aufzeichnung: an/aus, Rohdaten, Aufbewahrung | Speichern auf der SD-Seite |
 | `ms_mail` | E-Mail: Konfiguration `cfg` (Passwort write-only), Berichtsstand `st` (Bezugswerte, letzte Berichte) | Speichern; `st` einmal je gesendetem Bericht |
 | `ms_mqtt` | MQTT-Einstellungen (Passwort write-only), Liste angemeldeter Zähler `ann` | mqtt_set; `ann` nur bei Änderung der Menge |
+| `ms_mb` | Modbus TCP (D68): ein/aus, Port, Wortfolge, Verbindungen, Grenze „veraltet“, erlaubte Clients; `slots` = Kennung der Messstelle je Registerblock | modbus_set; `slots` nur, wenn eine Messstelle dazukommt oder wegfällt |
 
 Es gibt keine Schreibvorgänge pro Paket.
 

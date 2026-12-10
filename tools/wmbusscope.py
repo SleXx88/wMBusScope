@@ -24,6 +24,8 @@ import getpass
 import json
 import os
 import pathlib
+import socket
+import struct
 import sys
 import time
 import urllib.error
@@ -94,6 +96,7 @@ HTTP_ROUTES = {
     "ota_online_set": ("PUT", "/system/update/online"), "devices": ("GET", "/devices"), "devices_clear": ("DELETE", "/devices"),
     "discovery_set": ("PUT", "/discovery"), "access": ("GET", "/access"), "access_set": ("PUT", "/access"),
     "mqtt": ("GET", "/mqtt"), "mqtt_set": ("PUT", "/mqtt"), "mqtt_test": ("POST", "/mqtt/test"),
+    "modbus": ("GET", "/modbus"), "modbus_set": ("PUT", "/modbus"),
     "display": ("GET", "/display"), "display_set": ("PUT", "/display"),
     "display_action": ("POST", "/display/action"), "display_scan": ("POST", "/display/scan"),
     "hardware": ("GET", "/hardware"), "hardware_set": ("PUT", "/hardware"),
@@ -853,7 +856,8 @@ def cmd_update(args) -> int:
 
 
 # ---- configuration backup (D65) ----------------------------------------------------------
-BACKUP_SECTIONS = ["meters", "costs", "network", "mqtt", "mail", "display", "radio", "system", "hardware", "history"]
+BACKUP_SECTIONS = ["meters", "costs", "network", "mqtt", "mail", "modbus", "display", "radio", "system", "hardware",
+                   "history"]
 BACKUP_PASS_ENV = "WMBUSSCOPE_BACKUP_PASSPHRASE"
 
 
@@ -1071,6 +1075,120 @@ def cmd_mqtt(args) -> int:
         return EXIT_DEVICE
     finally:
         client.close()
+
+
+MODBUS_EXCEPTIONS = {1: "illegal function", 2: "illegal data address", 3: "illegal data value"}
+
+
+def modbus_read(host: str, port: int, address: int, count: int, unit: int = 1, function: int = 4,
+                timeout: float = 5.0) -> list[int]:
+    """Plain Modbus TCP read (function 03/04), no extra package needed."""
+    pdu = struct.pack(">BHH", function, address, count)
+    tid = int(time.monotonic() * 1000) & 0xFFFF
+    adu = struct.pack(">HHHB", tid, 0, len(pdu) + 1, unit) + pdu
+    try:
+        return _modbus_exchange(host, port, adu, tid, timeout)
+    except OSError as exc:  # refused, reset (address not allowed), timeout
+        raise TransportError(f"Modbus TCP {host}:{port}: {exc}") from exc
+
+
+def _modbus_exchange(host: str, port: int, adu: bytes, tid: int, timeout: float) -> list[int]:
+    with socket.create_connection((host, port), timeout=timeout) as s:
+        s.sendall(adu)
+        head = b""
+        while len(head) < 7:
+            chunk = s.recv(7 - len(head))
+            if not chunk:
+                raise TransportError("connection closed by the device")
+            head += chunk
+        rtid, proto, length, _ = struct.unpack(">HHHB", head)
+        body = b""
+        while len(body) < length - 1:
+            chunk = s.recv(length - 1 - len(body))
+            if not chunk:
+                raise TransportError("connection closed by the device")
+            body += chunk
+    if rtid != tid or proto != 0:
+        raise TransportError("unexpected Modbus response header")
+    if body[0] & 0x80:
+        code = body[1]
+        raise TransportError(f"Modbus exception {code}: {MODBUS_EXCEPTIONS.get(code, 'unknown')}")
+    n = body[1] // 2
+    return list(struct.unpack(">" + "H" * n, body[2:2 + 2 * n]))
+
+
+def _modbus_decode(regs: list[int], fields: list[dict], low_first: bool) -> dict:
+    out = {}
+    for f in fields:
+        o = f["offset"]
+        if o >= len(regs):
+            continue
+        t = f["type"]
+        if t.endswith("32"):
+            if o + 1 >= len(regs):
+                continue
+            hi, lo = (regs[o + 1], regs[o]) if low_first else (regs[o], regs[o + 1])
+            raw = struct.pack(">HH", hi, lo)
+            v = {"float32": ">f", "int32": ">i", "uint32": ">I"}[t]
+            val = struct.unpack(v, raw)[0]
+            if t == "float32":
+                val = None if val != val else round(val, 6)
+            elif t == "uint32" and val == 0xFFFFFFFF:
+                val = None
+        else:
+            val = regs[o]
+            if t == "int16":
+                val = val - 0x10000 if val & 0x8000 else val
+                if val == -32768:
+                    val = None
+        if f["key"] == "status":
+            val = f"0x{val:04X}"
+        out[f["key"]] = val
+    return out
+
+
+def cmd_modbus(args) -> int:
+    """Modbus TCP server (D68): status, settings, test read over Modbus TCP."""
+    if args.action == "status":
+        return device_call(args, "modbus")
+    if args.action == "set":
+        if not args.value:
+            print("set needs a JSON object, e.g. '{\"enabled\": true}'", file=sys.stderr)
+            return EXIT_USAGE
+        return device_call(args, "modbus_set", json.loads(args.value))
+    # read: over Modbus TCP itself
+    if not args.host:
+        print("read needs --host (the device's IP address or hostname)", file=sys.stderr)
+        return EXIT_USAGE
+    layout = None
+    word_low = args.word_order == "low_first"
+    if args.slot or args.system:
+        info = HttpClient(args.host, timeout=max(args.timeout, 5.0))
+        try:
+            r = info.request("modbus")
+        finally:
+            info.close()
+        if not r.get("ok"):
+            emit({"error": r.get("error")}, args.json)
+            return EXIT_DEVICE
+        layout = r["data"]["layout"]
+        if args.word_order is None:
+            word_low = r["data"].get("word_order") == "low_first"
+    if args.slot:
+        address, count, fields = (args.slot - 1) * layout["slot_stride"], 36, layout["point"]
+    elif args.system:
+        address, count, fields = layout["system_base"], 18, layout["system"]
+    else:
+        address = args.start - 30001 if args.start >= 30001 else args.start
+        count, fields = args.count, None
+    regs = modbus_read(args.host, args.mb_port, address, count, unit=args.unit,
+                       function=3 if args.holding else 4, timeout=max(args.timeout, 5.0))
+    res = {"register": 30001 + address if not args.holding else 40001 + address, "count": count, "raw": regs}
+    if fields:
+        res["values"] = _modbus_decode(regs, fields, word_low)
+        res["word_order"] = "low_first" if word_low else "high_first"
+    emit(res, args.json)
+    return EXIT_OK
 
 
 def cmd_network(args) -> int:
@@ -1320,6 +1438,19 @@ def main(argv=None) -> int:
     mq.add_argument("--discovery-prefix", help="default homeassistant")
     mq.add_argument("--raw", choices=["on", "off"], help="forward own raw telegrams")
 
+    mb = add("modbus", "Modbus TCP server: status, set '<json>', read (test read over Modbus TCP, needs --host)")
+    mb.add_argument("action", choices=["status", "set", "read"])
+    mb.add_argument("value", nargs="?", help="JSON for set, e.g. '{\"enabled\": true, \"allow\": \"192.168.1.20\"}'")
+    mb.add_argument("--slot", type=int, help="read: block of measuring point n (decoded)")
+    mb.add_argument("--system", action="store_true", help="read: system block (decoded)")
+    mb.add_argument("--start", type=int, default=30001, help="read: first register (30001.. or 0-based address)")
+    mb.add_argument("--count", type=int, default=14, help="read: number of registers (1..125)")
+    mb.add_argument("--unit", type=int, default=1, help="read: unit id")
+    mb.add_argument("--holding", action="store_true", help="read: function 03 instead of 04")
+    mb.add_argument("--mb-port", type=int, default=502, help="read: Modbus TCP port (default 502)")
+    mb.add_argument("--word-order", choices=["high_first", "low_first"],
+                    help="read: decoding of 32-bit values (default: as set on the device)")
+
     nw = add("network", "network status and transactional configuration")
     nw.add_argument("action", choices=["status", "scan", "set", "confirm", "rollback", "reset", "roaming"])
     nw.add_argument("--roam", choices=["on", "off", "check"], help="with action roaming: switch moving to a stronger access point on/off, or search now")
@@ -1419,6 +1550,8 @@ def main(argv=None) -> int:
             return cmd_hardware(args)
         if c == "mqtt":
             return cmd_mqtt(args)
+        if c == "modbus":
+            return cmd_modbus(args)
         if c == "sd":
             return cmd_sd(args)
         if c == "mail":

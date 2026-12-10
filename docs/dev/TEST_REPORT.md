@@ -2121,3 +2121,38 @@ Ablesungen dienten nur synthetische Zählernummern (99999901, 99999902, 99999903
 * Verschieben schon aufgezeichneter Tageswerte (`shiftDays`): Das Testgerät hat keine Tageswerte.
 * Weiterlaufender Zählerstand in Home Assistant über einen echten Wechsel.
 * Eigenbau- und T-Beam-Firmware auf Hardware.
+
+## 2026-12-10 – Modbus TCP (D68), Test-Heltec-V4
+
+* **Build:** alle 15 Umgebungen ok. Flash: T3 V1.6 95,0 % (vorher 93,6 %), T-Beam 97,5 %, Eigenbau ESP32 94,3 %,
+  Eigenbau ESP32-S3 98,1 %, Heltec V4 57,2 %. Statischer RAM auf dem V4 +0,3 KB; Task und Puffer entstehen erst beim
+  Einschalten.
+* **Gerätetest `test/test_modbus` (ESP32-S3):** 10/10 bestanden. MBAP-Länge und ungültige Kopfzeilen, Float32 in
+  beiden Wortfolgen (130,8 → 0x4302 0xCCCD), Funktion 03 gleich 04, freier Block (NaN, −32768, 0xFFFFFFFF, Status 0),
+  Bit „veraltet“, Ausnahmen 01/02/03, Systemblock mit Testwert 1234,5, Device Identification, Ganzzahl mit Exponent,
+  Einheiten (MJ → kWh, W → kW, m³/min → m³/h).
+* **Netz (eigener Python-Client, kein Fremdwerkzeug):**
+  * Block 1 und 2 der beiden eigenen Zähler automatisch belegt. Zählerstand, Ganzzahl mit Exponent −3, Einheit m³,
+    Zählernummer, Status 0x0003 (Stand aus dem Speicher, noch kein Telegramm seit dem Neustart), Alter aus der
+    gespeicherten Empfangszeit. Ohne Aufzeichnung ist der Tagesverbrauch NaN, Systemstatus Bit 2 aus.
+  * Systemblock: Version 1, 2 belegte Blöcke, Unix-Zeit, Firmware 1.0.0, Funk „Empfang“, Testwert 1234,5.
+  * Funktion 06, 16 und 01: Ausnahme 01. Adresse 1600: 02. Menge 126: 03. Menge 125: ok. Unit-ID 255 und Funktion 03:
+    ok. Anfrage in zwei TCP-Segmenten und zwei Anfragen in einem Segment: beide beantwortet. HTTP-Text auf Port 502:
+    Verbindung getrennt. Device Identification: `wMBusScope`, `heltec_v4_sx1262`, `1.0.0`.
+  * Höchstens 2 Verbindungen: die dritte wird getrennt. Erlaubte Clients `10.0.0.1`: Verbindung getrennt,
+    `192.168.1.0/24`: ok. Ungültige Liste und Port 80 werden mit 400 abgelehnt.
+  * Nach einem Neustart läuft der Server mit der gespeicherten Einstellung wieder an.
+* **Last (10 min):** eine Verbindung, 20 Anfragen/s abwechselnd 125 Register (Block 1–2) und 18 Register (System),
+  10.055 Anfragen, 0 Fehler, Antwortzeit Median 7,5 ms, P95 19,3 ms, max. 108 ms (WLAN). Funk im selben Zeitraum: 129
+  vollständige Frames, 3 eigene, FIFO-Überläufe 0, Queue-Verluste 0, Queue-Tiefe max. 1, IRQ-Latenz max. 29 µs, RX
+  wieder scharf nach max. 277 µs. Stack des Modbus-Tasks danach 1,3 KB frei von 4 KB; auf 6 KB erhöht (3,4 KB frei),
+  weil das Lesen der Tageswerte aus Dateien im Test nicht lief.
+* Danach Modbus auf dem Testgerät wieder ausgeschaltet.
+
+**Nicht geprüft:**
+* Tagesverbrauch und Vortag aus echten Tageswerten (auf dem Testgerät ist die Aufzeichnung aus).
+* Leistung, Temperaturen, Durchfluss: Die eigenen Zähler sind Wasserzähler ohne diese Werte.
+* Eine echte Leittechnik (z. B. Siemens Desigo PXC7) oder ein fremdes Modbus-Werkzeug.
+* Die Modbus-Seite der Weboberfläche im Browser (Freigabe des Browsers stand aus); die Syntax ist geprüft, die API
+  dahinter ja.
+* Boards ohne PSRAM (T3) mit eingeschaltetem Modbus.

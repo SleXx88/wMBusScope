@@ -18,6 +18,7 @@
 | [Zähler](zaehler.md) | unterstützte Zähler, Verschlüsselung, Zählerwechsel, Ablesungen |
 | [Verbrauch und Kosten](verbrauch-und-kosten.md) | Aufzeichnung, Tarife, Abrechnungsjahr |
 | [Home Assistant und MQTT](home-assistant.md) | Einrichtung, Entitäten, Topics |
+| [Modbus TCP](modbus.md) | Werte für Gebäudeleittechnik und SPS, Registerplan |
 | [E-Mail-Berichte](email.md) | Berichte und Warnungen per Mail |
 | [Sicherung und Umzug](sicherung.md) | Einstellungen sichern, auf ein anderes Board umziehen |
 | [Netzwerk und Wiederherstellung](NETWORK_RECOVERY.md) | wenn das Gerät nicht mehr erreichbar ist |
