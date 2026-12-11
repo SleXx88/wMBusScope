@@ -5,7 +5,7 @@ const API = '/api/v1';
 const S = {
   token: null, access: 'open', tokenAuth: true, ws: null, wsState: 'offline', wsRetry: 0, route: '', timers: [],
   status: null, telegrams: [], paused: false, uiDropped: 0, lastSeq: 0, bootId: null,
-  meters: [], devices: [], devSort: { key: 'last_seen_ms_ago', dir: 1 }, devFilter: { q: '', medium: '', own: '', man: '', enc: '', lvl: '' }, compat: { q: '', cls: '', lvl: '', off: 0 },
+  meters: [], devices: [], devSort: { key: 'rssi_dbm', dir: -1 }, devFilter: { q: '', medium: '', own: '', man: '', enc: '', lvl: '', rssi: '' }, devMeta: null, devScanMin: 30, compat: { q: '', cls: '', lvl: '', off: 0 },
   sort: { key: 'name', dir: 1 }, filter: { meter: '', mode: '', crc: '' },
 };
 const MAX_TELEGRAMS = 200;
@@ -559,7 +559,7 @@ async function refreshDashboard() {
   const warnText = {
     scan_stopped: 'Funkempfang ist gestoppt.', radio_queue_drops: 'Frames gingen in der internen Queue verloren.',
     fifo_overruns: 'FIFO-Überläufe im Funkchip aufgetreten.', mqtt_disconnected: 'MQTT ist aktiv, aber seit über 5 Minuten nicht mit dem Broker verbunden – Home Assistant erhält keine Werte.',
-    time_not_synced: 'Uhrzeit nicht synchronisiert (kein NTP) – Zeitangaben relativ zur Laufzeit.', low_heap: 'Wenig freier Arbeitsspeicher.',
+    time_not_synced: 'Uhrzeit nicht synchronisiert (kein NTP) – Zeitangaben relativ zur Laufzeit.', low_heap: 'Wenig freier Arbeitsspeicher.', low_stack: 'Ein Task hat kaum noch Stack frei (unter 768 Byte, Details unter System) – Absturzgefahr, bitte melden.',
     radio_not_configured: 'Noch kein Funkmodul eingerichtet.',
     radio_not_detected: 'Funkchip nicht erkannt.', radio_error: 'Funkchip im Fehlerzustand.',
   };
@@ -589,7 +589,7 @@ async function refreshDashboard() {
       <td>${esc(x.name || '–')}<span class="sub-line mono">${esc(x.id)}</span></td><td>${x.count || x.value != null || x.seeded_from_device_list ? valueCell(x) : '–'}</td>
       <td>${x.last_seen_ms_ago != null ? `vor <span data-seen="${now - x.last_seen_ms_ago}">${fmtMs(x.last_seen_ms_ago)}</span>` : '–'}</td><td class="hide-sm">${fmtNum(x.count)}</td>
       <td class="hide-sm">${fmtDbm(x.last_rssi_dbm)}</td></tr>`).join('')}</tbody></table>`;
-  try { const d = await api('GET', '/devices?limit=1'); const k = $('#k-dev'); if (k) k.textContent = d.enabled ? fmtNum(d.total) : 'aus'; } catch (e) { /* ignore */ }
+  try { const d = await api('GET', '/devices?limit=1'); const k = $('#k-dev'); if (k) k.textContent = d.recording && d.mode === 'scan' ? fmtNum(d.total) + ' · Suche' : d.total || d.recording ? fmtNum(d.total) : 'aus'; } catch (e) { /* ignore */ }
 }
 /* Scan part of the dashboard: from the full poll or from the WebSocket
    status event (every 2 s). */
@@ -698,7 +698,7 @@ async function renderMeters() {
     <div class="panel"><div class="panel-head"><h2>Eingetragene Zähler</h2><input id="m-search" type="search" placeholder="Name oder ID suchen…" style="max-width:220px" aria-label="Zähler suchen"></div>
       <div id="m-table" class="tablewrap"></div><p class="small muted" id="m-foreign"></p></div>
     <details class="panel fold" id="m-add"><summary><h2>Zähler hinzufügen</h2></summary>
-      <p class="small muted">Für eingetragene Zähler werden Telegramme gespeichert, Statistiken geführt und Rohdaten angezeigt. Alle übrigen Geräte stehen nur mit ihren Kopfdaten unter <a href="#/devices">Geräte in Reichweite</a> – dort lassen sie sich auch direkt übernehmen.</p>
+      <p class="small muted">Für eingetragene Zähler werden Telegramme gespeichert, Statistiken geführt und Rohdaten angezeigt. Andere Geräte wertet das Gerät nur während eines Suchlaufs unter <a href="#/devices">Geräte in Reichweite</a> aus – dort lassen sie sich auch direkt übernehmen.</p>
       <form id="addm" class="formgrid">
         <div><label for="m-id">Zählernummer / ID (8 Stellen)</label><input id="m-id" required pattern="[0-9A-Fa-f]{8}" maxlength="8" placeholder="z. B. 12345678"><div class="field-error" id="e-id"></div></div>
         <div><label for="m-man">Hersteller (optional, 3 Buchstaben)</label><input id="m-man" pattern="[A-Za-z]{3}" maxlength="3" placeholder="z. B. QDS"></div>
@@ -943,15 +943,16 @@ function drawPoint(p) {
 /* ---------- Devices in range ---------- */
 async function renderDevices() {
   $('#view').innerHTML = `
+    <div class="panel" id="dv-scan"><p class="muted">Lade…</p></div>
     <div class="panel"><div class="row">
       <input id="dv-q" type="search" placeholder="ID, Hersteller oder Modell…" style="max-width:240px" aria-label="Geräte suchen" value="${esc(S.devFilter.q)}">
       <select id="dv-medium" aria-label="Geräteklasse filtern" style="width:auto"><option value="">alle Gerätearten</option></select>
       <select id="dv-man" aria-label="Hersteller filtern" style="width:auto"><option value="">alle Hersteller</option></select>
+      <select id="dv-rssi" aria-label="Mindestempfang filtern" style="width:auto"><option value="">Empfang: alle</option><option value="-70">besser als −70 dBm</option><option value="-80">besser als −80 dBm</option><option value="-90">besser als −90 dBm</option></select>
       <select id="dv-enc" aria-label="Verschlüsselung filtern" style="width:auto"><option value="">Verschlüsselung: alle</option><option value="plain">unverschlüsselt</option><option value="enc">verschlüsselt</option><option value="unknown">unbekannt</option></select>
       <select id="dv-lvl" aria-label="Unterstützung filtern" style="width:auto"><option value="">Unterstützung: alle</option><option value="4">Decoder vorhanden (ab Stufe 4)</option><option value="3">Modell erkannt (ab Stufe 3)</option><option value="0">nicht identifiziert (Stufe 0–2)</option></select>
       <select id="dv-own" aria-label="Eigene filtern" style="width:auto"><option value="">alle Geräte</option><option value="own">nur eigene</option><option value="foreign">nur nicht eigene</option></select>
       <span style="flex:1"></span>
-      <label class="check" style="margin:0"><input type="checkbox" id="dv-en"> Geräte in Reichweite erfassen</label>
       <button id="dv-clear">Liste leeren…</button></div>
       <p class="small muted" id="dv-info"></p>
       <div id="dv-table" class="tablewrap"></div><div class="pager" id="dv-pager"></div></div>`;
@@ -961,40 +962,90 @@ async function renderDevices() {
   $('#dv-own').value = S.devFilter.own;
   $('#dv-own').onchange = () => { S.devFilter.own = $('#dv-own').value; refilter(); };
   $('#dv-medium').onchange = () => { S.devFilter.medium = $('#dv-medium').value; refilter(); };
-  ['man', 'enc', 'lvl'].forEach((k) => { const el = $('#dv-' + k); el.value = S.devFilter[k]; el.onchange = () => { S.devFilter[k] = el.value; refilter(); }; });
-  $('#dv-en').onchange = async () => {
-    try { await api('PUT', '/discovery', { enabled: $('#dv-en').checked }); loadDevices(); } catch (e) { toast('Fehler: ' + e.message); }
-  };
+  ['man', 'enc', 'lvl', 'rssi'].forEach((k) => { const el = $('#dv-' + k); el.value = S.devFilter[k]; el.onchange = () => { S.devFilter[k] = el.value; refilter(); }; });
   $('#dv-clear').onclick = async () => {
-    if (!await confirmDlg('Liste leeren', 'Alle Geräte aus der Liste entfernen? Eigene Zähler bleiben erhalten; die Liste füllt sich mit dem Empfang wieder.', 'Leeren')) return;
+    if (!await confirmDlg('Liste leeren', 'Alle Geräte aus der Liste entfernen? Eigene Zähler bleiben erhalten. Läuft kein Suchlauf, wird auch der Speicher der Liste freigegeben.', 'Leeren')) return;
     try { await api('DELETE', '/devices'); loadDevices(); } catch (e) { toast('Fehler: ' + e.message); }
   };
-  // Up to 24 requests per refresh: every 30 s and not in background tabs
-  // (the device has ~30 KB free RAM for all web clients together).
-  every(30000, () => { if (!document.hidden || !S.devices.length) return loadDevices(); });
+  // D69: the list is filled only during a device search. While one runs the
+  // page reloads every 10 s and counts down every second; otherwise it only
+  // loads once (the list does not change).
+  let tick = 0;
+  await loadDevices();
+  every(1000, () => {
+    const m = S.devMeta;
+    if (!m || !m.recording) return;
+    drawScan();
+    if (++tick % 10 === 0 || (m.mode === 'scan' && scanLeft() <= 0)) loadDevices();
+  });
 }
+const scanLeft = () => (S.devMeta && S.devMeta.mode === 'scan' ? Math.max(0, Math.round((S.devMeta._end - Date.now()) / 1000)) : 0);
+const fmtClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function drawScan() {
+  const el = $('#dv-scan'), m = S.devMeta;
+  if (!el || !m) return;
+  const n = S.devices.length;
+  const durSel = () => `<select id="dv-dur" aria-label="Dauer des Suchlaufs" style="width:auto">${[10, 30, 60, 120, 240].map((x) => `<option value="${x}"${x === S.devScanMin ? ' selected' : ''}>${x < 60 ? x + ' Minuten' : x / 60 + (x === 60 ? ' Stunde' : ' Stunden')}</option>`).join('')}</select>`;
+  let head, body, btns;
+  if (m.mode === 'scan' && m.recording) {
+    head = `Suchlauf läuft ${pill('noch ' + fmtClock(scanLeft()), 'ok')}`;
+    body = `${fmtNum(n)} Geräte gefunden, die stärksten stehen oben. Das Gerät wertet gerade die Telegramme aller Geräte in Reichweite aus (nur im RAM, nicht per MQTT oder in Logs).`;
+    btns = '<button id="dv-stop">Suchlauf beenden</button>';
+  } else if (m.mode === 'continuous') {
+    head = `Dauerhafte Erfassung ${pill('an', 'warn')}`;
+    body = 'Die Geräteliste wird ständig gefüllt (Experteneinstellung, bleibt nach einem Neustart an). Für die Suche nach eigenen Zählern reicht ein Suchlauf.';
+    btns = '<button id="dv-off">Ausschalten</button>';
+  } else {
+    head = 'Suchlauf nach Zählern';
+    body = (m.mode === 'scan' && n ? `Letzter Suchlauf (${fmtNum(Math.round(m.scan_duration_s / 60))} min) ist beendet, das Ergebnis bleibt bis zum Neustart oder „Liste leeren“ sichtbar. `
+      : 'Im Normalbetrieb wertet das Gerät nur eigene Zähler aus. ')
+      + 'Um weitere eigene Zähler zu finden, einen Suchlauf starten: Dann werden für die gewählte Zeit alle Geräte in Reichweite erfasst. C-Mode-Zähler senden meist alle 2 bis 8 Minuten, S-Mode-Zähler teils nur alle 4 Stunden.';
+    btns = `${durSel()}<button class="primary" id="dv-start">Suchlauf starten</button>`;
+  }
+  el.innerHTML = `<div class="panel-head"><h2>${head}</h2></div><p class="small">${body}</p>
+    <div class="row">${btns}<span style="flex:1"></span>
+    <label class="check small" style="margin:0" title="Liste ständig füllen, auch nach einem Neustart"><input type="checkbox" id="dv-cont"${m.mode === 'continuous' ? ' checked' : ''}> dauerhaft erfassen (Experten)</label></div>`;
+  const set = async (body) => {
+    try { S.devMeta = withEnd(await api('PUT', '/discovery', body)); if (body.mode === 'scan') { S.devices = []; } await loadDevices(); } catch (e) { toast('Fehler: ' + e.message); }
+  };
+  const dur = $('#dv-dur');
+  if (dur) dur.onchange = () => { S.devScanMin = +dur.value; };
+  if ($('#dv-start')) $('#dv-start').onclick = () => set({ mode: 'scan', minutes: S.devScanMin });
+  if ($('#dv-stop')) $('#dv-stop').onclick = () => set({ mode: 'off' });
+  if ($('#dv-off')) $('#dv-off').onclick = () => set({ mode: 'off' });
+  $('#dv-cont').onchange = () => set({ mode: $('#dv-cont').checked ? 'continuous' : 'off' });
+}
+const withEnd = (m) => { if (m && m.mode === 'scan') m._end = Date.now() + (m.scan_remaining_s || 0) * 1000; return m; };
 // Long lists (hundreds of devices in apartment buildings) in pages of 50 rows.
 const DEV_PAGE = 50;
+let devLoading = false;
 async function loadDevices() {
-  let all = [], off = 0, meta = null;
-  for (let i = 0; i < 25; i++) {
-    const r = await api('GET', `/devices?offset=${off}&limit=8`);
-    meta = r;
-    all = all.concat(r.devices);
-    off += r.devices.length;
-    if (!r.devices.length || off >= r.total) break;
-  }
-  S.devices = all;
+  if (devLoading) return;
+  devLoading = true;
+  try {
+    let all = [], off = 0, meta = null;
+    // The device caps the page size (8 without PSRAM, 50 with).
+    for (let i = 0; i < 130; i++) {
+      const r = await api('GET', `/devices?offset=${off}&limit=50`);
+      meta = r;
+      all = all.concat(r.devices);
+      off += r.devices.length;
+      if (!r.devices.length || off >= r.total) break;
+    }
+    S.devices = all;
+    S.devMeta = withEnd(meta);
+  } finally { devLoading = false; }
   if (!$('#dv-table')) return;
-  $('#dv-en').checked = meta.enabled;
-  $('#dv-info').textContent = meta.enabled
-    ? `${all.length} Geräte seit dem letzten Start (max. ${meta.capacity}${meta.evicted ? ', ' + meta.evicted + ' älteste verdrängt' : ''}). Nur im RAM, nach Neustart leer. Werte nur aus unverschlüsselten Telegrammen (letzter empfangener Stand).`
-    : 'Geräteliste ist ausgeschaltet – es werden nur eigene Zähler verarbeitet.';
+  const all = S.devices, meta = S.devMeta;
+  drawScan();
+  $('#dv-info').textContent = all.length
+    ? `${all.length} Geräte (max. ${meta.capacity}${meta.evicted ? ', ' + meta.evicted + ' älteste verdrängt' : ''}). Nur im RAM, nach Neustart leer. Werte nur aus unverschlüsselten Telegrammen (letzter empfangener Stand).`
+    : '';
   const sel = $('#dv-medium');
   const media = [...new Set(all.map((d) => d.device_class || d.device_type_name))].sort((a, b) => classDe(a).localeCompare(classDe(b)));
   const cur = S.devFilter.medium;
-  sel.innerHTML = '<option value="">alle Gerätearten</option>' + media.map((m) => `<option value="${esc(m)}">${esc(classDe(m))}</option>`).join('');
-  sel.value = media.includes(cur) ? cur : '';
+  sel.innerHTML = '<option value="">alle Gerätearten</option><option value="_meters">nur Zähler (ohne Rauchmelder, Repeater …)</option>' + media.map((m) => `<option value="${esc(m)}">${esc(classDe(m))}</option>`).join('');
+  sel.value = cur === '_meters' || media.includes(cur) ? cur : '';
   const ms = $('#dv-man');
   const mans = [...new Set(all.map((d) => d.manufacturer || d.manufacturer_code || '?'))].sort();
   const name = (c) => { const d = all.find((x) => (x.manufacturer || x.manufacturer_code) === c); return d && d.manufacturer_name ? `${c} – ${d.manufacturer_name}` : c; };
@@ -1002,6 +1053,9 @@ async function loadDevices() {
   ms.value = mans.includes(S.devFilter.man) ? S.devFilter.man : '';
   drawDevices();
 }
+// Device classes that measure consumption ("nur Zähler" filter, D69).
+const METER_CLASSES = new Set(['water', 'cold_water', 'warm_water', 'hot_water', 'dual_water', 'heat', 'heat_inlet', 'cooling_outlet', 'cooling_inlet',
+  'heat_cooling', 'gas', 'electricity', 'heat_cost_allocator', 'oil', 'steam', 'compressed_air', 'waste_water']);
 const MEDIUM_DE = { water: 'Wasser', cold_water: 'Kaltwasser', warm_water: 'Warmwasser', hot_water: 'Heißwasser', heat: 'Wärme', gas: 'Gas',
   electricity: 'Strom', heat_cost_allocator: 'Heizkostenverteiler', smoke_detector: 'Rauchmelder', room_sensor: 'Raumsensor', heat_inlet: 'Wärme (Vorlauf)',
   cooling_outlet: 'Kälte (Rücklauf)', cooling_inlet: 'Kälte (Vorlauf)', heat_cooling: 'Wärme/Kälte', oil: 'Öl', other: 'sonstiges', unknown: 'unbekannt',
@@ -1051,14 +1105,19 @@ function drawDevices() {
   const encOf = (d) => (d.encryption === 'none' || d.encryption === 'decrypted' || d.encryption === 'descrambled') ? 'plain'
     : (d.encryption === 'key_missing' || d.encryption === 'method_not_supported' || d.encryption === 'decryption_failed' || d.encryption === 'scrambled') ? 'enc' : 'unknown';
   const list = S.devices.filter((d) => (!q || [d.id, d.manufacturer, d.manufacturer_name, d.model, classDe(d.device_class)].join(' ').toLowerCase().includes(q))
-      && (!f.medium || (d.device_class || d.device_type_name) === f.medium)
+      && (!f.medium || (f.medium === '_meters' ? METER_CLASSES.has(d.device_class || d.device_type_name) : (d.device_class || d.device_type_name) === f.medium))
+      && (!f.rssi || (d.rssi_dbm != null && d.rssi_dbm > +f.rssi))
       && (!f.man || (d.manufacturer || d.manufacturer_code || '?') === f.man)
       && (!f.enc || encOf(d) === f.enc)
       && (f.lvl === '' || (f.lvl === '0' ? (d.support_level || 0) <= 2 : (d.support_level || 0) >= +f.lvl))
       && (!f.own || (f.own === 'own') === d.own))
     .sort((a, b) => ((a[k] ?? -Infinity) > (b[k] ?? -Infinity) ? dir : (a[k] ?? -Infinity) < (b[k] ?? -Infinity) ? -dir : 0));
   const pager = $('#dv-pager');
-  if (!list.length) { el.innerHTML = '<p class="muted">Keine passenden Geräte empfangen.</p>'; if (pager) pager.innerHTML = ''; return; }
+  if (!list.length) {
+    el.innerHTML = `<p class="muted">${S.devices.length ? 'Keine passenden Geräte.' : S.devMeta && S.devMeta.recording ? 'Noch keine Geräte empfangen – bitte warten.' : 'Liste leer. Oben einen Suchlauf starten.'}</p>`;
+    if (pager) pager.innerHTML = '';
+    return;
+  }
   const total = list.length;
   list.splice(S.devShow || DEV_PAGE);
   const h = (key, t, cls) => `<th class="sort ${cls || ''}" data-sort="${key}" tabindex="0">${t}${S.devSort.key === key ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
@@ -1074,7 +1133,8 @@ function drawDevices() {
     <td class="t-act">${d.own ? `<button class="small primary nowrap" data-edit="${esc(d.id)}" title="Eigener Zähler – umbenennen oder entfernen">✓ Eigener Zähler</button>`
       : `<button class="small nowrap" data-add="${esc(d.id)}" data-man="${esc(d.manufacturer || '')}" title="Zu eigenen Zählern hinzufügen" aria-label="Gerät ${esc(d.id)} zu eigenen Zählern hinzufügen">+ Eigener Zähler</button>`}</td></tr>`).join('')}</tbody></table>`;
   el.querySelectorAll('[data-sort]').forEach((th) => {
-    const go = () => { S.devSort = { key: th.dataset.sort, dir: S.devSort.key === th.dataset.sort ? -S.devSort.dir : 1 }; drawDevices(); };
+    // RSSI and count: strongest / most frequent first on the first click
+    const go = () => { const k2 = th.dataset.sort; S.devSort = { key: k2, dir: S.devSort.key === k2 ? -S.devSort.dir : (k2 === 'rssi_dbm' || k2 === 'count' ? -1 : 1) }; drawDevices(); };
     th.onclick = go;
     th.onkeydown = (e) => { if (e.key === 'Enter') go(); };
   });
@@ -2928,7 +2988,7 @@ const BK_SEC = [
   ['mail', 'E-Mail', 'Server, Absender, Empfänger, Berichte, Warnungen; Passwort nur verschlüsselt'],
   ['modbus', 'Modbus TCP', 'Ein/aus, Port, Wortfolge, erlaubte Clients, Registerblöcke der Messstellen'],
   ['display', 'Display und Status-LED', 'Seiten, Helligkeit, Abschaltung, Nachtmodus, LED-Signale'],
-  ['radio', 'Funk', 'gespeichertes Funkprofil, Autostart, Geräteliste ein/aus'],
+  ['radio', 'Funk', 'gespeichertes Funkprofil, Autostart, dauerhafte Geräteliste ein/aus'],
   ['system', 'Aufzeichnung und Update', 'Aufzeichnung, Rohdaten, Aufbewahrung, Online-Update'],
   ['hardware', 'Hardware', 'Pins von Display, Taste und LED, Verdrahtung von Eigenbau-Hardware: nur bei gleichem Board'],
   ['history', 'Verbrauchshistorie', 'Tageswerte der eigenen Zähler (Speichermedium nötig)'],
@@ -3267,7 +3327,7 @@ async function renderHelp() {
   $('#view').innerHTML = `<div class="panel"><div class="toc" role="navigation" aria-label="Inhalt der Hilfe">${HELP_TOC.map(([id, t]) => `<button type="button" data-to="${id}">${esc(t)}</button>`).join('')}</div>
       <p class="small muted" style="margin:8px 0 0">Version, Lizenz und verwendete Komponenten stehen unter <a href="#/info">Info</a>.</p></div>
   ${sec('h-start', 'Kurzstart', `<ol>
-    <li>Eigene Zählernummer unter „Eigene Zähler“ eintragen (8 Stellen vom Typenschild) – oder unter „Geräte in Reichweite“ den eigenen Zähler suchen und per Klick übernehmen.</li>
+    <li>Eigene Zählernummer unter „Eigene Zähler“ eintragen (8 Stellen vom Typenschild) – oder unter „Geräte in Reichweite“ einen Suchlauf starten, den eigenen Zähler suchen (stärkster Empfang steht oben) und per Klick übernehmen.</li>
     <li>Empfang läuft standardmäßig im Profil C1T1 (868,95 MHz). Die Antenne möglichst nahe am Zähler und nicht direkt an Metall platzieren.</li>
     <li>Telegramme kommen je nach Zählerkonfiguration selten (z. B. alle 7–8 Minuten). Ein kurzer Test ohne Treffer beweist nichts.</li>
     <li>Verschlüsselte Zähler brauchen den AES-Schlüssel vom Messdienstleister (siehe Verschlüsselung).</li></ol>`)}
@@ -3283,7 +3343,7 @@ async function renderHelp() {
     <dt>Dashboard</dt><dd>Funkstatus, Zähler eigener und aller Telegramme, Verlauf je eigenem Zähler, Warnungen</dd>
     <dt>Zähler und Verbrauch</dt><dd><b>Eigene Zähler:</b> Liste pflegen, Namen, AES-Schlüssel, letzter Stand, Messwerte; neue Zähler unter „Zähler hinzufügen“.
       <b>Verbrauch:</b> Tages- und Monatsverbrauch aus der Aufzeichnung. <b>Kosten:</b> Tarife eintragen, Kosten je Tag, Monat und Abrechnungsjahr.
-      <b>Geräte in Reichweite:</b> alle empfangenen wM-Bus-Geräte mit Kopfdaten, nur im Arbeitsspeicher; per Klick als eigenen Zähler übernehmen</dd>
+      <b>Geräte in Reichweite:</b> Suchlauf auf Anforderung (10 Minuten bis 4 Stunden): alle empfangenen wM-Bus-Geräte mit Kopfdaten, nach Empfangsstärke sortiert und filterbar, nur im Arbeitsspeicher; per Klick als eigenen Zähler übernehmen. Im Normalbetrieb wertet das Gerät nur eigene Zähler aus.</dd>
     <dt>Empfang</dt><dd><b>Live-Telegramme:</b> Telegramme eigener Zähler mit Rohdaten und Feldinterpretation; „Pause“ hält nur die Anzeige an, nicht den Empfang.
       <b>Empfangsanalyse:</b> Signalstärke, Sendeintervalle, CRC-Fehler und Verluste. <b>Funk:</b> Empfangsprofil und Expertenparameter; „Anwenden“ gilt bis zum Neustart, „Speichern“ dauerhaft</dd>
     <dt>Einstellungen</dt><dd>Netzwerk (WLAN, IP-Adresse, Geräte-WLAN, Mesh), MQTT / Home Assistant, E-Mail-Berichte, Display und LED, Aufzeichnung (SD-Karte oder interner Flash)</dd>
@@ -3338,7 +3398,7 @@ async function renderHelp() {
       <dt>1 s an / 1 s aus</dt><dd>Einrichtung über das Geräte-WLAN</dd><dt>2× pro Sekunde</dt><dd>Funkchip-Fehler</dd><dt>Dreifachblitz</dt><dd>abgesicherter Modus</dd><dt>4× pro Sekunde, 15 s</dt><dd>„Gerät finden“</dd></dl>
     <p class="small muted">Einstellungen unter „Display und LED“; dort und unter „System“ lässt sich das Gerät per Blinken wiederfinden.</p>`)}
   ${sec('h-trouble', 'Fehlersuche', `<dl class="kv hkv">
-    <dt>Kein Telegramm vom eigenen Zähler</dt><dd>Zählernummer prüfen (8 Stellen, führende Nullen). Unter „Geräte in Reichweite“ nachsehen, ob überhaupt etwas empfangen wird. Mindestens 20–30 Minuten warten. Sendet der Zähler nur im S-Mode, kann diese Firmware ihn noch nicht empfangen.</dd>
+    <dt>Kein Telegramm vom eigenen Zähler</dt><dd>Zählernummer prüfen (8 Stellen, führende Nullen). Unter „Geräte in Reichweite“ einen Suchlauf starten und nachsehen, ob überhaupt etwas empfangen wird. Mindestens 20–30 Minuten warten. Sendet der Zähler nur im S-Mode, kann diese Firmware ihn noch nicht empfangen.</dd>
     <dt>Viele CRC-Fehler, schwaches Signal</dt><dd>Antenne prüfen und anders platzieren, Abstand zu Metall, USB-Netzteil und WLAN-Router vergrößern. Das Profil C1T1 lassen, „breit“ macht schwachen Empfang eher schlechter.</dd>
     <dt>Eigener Zähler ganz nah, trotzdem fehlen Telegramme</dt><dd>Beim SX1276 kann „C1T1 breit“ helfen, siehe „Welches Profil?“. Auch etwas mehr Abstand oder eine andere Ausrichtung der Antenne kann helfen, ein sehr starkes Signal kann den Empfänger übersteuern.</dd>
     <dt>„Schlüssel nötig“</dt><dd>Der Zähler ist verschlüsselt; Schlüssel beim Messdienstleister oder Vermieter erfragen.</dd>
@@ -3372,7 +3432,7 @@ python tools/wmbusscope.py auth show --port COM7       # AP-Passwort anzeigen</p
     <p class="small muted">Nicht bestätigte Netzwerkänderungen werden nach Ablauf des Bestätigungsfensters und nach jedem Neustart automatisch zurückgenommen. Nur HTTP ohne TLS: ausschließlich in vertrauenswürdigen lokalen Netzen betreiben, kein Portforwarding.</p>`)}
   ${sec('h-boards', 'Unterstützte Boards', `<p>Alle Boards brauchen die 868-MHz-Ausführung. Fast alle haben das gleiche 0,96-Zoll-OLED (SSD1306, 128 × 64), beim LILYGO T-Beam ist es nur gesteckt oder fehlt. Im Alltag getestet: LILYGO T3 V1.6/V1.6.1 (SX1276) und Heltec WiFi LoRa 32 V4 (SX1262). Auf echter Hardware gestartet, Empfang noch nicht geprüft: TTGO LoRa32 V2.0.</p>
     <p>Gebaut, aber ohne Hardware geprüft: LILYGO T3 V1.3, T3 V1.6.1 mit TCXO, T3-S3 V1.x mit SX1262 oder SX1276, T-Beam V1.x mit SX1276 oder SX1262, TTGO LoRa32 V1.0, Heltec WiFi LoRa 32 V1, V2 und V3. Für jedes Board gibt es eine eigene Firmware-Datei; welches Profil läuft, steht unter <a href="#/info">Info</a>.</p>
-    <p><b>Wenig Speicher:</b> Empfang, eigene Zähler mit Zählerwechsel, Weboberfläche, API, MQTT, E-Mail, Kosten, Update per Datei und Sicherung gibt es auf allen Boards. Boards ohne PSRAM (T3 V1.x, TTGO LoRa32, Heltec V1–V3) haben eine kleinere Geräteliste (160 statt 1000) und weniger Telegramme im Arbeitsspeicher (24 statt 500); verschlüsselte E-Mail (TLS) und die Suche nach Updates durch das Gerät selbst gibt es dort nur, wenn nach dem Start genug Arbeitsspeicher frei ist, sonst sucht der Browser. Die Firmware für selbst gebaute Geräte mit klassischem ESP32 enthält gar kein TLS (der Flash reicht nicht): E-Mail nur unverschlüsselt an einen Server im eigenen Netz, Updates über den Browser. Aufzeichnung, Verbrauch und Kosten je Tag brauchen eine SD-Karte oder 8 MB Flash. Was dieses Gerät kann, steht unter <a href="#/system?tab=diag">System → Diagnose</a> bei „Funktionen dieser Firmware“. Die Tabelle für alle Boards steht in der Dokumentation unter <a href="https://github.com/SleXx88/wMBusScope/blob/main/docs/boards.md" target="_blank" rel="noopener">Boards</a>.</p>
+    <p><b>Wenig Speicher:</b> Empfang, eigene Zähler mit Zählerwechsel, Weboberfläche, API, MQTT, E-Mail, Kosten, Update per Datei und Sicherung gibt es auf allen Boards. Boards ohne PSRAM (T3 V1.x, TTGO LoRa32, Heltec V1–V3) haben eine kleinere Geräteliste beim Suchlauf (160 statt 1000; ihr Speicher wird nur während der Suche belegt) und weniger Telegramme im Arbeitsspeicher (24 statt 500); verschlüsselte E-Mail (TLS) und die Suche nach Updates durch das Gerät selbst gibt es dort nur, wenn nach dem Start genug Arbeitsspeicher frei ist, sonst sucht der Browser. Die Firmware für selbst gebaute Geräte mit klassischem ESP32 enthält gar kein TLS (der Flash reicht nicht): E-Mail nur unverschlüsselt an einen Server im eigenen Netz, Updates über den Browser. Aufzeichnung, Verbrauch und Kosten je Tag brauchen eine SD-Karte oder 8 MB Flash. Was dieses Gerät kann, steht unter <a href="#/system?tab=diag">System → Diagnose</a> bei „Funktionen dieser Firmware“. Die Tabelle für alle Boards steht in der Dokumentation unter <a href="https://github.com/SleXx88/wMBusScope/blob/main/docs/boards.md" target="_blank" rel="noopener">Boards</a>.</p>
     <p class="small muted">Nicht geeignet: Varianten mit SX1278 (433 MHz) oder SX1280 (2,4 GHz). Boards mit anderem oder ohne Display (z. B. Heltec Wireless Stick, T-Beam Supreme) haben kein Profil. Für selbst verdrahtete Geräte mit ESP32 oder ESP32-S3 und SX1276, SX1262 oder CC1101 gibt es eine eigene Firmware. Den CC1101 gibt es oft als günstiges Modul mit ungenauem Quarz. Die Firmware gleicht die Abweichung selbst aus, sie lernt sie nach jedem Neustart aus den ersten gültigen Telegrammen.</p>
     <p><b>Akku:</b> Der T-Beam hat einen Ladechip (AXP192 oder AXP2101). Er liefert Akkuspannung, Ladezustand, USB-Spannung und beim AXP192 auch den Strom, beim AXP2101 einen geschätzten Ladestand in Prozent. Beim T-Beam schaltet die Firmware das GPS ab, sie nutzt es nicht. LILYGO T3 V1.x, T3-S3 und Heltec V4 messen die Akkuspannung über einen Spannungsteiler, das ist auf etwa ±3 % genau. Eine Prozentangabe gibt es dort nicht. Die Werte stehen auf dem Dashboard, unter System und auf der Displayseite „Akku“.</p>`)}`;
   document.querySelectorAll('.toc [data-to]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });

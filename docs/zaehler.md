@@ -6,6 +6,19 @@
 
 Bis zu 8 Zähler kannst du als eigene eintragen. Nur für sie speichert wMBusScope Telegramme, Statistik und Verlauf. Eintragen geht über die achtstellige Nummer vom Typenschild oder per Klick in der Liste „Geräte in Reichweite“.
 
+## Suchlauf nach Zählern *(neu, ab der nächsten Version)*
+
+Im Normalbetrieb wertet wMBusScope nur die eigenen Zähler aus. Telegramme anderer Geräte werden gezählt und verworfen. Um einen Zähler zu finden, startest du unter „Geräte in Reichweite“ einen Suchlauf:
+
+| Einstellung | Bedeutung |
+|---|---|
+| Dauer | 10 Minuten bis 4 Stunden, Standard 30 Minuten. C-Mode-Zähler senden meist alle 2 bis 8 Minuten, S-Mode-Zähler teils nur alle 4 Stunden. |
+| Liste | Beginnt leer, stärkster Empfang steht oben. Filter nach Geräteart (auch „nur Zähler“), Hersteller, Mindestempfang, Verschlüsselung und Unterstützung. |
+| Nach dem Ende | Das Ergebnis bleibt bis zum Neustart oder „Liste leeren“ sichtbar. „Liste leeren“ gibt auch den Speicher wieder frei. |
+| dauerhaft erfassen | Expertenschalter: Die Liste wird ständig gefüllt, auch nach einem Neustart (so wie vor dieser Version). |
+
+Die Liste liegt nur im Arbeitsspeicher. Sie geht nie an MQTT, E-Mail, Modbus oder Logs. Kommandozeile: `wmbusscope.py devices --scan 30`, danach `wmbusscope.py devices`.
+
 Für jeden eigenen Zähler zeigt die Weboberfläche:
 
 * Zählerstand, Stichtags- und Monatswerte, sofern der Zähler sie sendet

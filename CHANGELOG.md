@@ -4,6 +4,19 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 
 ## Unveröffentlicht
 
+* Behoben: Absturz beim Öffnen der Seite „Kosten“, sobald ein Tarif eingetragen ist. Der Stack des Webserver-Tasks
+  (6 KB) lief über; nach drei Abstürzen in Folge ging das Gerät in den abgesicherten Modus und war im Netz nicht mehr
+  erreichbar. Die Tarif-Puffer liegen jetzt auf dem Heap statt auf dem Stack, der Webserver hat 10 KB Stack auf
+  ESP32-S3 und 8 KB auf klassischem ESP32. Neue Warnung `low_stack` im Health-Status, wenn ein Task unter 768 Byte
+  freien Stack fällt.
+* Geändert: Geräte in Reichweite nur noch per Suchlauf (D69). Im Normalbetrieb wertet das Gerät nur eigene Zähler aus,
+  andere Telegramme werden gezählt und verworfen. Unter „Geräte in Reichweite“ startet ein Suchlauf von 10 Minuten bis
+  4 Stunden mit leerer Liste; der stärkste Empfang steht oben, neue Filter „nur Zähler“ und Mindestempfang. Der Speicher
+  der Liste wird erst beim Suchlauf belegt (auf Boards ohne PSRAM 18 KB mehr frei im Normalbetrieb). Die Seite lädt die
+  Liste in Blöcken zu 50 statt 8 Geräten. Expertenschalter „dauerhaft erfassen“ für den bisherigen Betrieb. **Nach dem
+  Update ist die dauerhafte Liste aus**, auch wenn sie vorher an war; ältere Sicherungen schalten sie nicht wieder ein.
+  API `PUT /discovery` mit `mode` (`off|scan|continuous`) und `minutes`, `GET /devices` mit Suchlaufzustand; CLI
+  `devices --scan MIN | --stop | --continuous on|off`.
 * Neu: Modbus-TCP-Server für Gebäudeleittechnik, DDC-Regler und SPS (D68), Menü „Modbus TCP“, ab Werk aus. Nur
   lesend (Funktion 04 und 03, dieselben Werte; Schreibbefehle werden mit „illegal function“ abgelehnt), Port 502,
   jede Unit-ID. Jede Messstelle hat einen festen Block aus 100 Registern ab 30001 (Messstelle n ab 30001 + (n − 1) ×

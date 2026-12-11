@@ -514,7 +514,7 @@ void runExport(JsonObject res) {
   d["v"]["autostart"] = rs.autostart;
   w.emit(d);
   d["s"] = "discovery";
-  d["v"]["enabled"] = scanner::discoveryEnabled();
+  d["v"]["mode"] = scanner::discoveryContinuous() ? "continuous" : "off";  // a timed search is not saved (D69)
   w.emit(d);
   setPercent(15, 100);
 
@@ -1209,14 +1209,14 @@ bool applyLine(Ctx& c, char* line, size_t len) {
         note(c, kRadio, "Funkprofil gespeichert, gilt ab dem nächsten Neustart");
     }
   } else if (!strcmp(s, "discovery")) {
-    if (v["enabled"].is<bool>()) {
-      const bool on = v["enabled"];
-      Preferences p;
-      if (p.begin("ms_disc", false)) {
-        p.putBool("on", on);
-        p.end();
-      }
-      scanner::discoverySetEnabled(on);
+    // Only "mode" (D69). Files from before carry "enabled", which was on for
+    // almost everyone by default: ignored, the list stays on request.
+    const char* m = v["mode"] | "";
+    if (!strcmp(m, "continuous") || !strcmp(m, "off")) {
+      const bool cont = !strcmp(m, "continuous");
+      if (cont != scanner::discoveryContinuous() &&
+          !scanner::discoverySetMode(cont ? scanner::DiscoveryMode::Continuous : scanner::DiscoveryMode::Off))
+        note(c, kRadio, "Geräteliste: zu wenig Speicher", true);
     }
     outcome(c, kRadio);
   } else if (!strcmp(s, "display")) {

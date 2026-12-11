@@ -37,7 +37,7 @@ Nebenbei ist es ein Diagnosewerkzeug: Welche Geräte funken in Reichweite, in we
 | **Zählerwechsel ohne Bruch:** Der Stand läuft nach dem Tausch fortlaufend weiter, dazu Korrekturen und Referenzablesungen *(neu, ab der nächsten Version)* | alle |
 | **Verbrauch** je Tag, Monat und Jahr mit Diagrammen und Export | mit Aufzeichnung |
 | **Kosten** aus deinem Tarif, mit Prognose für das Abrechnungsjahr und Erstattung oder Nachzahlung | alle, je Tag nur mit Aufzeichnung |
-| **Geräte in Reichweite** mit Hersteller, Modell und Signal, 140 bekannte Gerätefamilien. Nur im Arbeitsspeicher | alle |
+| **Geräte in Reichweite** mit Hersteller, Modell und Signal, 140 bekannte Gerätefamilien. Suchlauf auf Anforderung, stärkster Empfang oben, nur im Arbeitsspeicher *(Suchlauf neu, ab der nächsten Version)* | alle |
 | **Home Assistant** über MQTT Discovery, passend für das Energie-Dashboard | alle |
 | **Modbus TCP** für Gebäudeleittechnik und SPS: fester Registerblock je Messstelle mit Stand, Tagesverbrauch, Leistung, Temperaturen und Status, nur lesend *(neu, ab der nächsten Version)* | alle, Tagesverbrauch nur mit Aufzeichnung |
 | **E-Mail-Berichte** mit Verbrauch und Kosten, Warnungen bei Leck oder Funkstille | alle, TLS nicht überall |
@@ -92,7 +92,7 @@ Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an.
 
 1. **Installieren:** Board per USB anschließen, die [Installationsseite](https://slexx88.github.io/wMBusScope/) in Chrome oder Edge öffnen, Board wählen, „Install wMBusScope“.
 2. **WLAN eintragen:** gleich auf der Installationsseite, oder später über das WLAN `wMBusScope-XXXX` des Geräts. Passwort und QR Code stehen auf dem Display.
-3. **Zähler eintragen:** in der Weboberfläche unter „Eigene Zähler“ die Nummer vom Typenschild, oder den Zähler unter „Geräte in Reichweite“ per Klick übernehmen.
+3. **Zähler eintragen:** in der Weboberfläche unter „Eigene Zähler“ die Nummer vom Typenschild, oder unter „Geräte in Reichweite“ einen Suchlauf starten und den Zähler per Klick übernehmen.
 
 Viele Wasserzähler senden nur alle paar Minuten. Ein paar Minuten ohne Empfang sind normal.
 
@@ -120,7 +120,7 @@ Ausführlich: [Installation und Update](docs/installation.md) · [Einrichtung](d
 Funkzähler sind auch aus den Nachbarwohnungen zu empfangen. Deshalb:
 
 * Telegramme, Statistik und Verlauf gibt es nur für Zähler, die du selbst eingetragen hast.
-* Die Liste der Geräte in Reichweite liegt nur im Arbeitsspeicher und ist nach einem Neustart leer. Sie geht nicht an MQTT, E-Mail oder Logs und lässt sich abschalten.
+* Andere Geräte in Reichweite wertet wMBusScope nur während eines Suchlaufs aus, den du selbst startest. Die Liste liegt nur im Arbeitsspeicher, ist nach einem Neustart leer und geht nicht an MQTT, E-Mail, Modbus oder Logs.
 * Fremde Zähler werden nicht entschlüsselt.
 
 In Deutschland verbietet § 5 TDDDG, Funkübertragungen abzuhören, die nicht für dich bestimmt sind, und ihren Inhalt weiterzugeben. Trag deshalb nur Zähler ein, deren Daten dir zustehen, in der Regel die deiner eigenen Wohnung.

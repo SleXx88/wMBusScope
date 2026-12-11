@@ -351,6 +351,22 @@ void fillIdentity(JsonObject o, uint16_t m, uint8_t version, uint8_t type, uint8
 
 // Encryption state (wmbus::Security): none | key_missing | decrypted |
 // decryption_failed | method_not_supported | unknown | scrambled | descrambled.
+// Device search state (D69), in GET /devices and PUT /discovery.
+void fillDiscovery(JsonObject o) {
+  const scanner::DiscoveryStatus st = scanner::discoveryStatus();
+  o["mode"] = scanner::toString(st.mode);
+  o["recording"] = st.recording;
+  o["enabled"] = st.recording;  // before D69
+  o["persistent"] = st.mode == scanner::DiscoveryMode::Continuous;
+  if (st.mode == scanner::DiscoveryMode::Scan) {
+    o["scan_duration_s"] = st.scan_duration_s;
+    o["scan_remaining_s"] = st.scan_remaining_s;
+    o["scan_age_s"] = st.scan_age_s;
+  }
+  o["capacity"] = scanner::discoveryCapacity();
+  o["allocated"] = st.allocated;
+}
+
 void fillSecurity(JsonObject o, uint8_t sec) {
   o["encryption"] = wmbus::toString(static_cast<wmbus::Security>(sec));
 }
@@ -894,10 +910,9 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     uint32_t evicted = 0;
     const size_t nm = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
     const uint32_t now = nowMs();
-    data["enabled"] = scanner::discoveryEnabled();
-    data["capacity"] = scanner::discoveryCapacity();
+    fillDiscovery(data);
     data["evicted"] = evicted;
-    data["note"] = "RAM only, cleared at reboot; values only from unencrypted telegrams";
+    data["note"] = "RAM only, cleared at reboot; filled only during a device search (D69); values only from unencrypted telegrams";
     // Paginated: a full table as one JSON document would not fit the heap.
     const uint32_t offset = args["offset"] | 0u;
     // Without PSRAM 8 per page keeps the JSON around 4-5 KB: with the
@@ -1135,17 +1150,32 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
   if (!strcmp(cmd, "devices_clear")) {
     scanner::discoveryClear();
     data["cleared"] = true;
+    fillDiscovery(data);
     return {};
   }
   if (!strcmp(cmd, "discovery_set")) {
-    if (!args["enabled"].is<bool>()) return err("invalid_argument", "enabled must be true|false");
-    const bool on = args["enabled"];
-    Preferences p;
-    if (!p.begin("ms_disc", false)) return err("storage_error", "NVS open failed");
-    p.putBool("on", on);
-    p.end();
-    scanner::discoverySetEnabled(on);
-    data["enabled"] = on;
+    // D69: {"mode":"scan","minutes":30} | {"mode":"continuous"} | {"mode":"off"};
+    // {"enabled":true|false} (before D69) means continuous|off.
+    scanner::DiscoveryMode m;
+    uint32_t minutes = 0;
+    const char* ms = args["mode"] | "";
+    if (*ms) {
+      if (!strcmp(ms, "off")) m = scanner::DiscoveryMode::Off;
+      else if (!strcmp(ms, "continuous")) m = scanner::DiscoveryMode::Continuous;
+      else if (!strcmp(ms, "scan")) m = scanner::DiscoveryMode::Scan;
+      else return err("invalid_argument", "mode must be off|scan|continuous");
+    } else if (args["enabled"].is<bool>()) {
+      m = args["enabled"].as<bool>() ? scanner::DiscoveryMode::Continuous : scanner::DiscoveryMode::Off;
+    } else {
+      return err("invalid_argument", "mode (off|scan|continuous) required");
+    }
+    if (m == scanner::DiscoveryMode::Scan) {
+      minutes = args["minutes"] | 30u;
+      if (minutes < 1 || minutes > 240) return err("invalid_argument", "minutes: 1..240");
+    }
+    if (!scanner::discoverySetMode(m, minutes * 60UL))
+      return err("low_memory", "not enough memory for the device list, retry");
+    fillDiscovery(data);
     return {};
   }
   if (!strcmp(cmd, "health")) {
@@ -1168,6 +1198,23 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     if (mqtt::disconnectedForMs() >= 5UL * 60UL * 1000UL) w.add("mqtt_disconnected");
     if (!net::timeSynced()) w.add("time_not_synced");
     if (ESP.getMinFreeHeap() < 30000) w.add("low_heap");
+    // Stack reserve: a task below 768 bytes free is close to an overflow
+    // (async_tcp crashed on /costs with 6 KB, 2026-12-11).
+    {
+      JsonArray ls;
+      auto check = [&](const char* name, uint32_t free_bytes) {
+        if (free_bytes == 0 || free_bytes >= 768) return;
+        if (ls.isNull()) {
+          w.add("low_stack");
+          ls = data["low_stack_tasks"].to<JsonArray>();
+        }
+        ls.add(name);
+      };
+      check("radio", scanner::radioTaskStackFree());
+      check("processor", scanner::processorTaskStackFree());
+      for (const char* n : {"loopTask", "async_tcp", "serial_api", "ws_pub", "mqtt", "modbus", "net", "oled", "tiT", "wifi"})
+        if (TaskHandle_t h = xTaskGetHandle(n)) check(n, uxTaskGetStackHighWaterMark(h));
+    }
     data["status"] = e.size() ? "error" : (w.size() ? "degraded" : "ok");
     return {};
   }

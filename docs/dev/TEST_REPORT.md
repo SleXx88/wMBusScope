@@ -2156,3 +2156,65 @@ Ablesungen dienten nur synthetische Zählernummern (99999901, 99999902, 99999903
 * Die Modbus-Seite der Weboberfläche im Browser (Freigabe des Browsers stand aus); die Syntax ist geprüft, die API
   dahinter ja.
 * Boards ohne PSRAM (T3) mit eingeschaltetem Modbus.
+
+## 2026-12-11 – Absturz auf der Kostenseite und Suchlauf auf Anforderung (D69)
+
+**Befund am Hauptgerät (Heltec V4, Stand `c2e9530`):** Nach etwa 16 h Laufzeit meldete die Weboberfläche auf „Kosten“
+und „Geräte in Reichweite“ „nicht erreichbar“, danach war das Gerät im Netz weg. Über USB: `reset_reason panic`,
+abgesicherter Modus nach drei Abstürzen in Folge (Funk lief, Netz und Web aus). Nach einem Neustart über USB ließ
+sich der Absturz mit `GET /costs` zweimal hintereinander auslösen, ebenso auf dem Test-V4. Mitschnitt über USB:
+`Stack canary watchpoint triggered (async_tcp)`. Backtrace, aufgelöst mit einem Build desselben Stands:
+`ApiHandler::handleRequest` → `api::dispatch` → `costs::fill` → `costs::summarize` → `loadTariff` →
+`Preferences::isKey` → NVS → Flash-Lesen.
+
+| Funktion | Stackrahmen `c2e9530` | in 1.0.0 |
+|---|---:|---:|
+| `handleRequest` | 576 B | 304 B |
+| `api::dispatch` | 1.152 B | 1.024 B |
+| `costs::fill` (701-B-Puffer) | 928 B | 928 B |
+| `costs::summarize` | 272 B | 272 B |
+| `loadTariff` (701-B-Puffer) | 912 B | 912 B |
+
+Der Webserver-Task hatte 6 KB Stack. Mit Sicherung (D65) und Messstelle (D67) wuchsen `handleRequest` und `dispatch`
+um 400 B, damit reichte es nicht mehr. Die veröffentlichte 1.0.0 ist auf Hardware nicht nachgeprüft. Die drei Abstürze
+lagen je innerhalb einer Minute nach dem Neustart: Der Browser lud die Kostenseite wieder. Die Seite „Geräte in
+Reichweite“ war nicht beteiligt (145 Geräte in 19 Anfragen, 0,7 s).
+
+**Fix:** Tarif-Puffer auf dem Heap; Stack des Webservers 10 KB auf ESP32-S3, 8 KB auf klassischem ESP32; Warnung
+`low_stack` im Health-Status unter 768 B; Programmgröße für `/system` und `/diagnostics` nur einmal je Start
+ermitteln (vorher zwei SHA-256-Prüfungen des ganzen Images je Aufruf, 583 ms auf dem T3, jetzt 44 ms).
+
+| Prüfung | Test-V4 | T3 V1.6 |
+|---|---|---|
+| Alle API-Seiten einzeln, kleinster freier Stack des Webservers | 4.992 B von 10.240 | 3.404 B von 8.192 |
+| `/costs` 50 × hintereinander, mit Tarif | ✅ 0 Fehler, kein Neustart | ✅ 0 Fehler, kein Neustart (synthetischer Zähler 99999901 mit Tarif, danach entfernt) |
+| Health nach dem Test | ok, keine Warnung | ok, keine Warnung |
+
+**Suchlauf (D69), Test-V4:**
+* Ohne Suchlauf: Liste leer, kein Speicher belegt, fremde Telegramme nur gezählt (`foreign_frames` +100 in 60 s),
+  `values_decoded` steigt nur mit eigenen Telegrammen.
+* Suchlauf 2 min: nach 60 s 125 Geräte, stärkstes −24 dBm, Restzeit 60 s. Stopp: Liste bleibt (125, nach 20 s
+  unverändert). Leeren: Speicher frei. Suchlauf 1 min läuft von selbst aus, Liste bleibt.
+* Ungültige Dauer und Betriebsart: 400. Alter Schalter `enabled: true|false` ergibt `continuous|off`.
+* Funk währenddessen: Queue-Verluste 0, FIFO-Überläufe 0.
+
+**Weboberfläche (Edge headless über Playwright, Test-V4):**
+* Laufender Suchlauf: Überschrift mit Countdown, der weiterzählt; 271 Geräte, die ersten 15 nach RSSI absteigend
+  (−8 bis −38,5 dBm).
+* Filter „nur Zähler“: 42 von 271, nur Wasser-, Kaltwasser-, Warmwasser-, Wärmezähler und Heizkostenverteiler.
+  Zusätzlich „besser als −80 dBm“: 38, schwächster −78 dBm.
+* „Suchlauf beenden“: Liste bleibt, Startknopf erscheint. Neuer Suchlauf 10 min: Liste leer mit „Noch keine Geräte
+  empfangen – bitte warten“, nach 12 s 28 Geräte.
+* Dashboard-Kachel „32 · Suche“. Kostenseite mit zwei Tarifen lädt, Gerät bleibt erreichbar. Keine Fehler in der
+  Konsole. Screenshots danach gelöscht (fremde Kennungen).
+
+**Suchlauf, T3 V1.6 (ohne PSRAM):**
+* Freier Byte-Heap, Tiefststand seit dem Start: ohne Suchlauf 41–44 KB, im Suchlauf ohne Anfragen 25,7 KB (Liste
+  160 Geräte, 17,9 KB).
+* Liste seitenweise in schneller Folge geladen (10 Runden mit je 8 Anfragen plus Status, Diagnose, System, Health,
+  Zähler): keine Fehlerantwort, aber kurze Einbrüche bis 2,7 KB (Heap-Aufzeichnung: jeweils bei `/devices`, unter
+  100 ms). Das Abfragemuster ist dasselbe wie in 1.0.0, nur lag die Liste dort dauerhaft im Speicher.
+
+**Nicht geprüft:**
+* Kostenseite mit Tageswerten von einer SD-Karte auf dem T3 (keine Karte eingelegt).
+* Das Hauptgerät mit dem Fix (nicht geflasht).

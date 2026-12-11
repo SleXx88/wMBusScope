@@ -40,7 +40,7 @@ Wenn gar nichts mehr geht: [Netzwerk, Sicherheit und Wiederherstellung](NETWORK_
 
 ## Eigenen Zähler eintragen
 
-Unter „Eigene Zähler“ die achtstellige Nummer vom Typenschild eintragen. Oder unter „Geräte in Reichweite“ den eigenen Zähler suchen und mit „+ Eigener Zähler“ übernehmen.
+Unter „Eigene Zähler“ die achtstellige Nummer vom Typenschild eintragen. Oder unter „Geräte in Reichweite“ einen Suchlauf starten (30 Minuten reichen meist), den eigenen Zähler suchen und mit „+ Eigener Zähler“ übernehmen. Der stärkste Empfang steht oben, das ist oft der Zähler, der am nächsten am Gerät hängt.
 
 Viele Wasserzähler senden nur alle paar Minuten, ein QUNDIS Q water 5.5 zum Beispiel etwa alle 7,5 Minuten. Ein paar Minuten ohne Empfang sind also normal.
 

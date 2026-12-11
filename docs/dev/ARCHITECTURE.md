@@ -109,6 +109,7 @@ Radio: `stopped`, `scanning`, `reconfiguring`, `error`.
 | `ms_sd` | SD-Aufzeichnung: an/aus, Rohdaten, Aufbewahrung | Speichern auf der SD-Seite |
 | `ms_mail` | E-Mail: Konfiguration `cfg` (Passwort write-only), Berichtsstand `st` (Bezugswerte, letzte Berichte) | Speichern; `st` einmal je gesendetem Bericht |
 | `ms_mqtt` | MQTT-Einstellungen (Passwort write-only), Liste angemeldeter Zähler `ann` | mqtt_set; `ann` nur bei Änderung der Menge |
+| `ms_disc` | Geräteliste dauerhaft (`mode` 2) oder nur per Suchlauf (0, Standard, D69); der Schlüssel `on` von vor D69 wird gelöscht | Umschalten „dauerhaft erfassen“, nur bei Änderung |
 | `ms_mb` | Modbus TCP (D68): ein/aus, Port, Wortfolge, Verbindungen, Grenze „veraltet“, erlaubte Clients; `slots` = Kennung der Messstelle je Registerblock | modbus_set; `slots` nur, wenn eine Messstelle dazukommt oder wegfällt |
 
 Es gibt keine Schreibvorgänge pro Paket.

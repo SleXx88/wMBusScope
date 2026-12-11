@@ -124,16 +124,7 @@ void setup() {
   ota::begin();  // new firmware after an update: confirm later or roll back
   ota_online::begin();
   scanner::metersBegin();
-  scanner::discoveryBegin();
-  {
-    Preferences p;
-    bool disc_on = true;  // default: list devices in range (user decision D10)
-    if (p.begin("ms_disc", true)) {
-      disc_on = p.getBool("on", true);
-      p.end();
-    }
-    scanner::discoverySetEnabled(disc_on);
-  }
+  scanner::discoveryBegin();  // device search only on request (D69)
   scanner::storeBegin();
   api::commandsBegin();  // API page buffers (memory plan)
   QueueHandle_t rxq = scanner::createRxQueue();

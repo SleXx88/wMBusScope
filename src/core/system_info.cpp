@@ -86,8 +86,15 @@ void fillSystem(JsonObject o) {
   mem["heap_8bit_free"] = heap_caps_get_free_size(MALLOC_CAP_8BIT);
   mem["heap_8bit_max_block"] = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
   mem["heap_8bit_min_free"] = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
-  mem["sketch_size"] = ESP.getSketchSize();
-  mem["sketch_free"] = ESP.getFreeSketchSpace();
+  // Both run esp_image_verify() over the whole image (SHA-256 of ~1.8 MB,
+  // 300 ms each on a classic ESP32): once per boot is enough (2026-12-11).
+  static uint32_t sketch_size = 0, sketch_free = 0;
+  if (!sketch_size) {
+    sketch_free = ESP.getFreeSketchSpace();
+    sketch_size = ESP.getSketchSize();
+  }
+  mem["sketch_size"] = sketch_size;
+  mem["sketch_free"] = sketch_free;
 }
 
 void captureInventory(HwInventory& inv) {

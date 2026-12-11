@@ -830,16 +830,16 @@ paths:
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /devices:
     get:
-      summary: "Devices in range: header metadata, reception statistics and identification (manufacturer_name, medium, device_class, model, family, model_certainty, identity_from_tpl, driver, support_level, encryption, meter_status). RAM only, paginated. Foreign telegrams are never decrypted. encryption: none | key_missing | decrypted | decryption_failed | method_not_supported | unknown | scrambled (Diehl IZAR PRIOS, values only for own meters) | descrambled (own IZAR meter, D61); value_status own_meter_only for foreign IZAR devices."
+      summary: "Devices in range: header metadata, reception statistics and identification (manufacturer_name, medium, device_class, model, family, model_certainty, identity_from_tpl, driver, support_level, encryption, meter_status). RAM only, paginated. Filled only during a device search (D69): mode off | scan | continuous, recording, scan_duration_s, scan_remaining_s, scan_age_s, persistent, capacity, allocated; enabled (= recording, before D69). Foreign telegrams are never decrypted. encryption: none | key_missing | decrypted | decryption_failed | method_not_supported | unknown | scrambled (Diehl IZAR PRIOS, values only for own meters) | descrambled (own IZAR meter, D61); value_status own_meter_only for foreign IZAR devices."
       parameters:
         - {name: offset, in: query, schema: {type: integer, default: 0}}
-        - {name: limit, in: query, schema: {type: integer, default: 8, maximum: 8}}
+        - {name: limit, in: query, description: "capped by the device (8 without PSRAM, 50 with)", schema: {type: integer, default: 8, maximum: 100}}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
-    delete: {summary: "Clear the device list", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    delete: {summary: "Clear the device list; outside a device search its memory is freed", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /discovery:
     put:
-      summary: "Enable/disable the device list (persisted)"
-      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}}}}
+      summary: "Device search (D69): mode scan starts a timed search with an empty list (minutes 1..240, default 30, not persisted); continuous records permanently (persisted); off stops recording and keeps the list. enabled true|false (before D69) = continuous|off. Answers with the search state as in GET /devices."
+      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {mode: {type: string, enum: [off, scan, continuous]}, minutes: {type: integer, minimum: 1, maximum: 240}, enabled: {type: boolean, deprecated: true}}}}}}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /openapi.json:
     get: {summary: "This document – no authentication", security: [], responses: {'200': {description: OpenAPI document}}}

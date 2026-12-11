@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include <math.h>
 #include <new>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../network/net_manager.h"
@@ -14,6 +15,17 @@ namespace {
 
 constexpr const char* kNs = "ms_cost";
 constexpr const char* kGlobalKey = "_g";
+
+// Tariff JSON buffer on the heap, not on the stack: /costs runs in the web
+// server task (async_tcp), and two of these 701-byte buffers on its stack
+// overflowed it (crash 2026-12-11, docs/dev/TEST_REPORT.md).
+struct JsonBuf {
+  char* p = static_cast<char*>(malloc(kMaxJson + 1));
+  JsonBuf() { if (p) p[0] = 0; }
+  ~JsonBuf() { free(p); }
+  JsonBuf(const JsonBuf&) = delete;
+  JsonBuf& operator=(const JsonBuf&) = delete;
+};
 
 bool validCurrency(const char* c) {
   if (!c || strlen(c) != 3) return false;
@@ -83,12 +95,12 @@ bool loadTariff(const char* id, Tariff& t, char cur[4]) {
   currency(cur);
   Preferences p;
   if (!p.begin(kNs, true)) return false;
-  char buf[kMaxJson + 1] = {0};
-  const size_t len = p.isKey(id) ? p.getString(id, buf, sizeof(buf)) : 0;
+  JsonBuf buf;
+  const size_t len = buf.p && p.isKey(id) ? p.getString(id, buf.p, kMaxJson + 1) : 0;
   p.end();
   if (!len) return false;
   JsonDocument d;
-  if (deserializeJson(d, buf) != DeserializationError::Ok) return false;
+  if (deserializeJson(d, buf.p) != DeserializationError::Ok) return false;
   t.enabled = d["enabled"] | true;
   for (JsonObjectConst x : d["tariffs"].as<JsonArrayConst>()) {
     if (t.n == kMaxTariffs) break;
@@ -140,13 +152,13 @@ void fill(JsonObject o, const char (*ids)[9], const char (*keys)[9], const doubl
   JsonObject m = o["meters"].to<JsonObject>();
   Preferences p;
   if (!p.begin(kNs, true)) return;  // namespace not created yet: no tariffs
-  char buf[kMaxJson + 1];
-  for (size_t i = 0; i < n; ++i) {
+  JsonBuf buf;
+  for (size_t i = 0; buf.p && i < n; ++i) {
     if (!p.isKey(keys[i])) continue;
-    const size_t len = p.getString(keys[i], buf, sizeof(buf));
+    const size_t len = p.getString(keys[i], buf.p, kMaxJson + 1);
     if (!len) continue;
     JsonDocument d;
-    if (deserializeJson(d, buf) != DeserializationError::Ok || !d.is<JsonObject>()) continue;
+    if (deserializeJson(d, buf.p) != DeserializationError::Ok || !d.is<JsonObject>()) continue;
     // const char* (not const char[9]): ArduinoJson copies it instead of keeping
     // a pointer as for a string literal; ids[] lives only until the caller returns.
     m[static_cast<const char*>(ids[i])].set(d.as<JsonObjectConst>());
@@ -236,12 +248,13 @@ Result applyMeter(const char* meter_id, JsonObjectConst in, JsonObject out) {
   if (!validText(pv, 40)) return {"invalid_argument", "provider: at most 40 bytes"};
   c["provider"] = pv;
 
-  char buf[kMaxJson + 1];
-  const size_t len = serializeJson(d, buf, sizeof(buf));
-  if (len == 0 || len >= sizeof(buf)) return {"invalid_argument", "settings too long"};
+  JsonBuf buf;
+  if (!buf.p) return {"low_memory", "not enough memory, retry"};
+  const size_t len = serializeJson(d, buf.p, kMaxJson + 1);
+  if (len == 0 || len >= kMaxJson + 1) return {"invalid_argument", "settings too long"};
   Preferences p;
   if (!p.begin(kNs, false)) return {"storage_error", "NVS not writable"};
-  const bool ok = p.putString(id, buf) == len;
+  const bool ok = p.putString(id, buf.p) == len;
   p.end();
   if (!ok) return {"storage_error", "NVS write failed (full?)"};
   g_gen = g_gen + 1;
@@ -255,11 +268,11 @@ bool exportMeter(const char* meter_id, JsonObject out) {
   if (!meter_id || !scanner::normaliseMeterId(meter_id, id)) return false;
   Preferences p;
   if (!p.begin(kNs, true)) return false;
-  char buf[kMaxJson + 1] = {0};
-  const size_t len = p.isKey(id) ? p.getString(id, buf, sizeof(buf)) : 0;
+  JsonBuf buf;
+  const size_t len = buf.p && p.isKey(id) ? p.getString(id, buf.p, kMaxJson + 1) : 0;
   p.end();
   JsonDocument d;
-  if (!len || deserializeJson(d, buf) != DeserializationError::Ok || !d.is<JsonObject>()) return false;
+  if (!len || deserializeJson(d, buf.p) != DeserializationError::Ok || !d.is<JsonObject>()) return false;
   out.set(d.as<JsonObjectConst>());
   return true;
 }

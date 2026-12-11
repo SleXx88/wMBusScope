@@ -1885,3 +1885,33 @@ BACnet/IP vielleicht später.
 **Abgewogen:** eModbus/ModbusIP-Bibliotheken (mehr Code, eigener Task-/Speicherbedarf, Schreibfunktionen, die wir
 nicht wollen); ein Block für alle Zähler ohne Lücken (Adressen verschieben sich beim Löschen); Modbus RTU (keine
 RS-485-Hardware auf den Boards).
+
+## D69 – Geräte in Reichweite nur per Suchlauf (2026-12-11, Nutzeranforderung)
+
+**Anlass:** Das Hauptgerät stürzte nach 16 h beim Öffnen der Kostenseite ab (Stacküberlauf im Webserver, behoben im
+selben Stand). Der Nutzer fragte, ob die dauerhafte Auswertung aller Geräte in Reichweite nötig ist, und schlug vor,
+im Normalbetrieb nur eigene Zähler auszuwerten und alle anderen nur in einem Suchlauf auf Anforderung, mit dem
+stärksten Empfang oben und Filtern nach Typ und Hersteller.
+
+**Messung vorher:** Die dauerhafte Liste war nicht der Grund für den Absturz und kein Geschwindigkeitsproblem. Am
+Hauptgerät liefen etwa 3 Telegramme pro Sekunde, 145 Geräte in der Liste, Warteschlange höchstens 1 tief, keine
+Verluste, IRQ-Latenz höchstens 17 µs. Die Seite lud 145 Geräte in 19 Anfragen in 0,7 s.
+
+**Entscheidung:**
+
+* Drei Betriebsarten: aus (Standard), Suchlauf (1 bis 240 Minuten, Standard 30, nicht gespeichert) und dauerhaft
+  (Expertenschalter, NVS `ms_disc/mode`). Ein Suchlauf beginnt mit leerer Liste. Nach dem Ende bleibt das Ergebnis bis
+  zum Neustart oder „Liste leeren“ sichtbar, wird aber nicht mehr ergänzt.
+* Außerhalb eines Suchlaufs prüft der Prozessor-Task nur noch die Kopfdaten. Telegramme fremder Geräte werden gezählt
+  (`foreign_frames`) und nicht mehr dekodiert. Bisher wurden ihre Werte auch bei ausgeschalteter Liste dekodiert.
+* Der Speicher der Liste (112 B je Gerät, 1000 Geräte im PSRAM oder 160 im internen RAM) wird beim Start der Suche
+  belegt und bei „Liste leeren“ außerhalb einer Suche freigegeben. Auf Boards ohne PSRAM sind das 18 KB internes RAM,
+  die im Normalbetrieb frei bleiben.
+* Die Seite sortiert nach RSSI absteigend, neue Filter „nur Zähler“ (ohne Rauchmelder, Repeater, Raumsensoren) und
+  Mindestempfang. Sie lädt in Blöcken bis zur Seitengröße des Speicherplans (50 mit PSRAM, 8 ohne).
+* Der alte Schalter (`ms_disc/on`, ab Werk an) wird nicht übernommen: Nach dem Update ist die dauerhafte Liste aus. Aus
+  älteren Sicherungen wird `enabled` ignoriert, weil es bei fast allen nur der Werkszustand war.
+
+**Abgewogen:** Liste weiter dauerhaft, nur mit RSSI-Sortierung (kein Gewinn für Datensparsamkeit und RAM);
+Suchlauf ohne Zeitgrenze (bleibt leicht versehentlich an); den Suchlauf über einen Neustart retten (unnötig, ein
+Suchlauf ist eine kurze Aktion am Bildschirm).

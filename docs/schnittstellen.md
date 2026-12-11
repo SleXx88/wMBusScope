@@ -25,6 +25,7 @@ Das Werkzeug braucht Python 3 und `pyserial`. Ein paar Beispiele:
 python tools/wmbusscope.py ports
 python tools/wmbusscope.py --host 192.168.1.50 status
 python tools/wmbusscope.py --host 192.168.1.50 meters list
+python tools/wmbusscope.py --host 192.168.1.50 devices --scan 30
 python tools/wmbusscope.py --host 192.168.1.50 devices --medium water
 python tools/wmbusscope.py --host 192.168.1.50 telegrams --limit 10
 python tools/wmbusscope.py --port COM8 capture --duration 1800 --output captures/messung.jsonl

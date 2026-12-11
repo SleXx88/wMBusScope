@@ -152,6 +152,15 @@ void process(const RxFrame& f) {
   wmbus::Header h;
   if (!wmbus::parseHeader(g_data, sr.data_len, h)) return;
   const int idx = metersMatch(h);
+  if (idx < 0 && !discoveryRecording()) {
+    // D69: outside a device search other devices are only counted, their
+    // telegrams are neither decoded nor listed.
+    if (sr.crc == wmbus::CrcStatus::Valid) {
+      c.foreign_frames++;
+      if (h.m_field == 0x4493) c.foreign_qds++;
+    }
+    return;
+  }
   // Decode the application layer of unencrypted telegrams (user decision
   // D12: values for all devices in range; RAM only, see docs/dev/DECISIONS.md).
   // Own meters with a stored key are decrypted first (in place, g_data).

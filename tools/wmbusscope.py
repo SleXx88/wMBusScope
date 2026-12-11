@@ -1365,7 +1365,10 @@ def main(argv=None) -> int:
 
     dv = add("devices", "all devices in range (header data, RAM only)")
     dv.add_argument("--medium", help="filter by medium name, e.g. water, cold_water")
-    dv.add_argument("--clear", action="store_true", help="clear the list")
+    dv.add_argument("--clear", action="store_true", help="clear the list (frees its memory outside a search)")
+    dv.add_argument("--scan", type=int, metavar="MIN", help="start a device search for MIN minutes (1..240, D69)")
+    dv.add_argument("--stop", action="store_true", help="stop recording (search or continuous), keep the list")
+    dv.add_argument("--continuous", choices=["on", "off"], help="record permanently (expert setting, persisted)")
     ac = add("access", "show or set access mode (open|token)")
     ac.add_argument("mode", nargs="?", choices=["open", "token"])
 
@@ -1570,11 +1573,17 @@ def main(argv=None) -> int:
         if c == "devices":
             if args.clear:
                 return device_call(args, "devices_clear")
+            if args.scan is not None:
+                return device_call(args, "discovery_set", {"mode": "scan", "minutes": args.scan})
+            if args.stop:
+                return device_call(args, "discovery_set", {"mode": "off"})
+            if args.continuous:
+                return device_call(args, "discovery_set", {"mode": "continuous" if args.continuous == "on" else "off"})
             client = make_client(args)
             try:
                 devs, off, meta = [], 0, {}
-                for _ in range(25):
-                    r = client.request("devices", {"offset": off, "limit": 8})
+                for _ in range(130):
+                    r = client.request("devices", {"offset": off, "limit": 50})
                     if not r.get("ok"):
                         emit({"error": r.get("error")}, args.json)
                         return EXIT_DEVICE
@@ -1588,8 +1597,13 @@ def main(argv=None) -> int:
             if args.medium:
                 devs = [d for d in devs if d["device_type_name"] == args.medium]
             if args.json:
-                emit({"enabled": meta.get("enabled"), "total": meta.get("total"), "devices": devs}, True)
+                emit({k: meta.get(k) for k in ("mode", "recording", "scan_remaining_s", "enabled")} |
+                     {"total": meta.get("total"), "devices": devs}, True)
             else:
+                state = meta.get("mode", "off")
+                if state == "scan" and meta.get("recording"):
+                    state = f"Suchlauf läuft, noch {meta.get('scan_remaining_s', 0) // 60} min"
+                print(f"Geräteliste: {state}, {meta.get('total', 0)} Geräte")
                 print(f"{'ID':9} {'HERST':5} {'MEDIUM':20} {'VER':>3} {'MODE':4} {'ENC':6} {'RSSI':>6} {'ANZ':>5} {'ZULETZT':>8} EIGEN")
                 for d in sorted(devs, key=lambda x: x["rssi_dbm"], reverse=True):
                     enc = "?" if d["encrypted"] is None else ("ja" if d["encrypted"] else "nein")

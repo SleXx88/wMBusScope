@@ -126,8 +126,7 @@ void fillCapabilityFeatures(JsonObject f) {
   }
   feat(f, "mode_s1", "not_built", "S1-Empfang ist noch nicht implementiert");
   feat(f, "payload_decoding", "available");
-  feat(f, "device_list", scanner::discoveryEnabled() ? "available" : "disabled",
-       scanner::discoveryEnabled() ? nullptr : "Geräteliste in den Einstellungen ausgeschaltet");
+  feat(f, "device_list", "available", scanner::discoveryRecording() ? nullptr : "Suchlauf auf Anforderung (D69)");
 
   // ---- interfaces ----
   feat(f, "usb_serial", "available");
