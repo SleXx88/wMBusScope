@@ -17,7 +17,7 @@ wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip eine
 
 Alles läuft lokal auf dem Board. Keine Cloud, kein Konto, keine App. Gesendet wird auf 868 MHz nichts.
 
-**[Im Browser installieren](https://slexx88.github.io/wMBusScope/)** · [Dokumentation](docs/README.md) · [Changelog](CHANGELOG.md) · Version **1.0.0**
+**[Im Browser installieren](https://slexx88.github.io/wMBusScope/)** · [Dokumentation](docs/README.md) · [Changelog](CHANGELOG.md) · Version **1.1.0**
 
 ![Dashboard der Weboberfläche](docs/screenshots/dashboard.png)
 
@@ -34,17 +34,17 @@ Nebenbei ist es ein Diagnosewerkzeug: Welche Geräte funken in Reichweite, in we
 | **Empfang** von Wireless M-Bus C1 und T1 auf 868,95 MHz, mit CRC-Prüfung und Erkennung der Verschlüsselung. Der Funk hat Vorrang vor allem anderen, Verluste werden gezählt statt verschwiegen | alle |
 | **Eigene Zähler** (bis zu 8): Stand, Stichtagswerte, Empfangsstatistik, Telegramme mit allen Feldern. Dekodierung nach OMS und eigene Decoder für QUNDIS, Techem, Ei Electronics und Diehl IZAR | alle |
 | **Verschlüsselte Zähler** (AES-128, Mode 5 und ELL) mit dem Schlüssel vom Messdienst. Keine Schlüsselsuche | alle |
-| **Zählerwechsel ohne Bruch:** Der Stand läuft nach dem Tausch fortlaufend weiter, dazu Korrekturen und Referenzablesungen *(neu, ab der nächsten Version)* | alle |
+| **Zählerwechsel ohne Bruch:** Der Stand läuft nach dem Tausch fortlaufend weiter, dazu Korrekturen und Referenzablesungen *(neu in 1.1.0)* | alle |
 | **Verbrauch** je Tag, Monat und Jahr mit Diagrammen und Export | mit Aufzeichnung |
 | **Kosten** aus deinem Tarif, mit Prognose für das Abrechnungsjahr und Erstattung oder Nachzahlung | alle, je Tag nur mit Aufzeichnung |
-| **Geräte in Reichweite** mit Hersteller, Modell und Signal, 140 bekannte Gerätefamilien. Suchlauf auf Anforderung, stärkster Empfang oben, nur im Arbeitsspeicher *(Suchlauf neu, ab der nächsten Version)* | alle |
+| **Geräte in Reichweite** mit Hersteller, Modell und Signal, 140 bekannte Gerätefamilien. Suchlauf auf Anforderung, stärkster Empfang oben, nur im Arbeitsspeicher *(Suchlauf neu in 1.1.0)* | alle |
 | **Home Assistant** über MQTT Discovery, passend für das Energie-Dashboard | alle |
-| **Modbus TCP** für Gebäudeleittechnik und SPS: fester Registerblock je Messstelle mit Stand, Tagesverbrauch, Leistung, Temperaturen und Status, nur lesend *(neu, ab der nächsten Version)* | alle, Tagesverbrauch nur mit Aufzeichnung |
+| **Modbus TCP** für Gebäudeleittechnik und SPS: fester Registerblock je Messstelle mit Stand, Tagesverbrauch, Leistung, Temperaturen und Status, nur lesend *(neu in 1.1.0)* | alle, Tagesverbrauch nur mit Aufzeichnung |
 | **E-Mail-Berichte** mit Verbrauch und Kosten, Warnungen bei Leck oder Funkstille | alle, TLS nicht überall |
 | **Weboberfläche** für PC und Handy, REST API, WebSocket und Kommandozeile | alle |
 | **Display** mit wählbaren Seiten, Status-LED, Akkuwerte | je nach Board |
 | **Update** per Datei mit Rückfall auf die alte Version, Online-Update auch aus Home Assistant | alle, online je nach Board |
-| **Sicherung** aller Einstellungen, verschlüsselt auf Wunsch, Umzug auf ein anderes Board *(neu, ab der nächsten Version)* | alle |
+| **Sicherung** aller Einstellungen, verschlüsselt auf Wunsch, Umzug auf ein anderes Board *(neu in 1.1.0)* | alle |
 | **Netzwerk** mit DHCP oder fester IP, jede Änderung wird getestet und sonst zurückgenommen. Wiederherstellung über USB | alle |
 
 **Was es nicht kann:** Es sendet nicht, liest also keine Zähler aus und stellt nichts um. Fremde verschlüsselte Zähler bleiben verschlüsselt. S1 (868,30 MHz) ist noch nicht eingebaut. Ein geeichtes Messgerät ist es auch nicht, für die Abrechnung zählt der Zähler.

@@ -2147,7 +2147,8 @@ Ablesungen dienten nur synthetische Zählernummern (99999901, 99999902, 99999903
   vollständige Frames, 3 eigene, FIFO-Überläufe 0, Queue-Verluste 0, Queue-Tiefe max. 1, IRQ-Latenz max. 29 µs, RX
   wieder scharf nach max. 277 µs. Stack des Modbus-Tasks danach 1,3 KB frei von 4 KB; auf 6 KB erhöht (3,4 KB frei),
   weil das Lesen der Tageswerte aus Dateien im Test nicht lief.
-* Danach Modbus auf dem Testgerät wieder ausgeschaltet.
+* Danach Modbus auf dem Testgerät wieder ausgeschaltet. (Nachtrag 11.12.: Am 11.12. war es dort eingeschaltet,
+  vermutlich durch einen späteren Test; nicht verändert.)
 
 **Nicht geprüft:**
 * Tagesverbrauch und Vortag aus echten Tageswerten (auf dem Testgerät ist die Aufzeichnung aus).
@@ -2224,3 +2225,14 @@ ermitteln (vorher zwei SHA-256-Prüfungen des ganzen Images je Aufruf, 583 ms au
 **Nicht geprüft:**
 * Kostenseite mit Tageswerten von einer SD-Karte auf dem T3 (keine Karte eingelegt).
 * Das Hauptgerät mit dem Fix (nicht geflasht).
+
+## 2026-12-11 – 1.1.0 auf zwei Boards
+
+Release-Build aller 15 Boards ohne Fehler (`tools/make_release.py`, `dist/1.1.0`). Die Release-Dateien laufen auf:
+
+* **Heltec V4 (Testgerät):** per Datei-Update über das Netz (`wmbusscope.py update`, 19 s), nach dem Neustart 1.1.0,
+  Empfang C1T1, Health ok, `/costs` 200, Suchlauf aus.
+* **LILYGO T3 V1.6:** per USB (`otadata` gelöscht, `…-firmware.bin` an 0x10000), 1.1.0, Empfang C1T1, Health ok,
+  `/costs` 200, Byte-Heap mindestens 44 KB (Suchlauf aus).
+
+Das Hauptgerät des Nutzers läuft mit dem Entwicklungsstand `3984db4` (meldet 1.0.0) und ist nicht auf 1.1.0 gebracht.

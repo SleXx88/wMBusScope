@@ -5,5 +5,5 @@
 // that include this header. tools/make_release.py reads the version from here.
 #pragma once
 #ifndef MS_FW_VERSION
-#define MS_FW_VERSION "1.0.0"
+#define MS_FW_VERSION "1.1.0"
 #endif

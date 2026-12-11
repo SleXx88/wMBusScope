@@ -18,7 +18,7 @@
 | Einstellungen für Display und LED | System mit Übersicht, Diagnose und Protokoll |
 | ![Kompatibilität](screenshots/kompatibilitaet.png) | ![Funkmodul](screenshots/funkmodul.png) |
 | Erkannte Gerätefamilien und Stand der Decoder | Funkmodul anschließen beim selbst gebauten Gerät, hier mit CC1101 |
-| ![Hilfe: Welches Profil?](screenshots/hilfe-profil.png) | |
+| ![Hilfe: Welches Profil?](screenshots/hilfe-profil.png) | ![Modbus TCP](screenshots/modbus.png) |
 | Hilfe zur Wahl des Funkprofils je Funkchip | |
 
 <p>

@@ -6,7 +6,7 @@
 
 Bis zu 8 Zähler kannst du als eigene eintragen. Nur für sie speichert wMBusScope Telegramme, Statistik und Verlauf. Eintragen geht über die achtstellige Nummer vom Typenschild oder per Klick in der Liste „Geräte in Reichweite“.
 
-## Suchlauf nach Zählern *(neu, ab der nächsten Version)*
+## Suchlauf nach Zählern *(neu in 1.1.0)*
 
 Im Normalbetrieb wertet wMBusScope nur die eigenen Zähler aus. Telegramme anderer Geräte werden gezählt und verworfen. Um einen Zähler zu finden, startest du unter „Geräte in Reichweite“ einen Suchlauf:
 
@@ -62,7 +62,7 @@ Es gibt keine Schlüsselsuche und keinen Umweg. Fremde Zähler bleiben verschlü
 
 ## Zählerwechsel
 
-*Neu, ab der nächsten Version.*
+*Neu in 1.1.0.*
 
 Wird ein Zähler getauscht, fängt der neue oft bei null an. Damit die Historie nicht abreißt, ist jeder eingetragene Zähler eine **Messstelle**, zum Beispiel „Kaltwasser Wohnung“. Die Messstelle behält ihren Namen, ihre Tageswerte, den Tarif, die Kosten, die MQTT-Themen und die Entitäten in Home Assistant. Nur der physische Zähler dahinter wechselt.
 

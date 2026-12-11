@@ -2,7 +2,7 @@
 
 [← Übersicht](README.md)
 
-*(neu, ab der nächsten Version)*
+*(neu in 1.1.0)*
 
 wMBusScope kann die Werte der eigenen Zähler als Modbus-TCP-Server bereitstellen. Gedacht ist das für Gebäudeleittechnik, DDC-Regler, SPS und SCADA, also alles, was Modbus TCP als Client spricht und keine MQTT-Anbindung hat. Der Server ist nur lesend und ab Werk aus.
 

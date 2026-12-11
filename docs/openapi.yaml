@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: wMBusScope API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Local API of the wMBusScope (formerly WMBusRadar, MeterScope) wireless M-Bus diagnostics receiver.
     Since 0.9.5 token authentication is switched off in the firmware

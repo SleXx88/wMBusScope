@@ -2,7 +2,9 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
-## Unveröffentlicht
+## 1.1.0 (2026-12-11)
+
+Update von 1.0.0 über die Weboberfläche oder das Online-Update, Einstellungen und Zähler bleiben erhalten.
 
 * Behoben: Absturz beim Öffnen der Seite „Kosten“, sobald ein Tarif eingetragen ist. Der Stack des Webserver-Tasks
   (6 KB) lief über; nach drei Abstürzen in Folge ging das Gerät in den abgesicherten Modus und war im Netz nicht mehr
