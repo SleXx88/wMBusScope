@@ -122,6 +122,13 @@ void fillScanStatus(JsonObject o) {
   o["crc_fail"] = c.crc_fail.load();
 }
 
+// Milliseconds since the last FIFO overrun, -1 if there was none since boot.
+int64_t fifoOverrunAgoMs() {
+  const uint32_t last = scanner::counters().fifo_overrun_last_ms.load(std::memory_order_relaxed);
+  if (!last) return -1;
+  return static_cast<uint32_t>(nowMs() - (last - 1));
+}
+
 void fillCounters(JsonObject o) {
   const auto& c = scanner::counters();
 #define C(name) o[#name] = c.name.load(std::memory_order_relaxed)
@@ -134,6 +141,8 @@ void fillCounters(JsonObject o) {
   C(hi_c_prefix_near); C(hi_c_prefix_far); C(hi_c_length); C(hi_t_sym1); C(hi_t_sym2plus); C(hi_t_length);
   C(c_prefix_fixed); C(c_prefix_fixed_crc_ok);
 #undef C
+  if (const int64_t ago = fifoOverrunAgoMs(); ago >= 0) o["fifo_overrun_ago_ms"] = ago;
+  else o["fifo_overrun_ago_ms"] = nullptr;
 }
 
 // RSSI at sync of rejected starts vs. complete frames, 10 dB bins (see rx_types.h).
@@ -1191,7 +1200,21 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     if (s.state == scanner::RadioState::Error) e.add("radio_error");
     if (configured && s.state == scanner::RadioState::Stopped) w.add("scan_stopped");
     if (c.queue_drops.load()) w.add("radio_queue_drops");
-    if (c.fifo_overruns.load()) w.add("fifo_overruns");
+    // One overrun costs one telegram. A single old one (typically a flash
+    // write that stalled both cores) is only a note; a recent one or a share
+    // above 0.1 % of the frames is a warning (2026-12-11).
+    if (const uint32_t n = c.fifo_overruns.load()) {
+      const int64_t ago = fifoOverrunAgoMs();
+      const uint32_t frames = c.frames_complete.load();
+      const bool recent = ago >= 0 && ago < 3600000;
+      const bool frequent = static_cast<uint64_t>(n) * 1000 > frames;
+      (recent || frequent ? w : info).add("fifo_overruns");
+      JsonObject f = data["fifo_overruns"].to<JsonObject>();
+      f["count"] = n;
+      f["frames"] = frames;
+      if (ago >= 0) f["last_ago_ms"] = ago;
+      else f["last_ago_ms"] = nullptr;
+    }
     // The RAM ring keeps the newest 32 own telegrams; overwriting older ones
     // is normal in continuous operation (was a false "degraded" until 0.5.2).
     if (c.ring_overwrites.load()) info.add("telegram_ring_overwrites");

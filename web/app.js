@@ -545,6 +545,12 @@ async function scanCmd(a) {
     refreshDashboard();
   } catch (e) { toast('Fehler: ' + e.message); }
 }
+/* Health detail for FIFO overruns: each one cost a single telegram. */
+function fifoText(f) {
+  if (!f) return 'Der Funkchip hat Telegramme verworfen (FIFO-Überlauf).';
+  const share = f.frames ? (100 * f.count / f.frames).toLocaleString('de-DE', { maximumSignificantDigits: 2 }) : null;
+  return `Der Funkchip hat ${fmtNum(f.count)} ${f.count === 1 ? 'Telegramm' : 'Telegramme'} verworfen (FIFO-Überlauf${share ? ', ' + share + ' %' : ''}${f.last_ago_ms != null ? ', zuletzt vor ' + fmtMs(f.last_ago_ms) : ''}). Häufen sich die Überläufe, bitte melden.`;
+}
 async function refreshDashboard() {
   DASH.full = Date.now();
   const [st, h, m] = await Promise.all([api('GET', '/status'), api('GET', '/health'), api('GET', '/meters')]);
@@ -558,7 +564,7 @@ async function refreshDashboard() {
   dashboardScan(sc, st.uptime_ms, st.network.sta_connected, st.mqtt && st.mqtt.state);
   const warnText = {
     scan_stopped: 'Funkempfang ist gestoppt.', radio_queue_drops: 'Frames gingen in der internen Queue verloren.',
-    fifo_overruns: 'FIFO-Überläufe im Funkchip aufgetreten.', mqtt_disconnected: 'MQTT ist aktiv, aber seit über 5 Minuten nicht mit dem Broker verbunden – Home Assistant erhält keine Werte.',
+    fifo_overruns: fifoText(h.fifo_overruns), mqtt_disconnected: 'MQTT ist aktiv, aber seit über 5 Minuten nicht mit dem Broker verbunden – Home Assistant erhält keine Werte.',
     time_not_synced: 'Uhrzeit nicht synchronisiert (kein NTP) – Zeitangaben relativ zur Laufzeit.', low_heap: 'Wenig freier Arbeitsspeicher.', low_stack: 'Ein Task hat kaum noch Stack frei (unter 768 Byte, Details unter System) – Absturzgefahr, bitte melden.',
     radio_not_configured: 'Noch kein Funkmodul eingerichtet.',
     radio_not_detected: 'Funkchip nicht erkannt.', radio_error: 'Funkchip im Fehlerzustand.',
@@ -1313,7 +1319,7 @@ async function renderStats() {
   const c = s.counters;
   const rows = [['IRQs (FIFO-Level)', c.irq], ['Sync erkannt', c.rx_attempts], ['Vollständige Frames', c.frames_complete], ['Ungültiger Frameanfang', c.header_invalid],
     ['CRC gültig', c.crc_ok], ['CRC ungültig', c.crc_fail], ['Dekodierfehler', c.decode_errors], ['C1 / T1', `${c.mode_c1} / ${c.mode_t1}`], ['Frame A / B', `${c.frame_a} / ${c.frame_b}`],
-    ['Fremde Frames (anonym)', c.foreign_frames], ['Eigene Frames', c.own_frames], ['FIFO-Überläufe', c.fifo_overruns], ['Queue-Verluste', c.queue_drops],
+    ['Fremde Frames (anonym)', c.foreign_frames], ['Eigene Frames', c.own_frames], ['FIFO-Überläufe', c.fifo_overruns ? `${fmtNum(c.fifo_overruns)}${c.fifo_overrun_ago_ms != null ? ', zuletzt vor ' + fmtMs(c.fifo_overrun_ago_ms) : ''}` : 0], ['Queue-Verluste', c.queue_drops],
     ['RX-Timeouts', c.rx_timeouts], ['Reinitialisierungen', c.reinits], ['Ringpuffer verdrängt', c.ring_overwrites], ['Max. Queue-Tiefe', c.queue_max_depth],
     ['Max. IRQ→Task-Latenz', c.latency_max_us + ' µs'], ['Max. Frame-Lesedauer', c.frame_read_max_us + ' µs'], ['Max. RX-Neustartlücke', c.rx_gap_max_us + ' µs']];
   $('#view').innerHTML = `<div class="grid">${m.meters.filter((x) => x.count).map((x) => `<div class="panel"><h2>${esc(x.name || x.id)} – RSSI</h2>${sparkline(x.rssi_history_dbm, 'dBm')}
@@ -3405,6 +3411,7 @@ async function renderHelp() {
     <dt>„Schlüssel nötig“</dt><dd>Der Zähler ist verschlüsselt; Schlüssel beim Messdienstleister oder Vermieter erfragen.</dd>
     <dt>Weboberfläche nicht erreichbar</dt><dd>IP-Adresse steht auf dem Display und im Router. Nach 60 s ohne Heim-WLAN erscheint das Geräte-WLAN. Sonst über USB zurücksetzen.</dd>
     <dt>Schwaches WLAN trotz Repeater oder Mesh</dt><dd>Beim Verbinden wählt das Gerät den stärksten Zugangspunkt mit dem eingestellten Namen. Danach bleibt es dort, auch wenn später ein anderer stärker ist. Unter <a href="#/network">Netzwerk</a> im Abschnitt „Mesh und Repeater“ lässt sich einschalten, dass es bei dauerhaft schwachem Signal zu einem mindestens 10 dB stärkeren Zugangspunkt wechselt; dort gibt es auch eine Suche von Hand. Standardmäßig ist das aus, weil manche Mesh-Systeme Geräte selbst verschieben. Die WLAN-Suche fasst Zugangspunkte gleichen Namens zu einer Zeile zusammen, aufgeklappt mit Signal und Kanal je Zugangspunkt.</dd>
+    <dt>Warnung „FIFO-Überlauf“</dt><dd>Die Firmware hat ein Telegramm nicht schnell genug aus dem Funkchip abgeholt und es deshalb verworfen. Ein einzelner Überlauf kommt vor, etwa wenn gerade in den Flash geschrieben wird. Er kostet ein Telegramm, der Zähler sendet ohnehin wieder. Gewarnt wird nur, wenn der letzte Überlauf weniger als eine Stunde zurückliegt oder mehr als 0,1 % der Telegramme betroffen sind. Anzahl und Zeitpunkt stehen unter „Empfangsanalyse“ bei den Empfangszählern.</dd>
     <dt>Keine Uhrzeit, kein Verlauf</dt><dd>Zeitserver (NTP) unter „Netzwerk“ prüfen; das Gerät braucht dafür Zugang zum Zeitserver im LAN oder Internet.</dd>
     <dt>LED blitzt dreifach, Gerät nicht erreichbar</dt><dd>Abgesicherter Modus nach drei Abstürzen in Folge: Der Funkempfang und USB laufen weiter, Netzwerk, Weboberfläche und Display sind aus. Strom kurz trennen startet normal; das Protokoll lässt sich per USB lesen (<code>wmbusscope.py logs --port COM7</code>).</dd></dl>`)}
   ${sec('h-terms', 'Begriffe', `<dl class="kv hkv small">

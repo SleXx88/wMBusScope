@@ -37,6 +37,7 @@ struct Counters {
   std::atomic<uint32_t> frames_complete{0};   // full length read
   std::atomic<uint32_t> header_invalid{0};    // first bytes not C/T, bad L, 3-of-6 error
   std::atomic<uint32_t> fifo_overruns{0};
+  std::atomic<uint32_t> fifo_overrun_last_ms{0};  // uptime of the last overrun + 1, 0 = none yet
   std::atomic<uint32_t> rx_timeouts{0};
   std::atomic<uint32_t> queue_drops{0};       // radio -> processor queue full
   std::atomic<uint32_t> queue_max_depth{0};

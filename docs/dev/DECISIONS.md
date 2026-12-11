@@ -1917,3 +1917,21 @@ Verluste, IRQ-Latenz höchstens 17 µs. Die Seite lud 145 Geräte in 19 Anfragen
 **Abgewogen:** Liste weiter dauerhaft, nur mit RSSI-Sortierung (kein Gewinn für Datensparsamkeit und RAM);
 Suchlauf ohne Zeitgrenze (bleibt leicht versehentlich an); den Suchlauf über einen Neustart retten (unnötig, ein
 Suchlauf ist eine kurze Aktion am Bildschirm).
+
+## D70 – FIFO-Überläufe nach Zeit und Anteil bewerten (2026-12-11, Nutzerwunsch)
+
+**Anlass:** Das Hauptgerät (Heltec V4) zeigte auf dem Dashboard dauerhaft „FIFO-Überläufe im Funkchip aufgetreten“.
+Die Diagnose ergab einen einzigen Überlauf in gut 5 Stunden bei 51.447 vollständigen Frames (0,002 %), keine
+Queue-Verluste, keine Neuinitialisierung. Test-V4 und T3 hatten im selben Zeitraum keinen. Beim SX1262 zählt ein
+Überlauf, wenn die Funk-Task länger als 200 Bytezeiten (16 ms bei C1) nicht liest; der Puffer von 256 Byte könnte dann
+übergelaufen sein, das Telegramm wird verworfen. Wahrscheinliche Ursache ist ein Flash-Schreibvorgang (das Hauptgerät
+hat als einziges das Flash-Log aktiv), nachweisen ließ es sich nicht, weil der Zähler keinen Zeitpunkt hatte.
+
+**Entscheidung:** Die Funk-Task merkt sich die Laufzeit des letzten Überlaufs. Der Health-Status meldet
+`fifo_overruns` als Warnung, wenn der letzte Überlauf weniger als eine Stunde zurückliegt oder mehr als 0,1 % der
+vollständigen Frames betroffen sind, sonst als `info` (Status bleibt „ok“). Anzahl, Anteil und Zeitpunkt stehen im
+Warntext und unter „Empfangsanalyse“. MQTT (`losses`) und OLED zählen weiter jeden Überlauf.
+
+**Abgewogen:** Warnung ganz streichen (verdeckt echte Timingprobleme, die genau so sichtbar werden sollen); Zähler
+nach einer Stunde zurücksetzen (Verlust ist nicht mehr nachvollziehbar); gleiche Regel für Queue-Verluste (die sind
+bisher nie aufgetreten und deuten auf eine überlastete Verarbeitung, bleiben daher sofort eine Warnung).

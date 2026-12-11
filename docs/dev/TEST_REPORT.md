@@ -2236,3 +2236,22 @@ Release-Build aller 15 Boards ohne Fehler (`tools/make_release.py`, `dist/1.1.0`
   `/costs` 200, Byte-Heap mindestens 44 KB (Suchlauf aus).
 
 Das Hauptgerät des Nutzers läuft mit dem Entwicklungsstand `3984db4` (meldet 1.0.0) und ist nicht auf 1.1.0 gebracht.
+
+## 2026-12-11 – FIFO-Überläufe nach Zeit und Anteil (D70)
+
+Anlass: Das Hauptgerät (Heltec V4, Entwicklungsstand 3984db4) zeigte dauerhaft die Warnung „FIFO-Überläufe“.
+Diagnose nach 5,1 h Laufzeit: 1 Überlauf bei 51.447 vollständigen Frames, 0 Queue-Verluste, 0 Timeouts,
+0 Neuinitialisierungen, längstes Frame-Lesen 30 ms. Test-V4 (4,4 h, 38.251 Frames) und T3 (4,4 h, 30.552 Frames):
+0 Überläufe.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Build `heltec_v4_sx1262`, `t3_v1_6_sx1276` | bestanden |
+| Datei-Update übers Netz, Test-V4 und T3 | 19 s bzw. 24 s, beide laufen |
+| `GET /health` ohne Überlauf | Status ok, kein `fifo_overruns`-Eintrag |
+| `GET /diagnostics` | `fifo_overrun_ago_ms` vorhanden, `null` ohne Überlauf |
+| Ausgelieferte Weboberfläche | neuer Warntext und Hilfeabschnitt enthalten |
+| Warntext mit synthetischen Werten (Node) | 1 von 51.447 → „0,0019 %, zuletzt vor 3 h 2 min“; ohne Zeitpunkt und ohne Details sinnvolle Kurzform |
+
+Nicht getestet: ein echter Überlauf auf der neuen Firmware. Er lässt sich nicht gezielt auslösen; die Umschaltung
+Warnung/Hinweis nach einer Stunde ist nur im Code geprüft. Das Hauptgerät ist nicht aktualisiert.

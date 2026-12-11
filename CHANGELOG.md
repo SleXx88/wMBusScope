@@ -2,6 +2,14 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
+## Unveröffentlicht
+
+* Geändert: Die Warnung „FIFO-Überläufe“ erscheint nur noch, wenn der letzte Überlauf weniger als eine Stunde
+  zurückliegt oder mehr als 0,1 % der Telegramme betroffen sind (D70). Ein einzelner alter Überlauf, etwa während
+  eines Flash-Schreibvorgangs, ist nur noch ein Hinweis (`info` im Health-Status) und setzt den Status nicht mehr auf
+  „degraded“. Der Text nennt Anzahl, Anteil und Zeitpunkt; `GET /health` liefert `fifo_overruns {count, frames,
+  last_ago_ms}`, die Diagnosezähler `fifo_overrun_ago_ms`.
+
 ## 1.1.0 (2026-12-11)
 
 Update von 1.0.0 über die Weboberfläche oder das Online-Update, Einstellungen und Zähler bleiben erhalten.

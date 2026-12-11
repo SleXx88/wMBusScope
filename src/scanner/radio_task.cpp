@@ -189,6 +189,13 @@ size_t frameLengthCb(const uint8_t* b, size_t n, void* ctx) {
   return frameLength(b, f->mode, f->format, f->prefix_fixed);
 }
 
+// The time is kept so the health check can tell a single old overrun
+// (usually a flash write that stalled both cores) from a current problem.
+void countOverrun() {
+  g_counters.fifo_overruns.fetch_add(1, std::memory_order_relaxed);
+  g_counters.fifo_overrun_last_ms.store(uptimeMs() + 1, std::memory_order_relaxed);
+}
+
 // Read one frame after PollEvent::FrameStart.
 void readFrame() {
   const int64_t t_service = esp_timer_get_time();
@@ -213,7 +220,7 @@ void readFrame() {
       armRx();
       return;
     case radio::ReadResult::Overrun:
-      g_counters.fifo_overruns.fetch_add(1, std::memory_order_relaxed);
+      countOverrun();
       armRx();
       return;
     case radio::ReadResult::Timeout:
@@ -298,7 +305,7 @@ void radioTask(void*) {
         readFrame();
         continue;
       case radio::PollEvent::Overrun:
-        g_counters.fifo_overruns.fetch_add(1, std::memory_order_relaxed);
+        countOverrun();
         armRx();
         continue;
       case radio::PollEvent::PreambleRestart:
