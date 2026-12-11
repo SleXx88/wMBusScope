@@ -30,7 +30,10 @@ struct ResourcePlan {
   uint16_t telegram_ring = 24;    // own telegrams kept in RAM
   uint8_t live_views = 2;         // WebSocket live views at the same time
   uint8_t telegrams_per_page = 8; // GET /telegrams limit
-  uint8_t devices_per_page = 8;   // GET /devices limit
+  // GET /devices limit. 4 without PSRAM (D69): one page of 8 (4.9 KB JSON)
+  // briefly took ~20 KB of byte heap (document, text, send buffer, TCP
+  // buffers), down to 2.7 KB free on the T3 during a device search.
+  uint8_t devices_per_page = 4;
   uint8_t json_in_flight = 3;     // JSON GET responses buffered at once
   uint32_t web_min_block = 4 * 1024;   // HTTP guard: largest free internal block
   uint32_t web_min_free = 12 * 1024;   // HTTP guard: free internal byte heap

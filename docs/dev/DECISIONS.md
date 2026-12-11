@@ -1908,7 +1908,9 @@ Verluste, IRQ-Latenz höchstens 17 µs. Die Seite lud 145 Geräte in 19 Anfragen
   belegt und bei „Liste leeren“ außerhalb einer Suche freigegeben. Auf Boards ohne PSRAM sind das 18 KB internes RAM,
   die im Normalbetrieb frei bleiben.
 * Die Seite sortiert nach RSSI absteigend, neue Filter „nur Zähler“ (ohne Rauchmelder, Repeater, Raumsensoren) und
-  Mindestempfang. Sie lädt in Blöcken bis zur Seitengröße des Speicherplans (50 mit PSRAM, 8 ohne).
+  Mindestempfang. Sie lädt in Blöcken bis zur Seitengröße des Speicherplans: 50 mit PSRAM, 4 ohne (vorher 8: eine Seite
+  belegte kurz rund 20 KB Heap, auf dem T3 blieben im Suchlauf nur 2,7 KB frei). Ohne PSRAM lädt die Seite während
+  eines Suchlaufs alle 20 s neu, sonst alle 10 s.
 * Der alte Schalter (`ms_disc/on`, ab Werk an) wird nicht übernommen: Nach dem Update ist die dauerhafte Liste aus. Aus
   älteren Sicherungen wird `enabled` ignoriert, weil es bei fast allen nur der Werkszustand war.
 

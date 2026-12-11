@@ -2214,6 +2214,12 @@ ermitteln (vorher zwei SHA-256-Prüfungen des ganzen Images je Aufruf, 583 ms au
 * Liste seitenweise in schneller Folge geladen (10 Runden mit je 8 Anfragen plus Status, Diagnose, System, Health,
   Zähler): keine Fehlerantwort, aber kurze Einbrüche bis 2,7 KB (Heap-Aufzeichnung: jeweils bei `/devices`, unter
   100 ms). Das Abfragemuster ist dasselbe wie in 1.0.0, nur lag die Liste dort dauerhaft im Speicher.
+* Ursache: eine Seite mit 8 Geräten ist 4,9 KB JSON; Dokument, Text, Sendepuffer des Webservers und TCP-Puffer belegen
+  kurz rund 20 KB. Eine Pause von 0,2 s zwischen den Anfragen half nicht (3,4 KB). Seitengröße ohne PSRAM auf 4
+  gesenkt (2,6 KB JSON), Neuladen im Suchlauf alle 20 s: gleicher Test zweimal nach Neustart, Tiefststand 15,4 und
+  17,5 KB, keine Einbrüche unter 8 KB, keine Fehler.
+* Weboberfläche auf dem T3 (Edge headless): Countdown, RSSI absteigend, Filter, Beenden, neuer Suchlauf, Kachel wie
+  auf dem V4, keine Konsolenfehler; Heap danach mindestens 15,3 KB.
 
 **Nicht geprüft:**
 * Kostenseite mit Tageswerten von einer SD-Karte auf dem T3 (keine Karte eingelegt).

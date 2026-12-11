@@ -13,7 +13,8 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
   andere Telegramme werden gezählt und verworfen. Unter „Geräte in Reichweite“ startet ein Suchlauf von 10 Minuten bis
   4 Stunden mit leerer Liste; der stärkste Empfang steht oben, neue Filter „nur Zähler“ und Mindestempfang. Der Speicher
   der Liste wird erst beim Suchlauf belegt (auf Boards ohne PSRAM 18 KB mehr frei im Normalbetrieb). Die Seite lädt die
-  Liste in Blöcken zu 50 statt 8 Geräten. Expertenschalter „dauerhaft erfassen“ für den bisherigen Betrieb. **Nach dem
+  Liste mit PSRAM in Blöcken zu 50 statt 8 Geräten, ohne PSRAM in Blöcken zu 4 (weniger Spitzenlast im Heap).
+  Expertenschalter „dauerhaft erfassen“ für den bisherigen Betrieb. **Nach dem
   Update ist die dauerhafte Liste aus**, auch wenn sie vorher an war; ältere Sicherungen schalten sie nicht wieder ein.
   API `PUT /discovery` mit `mode` (`off|scan|continuous`) und `minutes`, `GET /devices` mit Suchlaufzustand; CLI
   `devices --scan MIN | --stop | --continuous on|off`.

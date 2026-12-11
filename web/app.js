@@ -968,7 +968,7 @@ async function renderDevices() {
     try { await api('DELETE', '/devices'); loadDevices(); } catch (e) { toast('Fehler: ' + e.message); }
   };
   // D69: the list is filled only during a device search. While one runs the
-  // page reloads every 10 s and counts down every second; otherwise it only
+  // page reloads every 10 s (20 s without PSRAM) and counts down every second; otherwise it only
   // loads once (the list does not change).
   let tick = 0;
   await loadDevices();
@@ -976,7 +976,8 @@ async function renderDevices() {
     const m = S.devMeta;
     if (!m || !m.recording) return;
     drawScan();
-    if (++tick % 10 === 0 || (m.mode === 'scan' && scanLeft() <= 0)) loadDevices();
+    // boards without PSRAM (small list, pages of 4): every 20 s
+    if (++tick % (m.capacity <= 200 ? 20 : 10) === 0 || (m.mode === 'scan' && scanLeft() <= 0)) loadDevices();
   });
 }
 const scanLeft = () => (S.devMeta && S.devMeta.mode === 'scan' ? Math.max(0, Math.round((S.devMeta._end - Date.now()) / 1000)) : 0);
@@ -1024,7 +1025,7 @@ async function loadDevices() {
   devLoading = true;
   try {
     let all = [], off = 0, meta = null;
-    // The device caps the page size (8 without PSRAM, 50 with).
+    // The device caps the page size (4 without PSRAM, 50 with).
     for (let i = 0; i < 130; i++) {
       const r = await api('GET', `/devices?offset=${off}&limit=50`);
       meta = r;
