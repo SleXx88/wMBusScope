@@ -142,11 +142,11 @@ Kleine Ausschnitte der echten Teile. Damit merkst du früh, ob dein Drucker die 
 
 - Heltec WiFi LoRa 32 V4 in der 868-MHz-Ausführung, **ohne eingelötete Stiftleisten**. Der Displayhalter bleibt montiert.
 - Je Antenne eine **SMA-Einbaubuchse mit U.FL-Kabel**, etwa 100 mm lang, Gewinde mindestens 9,5 mm. Beispiel: TE/Linx CSH-SGFB-100-UFFR.
-- Antennen mit **SMA-Stecker**, nicht RP-SMA. Für V1 muss die Antenne ein Knickgelenk haben. Beispiele: Taoglas TI.85.2113 (868 MHz), Pulse W1027 (2,4 GHz, als SMA-Version bestellen).
+- Eine **Antenne für 868 MHz**, bei Ausführung B dazu eine **für 2,4 GHz**. Das Modell ist egal, solange Frequenz und Anschluss passen: **SMA-Stecker**, nicht RP-SMA. Viele WLAN-Antennen haben RP-SMA, also vor dem Kauf nachsehen. Für V1 muss die Antenne ein Knickgelenk haben.
 - Für V3: zwei Schrauben Ø 3,5 bis 4 mm mit **Rund- oder Flachkopf Ø 7,5 bis 9 mm** und passende Dübel. Senkkopfschrauben gehen nicht.
 - Für V1 und V2 empfohlen: vier selbstklebende Gummifüße Ø 8 mm.
 
-Auf die Buchsen und Antennen sind die Modelle in den Bildern abgestimmt. Andere Fabrikate vorher nachmessen.
+Die Öffnungen für die Buchsen sind nach dem genannten Beispiel bemaßt. Andere Buchsen vorher nachmessen.
 
 ## Zusammenbau
 
