@@ -107,3 +107,15 @@ for T in (0.3, 0.45):
     print(f"SMA nut {T} Nm -> clamp {Fc:.0f} N, washer bearing {Fc/A:.1f} MPa (ASA compressive > 50 MPa)")
 thread_left = P.SMA_THREAD_L - P.SMA_PANEL_T - 0.7 - 1.6
 print(f"SMA thread left for the antenna: {thread_left:.1f} mm (panel {P.SMA_PANEL_T}, washer 0.7, nut 1.6)")
+
+# other filaments: root stress of the most strained arm against the printed bending strength across
+# the layers.  Bending modulus / strength (Z), tensile strength (Z) and HDT at 0.45 MPa from Bambu's
+# data sheets; "generic PLA" is a third-party sheet with a stiffer, more brittle PLA (worst case).
+MATERIALS = {"ASA": (1650, 40, 31, 100), "PETG Basic": (1740, 56, 35, 71), "PETG HF": (1810, 48, 23, 69),
+             "PLA Basic": (2370, 59, 31, 57), "generic PLA": (3285, 53, 32, 54)}
+worst = max(r[5] for r in rows if r[7] == "Z")
+print(f"\nFilaments, arm strain {worst:.2f} %:")
+print("| Filament | root stress MPa | bending strength Z | reserve | lid release N | HDT C |\n|---|---|---|---|---|---|")
+for name, (eb, sb, st, hdt) in MATERIALS.items():
+    s = eb * worst / 100
+    print(f"| {name} | {s:.0f} | {sb} | {sb / s:.1f} | {tot_ret * eb / E:.0f} | {hdt} |")

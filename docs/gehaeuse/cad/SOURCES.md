@@ -86,5 +86,6 @@ Federn, Rastkräfte, Tastenkraft, USB-Steck-/Zugkraft, Lochleibung der SMA-Schei
 | SMA-Buchse: Gewinde 11,4 mm, Innensechskant 8,0 SW, Mutter 8 SW × 1,6 mm | | Datenblatt CSH-SGFB; andere Fabrikate weichen ab – **eigene Buchse messen** |
 | Ausdehnung des FPC-Wi-Fi-Streifens auf dem Displayhalter | | [EST] aus Fotos |
 | USB-C-Kabel-Umspritzung | bis 12,4 × 6,5 mm, Eckradius ≤ 1,5 | größere Stecker passen nicht |
+| Werkstoffwerte PLA / PETG / ASA für den Vergleich | Bambu-Datenblätter (PLA Basic, PETG Basic, PETG HF, ASA), dazu ein Fremd-PLA | https://wiki.bambulab.com/filament-acc/abs-asa-pc/bambu_pla_basic_technical_data_sheet.pdf u. a. |
 | Werkstoffwerte gedrucktes ASA | E = 1,8 GPa, zul. Dehnung 1,2 % (Z) / 2,0 % (XY) | Filament-abhängig |
 | Schrumpf ASA | ≈ 0,4–0,7 % | im Slicer meist nicht kompensiert; Toleranzen darauf ausgelegt |

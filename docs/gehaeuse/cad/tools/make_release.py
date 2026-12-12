@@ -1,4 +1,5 @@
-"""Pack the ZIP for the wMBusScope repository -> release/wmbusscope-gehaeuse-heltec-v4.zip
+"""Pack the ZIP for the wMBusScope repository -> release/gehaeuse-github.zip
+and the MakerWorld upload package -> release/gehaeuse-makerworld.zip
 
 Layout inside: EINBAU.md (notes for the maintainer) and docs/gehaeuse/ (copy into the repo root).
 Left out on purpose: Heltec's board model and every STEP that contains it, data sheets, backups.
@@ -16,11 +17,35 @@ ROOT = Path(__file__).resolve().parent.parent
 REL = ROOT / "release"
 STAGE = REL / "stage"
 G = STAGE / "docs" / "gehaeuse"
-ZIP = REL / "wmbusscope-gehaeuse-heltec-v4.zip"
-TMF = {"print_project_A": "gehaeuse_V1_A", "print_project_B": "gehaeuse_V1_B",
-       "print_project_A_top": "gehaeuse_V2_A", "print_project_B_top": "gehaeuse_V2_B",
-       "print_project_A_wall": "gehaeuse_V3_A", "print_project_B_wall": "gehaeuse_V3_B",
-       "lid_2color": "deckel_V1_V2", "lid_wall_2color": "deckel_V3"}
+ZIP = REL / "gehaeuse-github.zip"
+# project file name -> name in the packages (V1 desk / rear, V2 desk / top, V3 wall; A / B = 1 / 2 antennas)
+NAMES = {
+    "makerworld_separate_plates": "alle-versionen",
+    "print_project_A": "V1A-komplett", "print_project_B": "V1B-komplett",
+    "print_project_A_top": "V2A-komplett", "print_project_B_top": "V2B-komplett",
+    "print_project_A_wall": "V3A-komplett", "print_project_B_wall": "V3B-komplett",
+    "base_a_1sma": "V1A-unterteil", "base_b_2sma": "V1B-unterteil",
+    "base_a_top_1sma": "V2A-unterteil", "base_b_top_2sma": "V2B-unterteil",
+    "base_a_wall_1sma": "V3A-unterteil", "base_b_wall_2sma": "V3B-unterteil",
+    "lid_mono": "V1-V2-deckel", "lid_wall_mono": "V3-deckel",
+    "lid_base_color": "V1-V2-deckel-creme", "lid_wall_base_color": "V3-deckel-creme",
+    "lid_accent_color": "V1-V2-deckel-schwarz", "lid_wall_accent_color": "V3-deckel-schwarz",
+    "lid_2color": "V1-V2-deckel-zweifarbig", "lid_wall_2color": "V3-deckel-zweifarbig",
+    "wall_template": "V3-bohrlehre", "heltec_v4_simple_reference": "platine-vereinfacht",
+    "coupon_usb_end": "test-usb", "coupon_pcb_snap": "test-platine",
+    "coupon_lid_latch": "test-deckel", "coupon_buttons": "test-tasten",
+    "case-overview": "uebersicht", "case-sma-jacks": "antennenbuchsen",
+    "case-v1-desk-front": "V1-vorne", "case-v1-desk-rear": "V1-hinten",
+    "case-v2-desk-top-antenna": "V2-vorne", "case-v2-closeup": "V2-nah",
+    "case-v3-wall": "V3-wand", "case-v3-closeup": "V3-nah",
+}
+SKIP_3MF = {"makerworld_complete_plates"}
+
+
+def new(f):
+    """Package name; a 3MF that holds only the lid needs no "zweifarbig"."""
+    name = NAMES[f.stem]
+    return (name.replace("-zweifarbig", "") if f.suffix == ".3mf" else name) + f.suffix
 
 
 def put(src, dst):
@@ -35,16 +60,17 @@ def main():
     put(ROOT / "repo_docs" / "README.md", G / "README.md")
     put(ROOT / "repo_docs" / "CAD_README.md", G / "cad" / "README.md")
     for f in (ROOT / "renders" / "web").glob("*.jpg"):
-        put(f, G / "bilder" / f.name)
-    for a, b in TMF.items():
-        put(ROOT / "3MF" / f"{a}.3mf", G / "3mf" / f"{b}.3mf")
+        put(f, G / "bilder" / new(f))
+    for f in (ROOT / "3MF").glob("*.3mf"):
+        if f.stem not in SKIP_3MF:
+            put(f, G / "3mf" / new(f))
     for f in (ROOT / "STL").glob("*.stl"):
-        put(f, G / "stl" / f.name)
+        put(f, G / "stl" / new(f))
     for f in (ROOT / "STL" / "coupons").glob("*.stl"):
-        put(f, G / "stl" / "teststuecke" / f.name)
+        put(f, G / "stl" / "teststuecke" / new(f))
     for f in (ROOT / "STEP").glob("*.step"):
         if not f.name.startswith("assembly_"):            # assemblies contain Heltec's model
-            put(f, G / "step" / f.name)
+            put(f, G / "step" / new(f))
     for name in ("VALIDATION.md", "SOURCES.md"):
         put(ROOT / name, G / "cad" / name)
     for d in ("src", "checks", "tools"):
@@ -86,5 +112,18 @@ def main():
     print(f"{ZIP.relative_to(ROOT)}: {len(files)} files, {ZIP.stat().st_size / 1e6:.1f} MB")
 
 
+def makerworld():
+    out = REL / "gehaeuse-makerworld.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        z.write(ROOT / "repo_docs" / "MAKERWORLD.md", "ANLEITUNG.md")
+        for k, name in (("separate", "empfohlen"), ("complete", "komplett")):
+            z.write(ROOT / "3MF" / f"makerworld_{k}_plates.3mf", f"makerworld-{name}.3mf")
+        for f in sorted((ROOT / "renders" / "web").glob("*.jpg")):
+            z.write(f, f"bilder/{new(f)}")
+    assert zipfile.ZipFile(out).testzip() is None
+    print(f"{out.relative_to(ROOT)}: {out.stat().st_size / 1e6:.1f} MB")
+
+
 if __name__ == "__main__":
     main()
+    makerworld()

@@ -29,7 +29,41 @@ Baugruppen, Kollisionsprüfungen und `src/exports.py` brauchen zusätzlich das 3
 cad step export vendor/HTIT-WB32LAF_V4.3.1.step vendor/HTIT-WB32LAF_V4.3.1.xbf
 ```
 
-Das Prüfprotokoll nennt auch Dateien aus dem Entwicklungsordner (`3MF/`, `STL/`, `tmp/`). Die 3MF-Projekte heißen hier anders: `print_project_A.3mf` ist `gehaeuse_V1_A.3mf`, der Zusatz `_top` steht für V2, `_wall` für V3.
+## Dateinamen
+
+Quelltext und Prüfprotokoll verwenden die Namen aus dem Entwicklungsordner. Hier heißen die Dateien anders:
+
+| Im Quelltext | Hier |
+|---|---|
+| `makerworld_separate_plates` | `alle-versionen` |
+| `print_project_A` | `V1A-komplett` |
+| `print_project_B` | `V1B-komplett` |
+| `print_project_A_top` | `V2A-komplett` |
+| `print_project_B_top` | `V2B-komplett` |
+| `print_project_A_wall` | `V3A-komplett` |
+| `print_project_B_wall` | `V3B-komplett` |
+| `base_a_1sma` | `V1A-unterteil` |
+| `base_b_2sma` | `V1B-unterteil` |
+| `base_a_top_1sma` | `V2A-unterteil` |
+| `base_b_top_2sma` | `V2B-unterteil` |
+| `base_a_wall_1sma` | `V3A-unterteil` |
+| `base_b_wall_2sma` | `V3B-unterteil` |
+| `lid_mono` | `V1-V2-deckel` |
+| `lid_wall_mono` | `V3-deckel` |
+| `lid_base_color` | `V1-V2-deckel-creme` |
+| `lid_wall_base_color` | `V3-deckel-creme` |
+| `lid_accent_color` | `V1-V2-deckel-schwarz` |
+| `lid_wall_accent_color` | `V3-deckel-schwarz` |
+| `lid_2color` | `V1-V2-deckel-zweifarbig` |
+| `lid_wall_2color` | `V3-deckel-zweifarbig` |
+| `wall_template` | `V3-bohrlehre` |
+| `heltec_v4_simple_reference` | `platine-vereinfacht` |
+| `coupon_usb_end` | `test-usb` |
+| `coupon_pcb_snap` | `test-platine` |
+| `coupon_lid_latch` | `test-deckel` |
+| `coupon_buttons` | `test-tasten` |
+
+Bei den 3MF-Dateien der Deckel entfällt der Zusatz `-zweifarbig`. `platine-vereinfacht` gibt es nur als STEP-Datei, die nicht im Repository liegt.
 
 ## Lizenz
 

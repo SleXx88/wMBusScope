@@ -102,9 +102,9 @@ Ausführlich: [Installation und Update](docs/installation.md) · [Einrichtung](d
 
 Für das Heltec V4 gibt es ein eigenes Gehäuse zum Selberdrucken, in drei Varianten: für den Tisch mit der Antenne hinten oder oben und für die Wand. Jede gibt es mit einer Antennenbuchse für 868 MHz oder mit einer zweiten für eine externe WLAN-Antenne. Für die zweite Buchse muss auf der Platine ein 0-Ω-Widerstand umgelötet werden. Die Platine rastet ohne Schrauben ein, der Deckel lässt sich zweifarbig drucken.
 
-[![Gehäusevarianten für das Heltec V4](docs/gehaeuse/bilder/case-overview.jpg)](docs/gehaeuse/README.md)
+[![Gehäusevarianten für das Heltec V4](docs/gehaeuse/bilder/uebersicht.jpg)](docs/gehaeuse/README.md)
 
-<a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v2-closeup.jpg" width="49%" alt="Tischgehäuse mit Antennen oben"></a> <a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v3-closeup.jpg" width="49%" alt="Wandgehäuse"></a>
+<a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/V2-nah.jpg" width="49%" alt="Tischgehäuse mit Antennen oben"></a> <a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/V3-nah.jpg" width="49%" alt="Wandgehäuse"></a>
 
 Empfohlenes Material ist PETG oder ASA, PLA geht auch. Druckdateien für Bambu Studio und als STL, Teile- und Bauanleitung: **[Gehäuse](docs/gehaeuse/README.md)**. Die Bilder sind gerenderte CAD-Modelle. Gedruckt und getestet ist bisher nur ein erster Entwurf.
 

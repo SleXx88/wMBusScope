@@ -107,6 +107,18 @@ Schichtebene; Reibung µ = 0,3.
 - **USB-C ziehen:** Anschläge am USB-Ende, Kraft geht über die Platinenkante in den Boden – nicht über die Buchse.
 - **SMA-Mutter 0,3–0,45 Nm:** Klemmkraft 236–354 N, Pressung unter der Scheibe 5–8 MPa (ASA > 50 MPa). 6,7 mm Gewinde bleiben für die Antenne (Buchse mit 11,4 mm Gewinde, Scheibe 0,7, Mutter 1,6).
 
+**Andere Filamente:** Bambu-Datenblattwerte, Biegung quer zu den Schichten, am stärksten gedehnter Arm (1,05 %):
+
+| Filament | Spannung am Fuß | Biegefestigkeit Z | Reserve | Lösekraft Deckel | Wärmeformbeständig bis |
+|---|---|---|---|---|---|
+| ASA | 17 MPa | 40 MPa | 2,3 | 19 N | 100 °C |
+| PETG Basic | 18 MPa | 56 MPa | 3,1 | 20 N | 71 °C |
+| PETG HF | 19 MPa | 48 MPa | 2,5 | 21 N | 69 °C |
+| PLA Basic | 25 MPa | 59 MPa | 2,4 | 27 N | 57 °C |
+| sprödes Fremd-PLA | 35 MPa | 53 MPa | 1,5 | 38 N | 54 °C |
+
+Die Geometrie bleibt für alle gleich. Kerbwirkung, Kriechen und Temperatur im Gehäuse sind nicht gerechnet. `makerworld_separate_plates.3mf` wurde mit den Profilen Bambu PLA Basic, PETG HF und PETG Basic gesliced: alle 8 Platten ohne Support. Nicht am Druck getestet.
+
 **Erster Durchlauf, korrigiert:** Die vorderen Deckelarme (1,1 × 7,5 mm) lagen mit 1,32 % über dem
 Grenzwert quer zu den Schichten. Neu: 1,0 mm dick und 8,0 mm lang. Der Schnapparm wurde von 10 auf 11 mm verlängert.
 
@@ -170,6 +182,16 @@ Einstellungen: X1 Carbon 0,4 mm · 0,20 mm Standard · Bambu ASA · Textured PEI
 | `print_project_B_wall.3mf` | 247 min | 42,5 g | 30,5 g | keiner |
 
 Die sechs Druckprojekte wurden am 12.12.2026 in der aktuellen Fassung neu gesliced. Zeit und Filament enthalten Farbwechsel, Spülung und Prime-Tower.
+
+`makerworld_separate_plates.3mf` (im Repository `alle-versionen.3mf`), am 12.12.2026 mit ASA gesliced, alle Platten ohne Support:
+
+| Platte | Druckzeit | Schwarz | Creme |
+|---|---|---|---|
+| Base V1-A / V1-B | 59 / 60 min | 20,7 / 20,7 g | – |
+| Base V2-A / V2-B | 74 / 74 min | 29,9 / 29,7 g | – |
+| Base V3-A / V3-B (mit Bohrlehre) | 55 / 56 min | 23,2 / 23,2 g | – |
+| Lid for V1 and V2 | 28 min | 0,8 g | 6,2 g |
+| Lid for V3 | 28 min | 0,8 g | 6,1 g |
 
 Alle Teile liegen auf der Platte; der Slicer meldet keine Fehler.
 

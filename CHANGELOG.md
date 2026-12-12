@@ -5,7 +5,8 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 ## Unveröffentlicht
 
 * Neu: Gehäuse für das Heltec V4 zum Selberdrucken, drei Varianten (Tisch mit Antenne hinten oder oben, Wand), je mit
-  einer SMA-Buchse für 868 MHz oder einer zweiten für WLAN. Druckdateien für Bambu Studio und als STL, Teststücke,
+  einer SMA-Buchse für 868 MHz oder einer zweiten für WLAN. Druckdateien für Bambu Studio (auch alle Varianten in
+  einem Projekt) und als STL, für PETG, ASA oder PLA, Teststücke,
   CAD-Quelltext und Bauanleitung in [docs/gehaeuse](docs/gehaeuse/README.md). Hinweis zum 0-Ω-Umbau für die externe
   WLAN-Antenne auch in Einrichtung und Boards. Druckdateien und Bilder unter CC BY-SA 4.0.
 * Geändert: Die Warnung „FIFO-Überläufe“ erscheint nur noch, wenn der letzte Überlauf weniger als eine Stunde
