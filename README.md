@@ -106,7 +106,7 @@ Für das Heltec V4 gibt es ein eigenes Gehäuse zum Selberdrucken, in drei Varia
 
 <a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v2-closeup.jpg" width="49%" alt="Tischgehäuse mit Antennen oben"></a> <a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v3-closeup.jpg" width="49%" alt="Wandgehäuse"></a>
 
-Druckdateien für Bambu Studio und als STL, Teile- und Bauanleitung: **[Gehäuse](docs/gehaeuse/README.md)**. Die Bilder sind gerenderte CAD-Modelle. Gedruckt und getestet ist bisher nur ein erster Entwurf.
+Empfohlenes Material ist PETG oder ASA, PLA geht auch. Druckdateien für Bambu Studio und als STL, Teile- und Bauanleitung: **[Gehäuse](docs/gehaeuse/README.md)**. Die Bilder sind gerenderte CAD-Modelle. Gedruckt und getestet ist bisher nur ein erster Entwurf.
 
 ## Dokumentation
 

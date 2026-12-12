@@ -95,7 +95,7 @@ Für den Empfang der Zähler ist der Umbau nicht nötig. Er lohnt sich nur, wenn
 Nach dem Öffnen eines Projekts:
 
 1. **Drucker umstellen**, falls du keinen X1 Carbon hast. Die Projekte sind für X1C, 0,4-mm-Düse und Bambu ASA angelegt.
-2. **Filamente zuordnen:** Filament 1 ist die Deckelfarbe (Creme), Filament 2 ist Schwarz für Unterteil und Logo.
+2. **Filamente zuordnen:** Filament 1 ist die Deckelfarbe (Creme), Filament 2 ist Schwarz für Unterteil und Logo. Voreingestellt ist ASA. Für PETG oder PLA bei beiden das passende Filamentprofil wählen, siehe [Material](#material).
 3. **Support aus lassen** und slicen.
 
 ## Drucken mit STL-Dateien
@@ -108,7 +108,7 @@ Die Teile liegen schon richtig herum. Der Deckel wird mit der Sichtseite nach un
 
 | Einstellung | Wert |
 |---|---|
-| Material | ASA |
+| Material | PETG oder ASA, PLA geht auch |
 | Düse / Schichthöhe | 0,4 mm / 0,2 mm |
 | Wände | 4 |
 | Füllung | 25 % Gyroid |
@@ -117,7 +117,15 @@ Die Teile liegen schon richtig herum. Der Deckel wird mit der Sichtseite nach un
 | Rand (Brim) | 3 mm außen |
 | Elefantenfuß-Ausgleich | 0,15 mm |
 
-Die Toleranzen sind auf ASA ausgelegt. PLA und PETG schrumpfen anders und sind nicht geprüft. Wer damit druckt, sollte zuerst die Teststücke drucken.
+### Material
+
+Empfohlen ist **PETG oder ASA**, PLA geht auch.
+
+- **PETG:** lässt sich einfach drucken, verzieht sich kaum und ist zäh genug für die Rastnasen.
+- **ASA:** verträgt am meisten Wärme und Sonne. Es verzieht sich leichter, deshalb mit Brim und geschlossenem Bauraum drucken.
+- **PLA:** reicht für einen normalen Platz im Zimmer. Es wird ab etwa 55 °C weich und ist spröder, also nicht in die Sonne oder an die Heizung stellen und den Deckel vorsichtig öffnen.
+
+Die Passungen sind mit den Werten von ASA berechnet. PETG und PLA schrumpfen weniger, die Teile können deshalb etwas lockerer sitzen. Ob es passt, zeigen die Teststücke.
 
 ### Teststücke
 
