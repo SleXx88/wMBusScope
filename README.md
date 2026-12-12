@@ -12,6 +12,7 @@
 [![Letzter Commit](https://img.shields.io/github/last-commit/SleXx88/wMBusScope?logo=github&label=Letzter%20Commit)](https://github.com/SleXx88/wMBusScope/commits/main)
 [![Lizenz](https://img.shields.io/github/license/SleXx88/wMBusScope?label=Lizenz)](LICENSE)
 ![Plattform](https://img.shields.io/badge/Plattform-ESP32%20868%20MHz-blue)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/martinteske)
 
 wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip einen Empfänger für Wireless M-Bus. Über diesen Funkstandard senden viele Wasserzähler, Wärmemengenzähler, Heizkostenverteiler und Rauchwarnmelder ihre Daten. Das Gerät hört passiv mit, erkennt deine eigenen Zähler, dekodiert die Stände und zeigt sie auf dem Display, im Browser und auf Wunsch in Home Assistant.
 
@@ -141,6 +142,10 @@ Weboberfläche und API haben keine Anmeldung und sprechen nur HTTP. Das Gerät g
 ## Mitmachen
 
 Fehler und Ideen gerne als [Issue](https://github.com/SleXx88/wMBusScope/issues). Besonders willkommen sind Rückmeldungen zu Boards, die noch nicht getestet sind, und zu Zählern, die noch nicht richtig erkannt werden.
+
+## Unterstützen
+
+wMBusScope ist kostenlos und bleibt es auch. Wenn es dir hilft und du etwas zurückgeben möchtest, kannst du mir über [Buy Me a Coffee](https://buymeacoffee.com/martinteske) einen Kaffee ausgeben. Das ist freiwillig, alle Funktionen gibt es auch ohne.
 
 ## Lizenz
 
