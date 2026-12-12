@@ -68,16 +68,6 @@ Nebenbei ist es ein Diagnosewerkzeug: Welche Geräte funken in Reichweite, in we
 
 Alles andere geht auf jedem Board. Das Board muss die 868 MHz Ausführung sein. Speicher, Pins und die Unterschiede im Detail: **[Boards](docs/boards.md)**.
 
-## Gehäuse
-
-Für das Heltec V4 gibt es ein eigenes Gehäuse zum Selberdrucken, in drei Varianten: für den Tisch mit der Antenne hinten oder oben und für die Wand. Jede gibt es mit einer Antennenbuchse für 868 MHz oder mit einer zweiten für eine externe WLAN-Antenne. Für die zweite Buchse muss auf der Platine ein 0-Ω-Widerstand umgelötet werden. Die Platine rastet ohne Schrauben ein, der Deckel lässt sich zweifarbig drucken.
-
-[![Gehäusevarianten für das Heltec V4](docs/gehaeuse/bilder/case-overview.jpg)](docs/gehaeuse/README.md)
-
-<a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v2-closeup.jpg" width="49%" alt="Tischgehäuse mit Antennen oben"></a> <a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v3-closeup.jpg" width="49%" alt="Wandgehäuse"></a>
-
-Druckdateien für Bambu Studio und als STL, Teile- und Bauanleitung: **[Gehäuse](docs/gehaeuse/README.md)**. Die Bilder sind gerenderte CAD-Modelle. Gedruckt und getestet ist bisher nur ein erster Entwurf.
-
 ## Unterstützte Zähler
 
 <!-- geraeteliste:start -->
@@ -107,6 +97,16 @@ Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an.
 Viele Wasserzähler senden nur alle paar Minuten. Ein paar Minuten ohne Empfang sind normal.
 
 Ausführlich: [Installation und Update](docs/installation.md) · [Einrichtung](docs/einrichtung.md) · [Home Assistant](docs/home-assistant.md)
+
+## Gehäuse
+
+Für das Heltec V4 gibt es ein eigenes Gehäuse zum Selberdrucken, in drei Varianten: für den Tisch mit der Antenne hinten oder oben und für die Wand. Jede gibt es mit einer Antennenbuchse für 868 MHz oder mit einer zweiten für eine externe WLAN-Antenne. Für die zweite Buchse muss auf der Platine ein 0-Ω-Widerstand umgelötet werden. Die Platine rastet ohne Schrauben ein, der Deckel lässt sich zweifarbig drucken.
+
+[![Gehäusevarianten für das Heltec V4](docs/gehaeuse/bilder/case-overview.jpg)](docs/gehaeuse/README.md)
+
+<a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v2-closeup.jpg" width="49%" alt="Tischgehäuse mit Antennen oben"></a> <a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v3-closeup.jpg" width="49%" alt="Wandgehäuse"></a>
+
+Druckdateien für Bambu Studio und als STL, Teile- und Bauanleitung: **[Gehäuse](docs/gehaeuse/README.md)**. Die Bilder sind gerenderte CAD-Modelle. Gedruckt und getestet ist bisher nur ein erster Entwurf.
 
 ## Dokumentation
 
