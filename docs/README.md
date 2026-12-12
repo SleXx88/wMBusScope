@@ -10,6 +10,7 @@
 | [Einrichtung](einrichtung.md) | WLAN, feste IP, Mesh, eigenen Zähler eintragen, Antenne |
 | [Boards](boards.md) | welche Boards gehen und was jedes kann |
 | [Eigenbau](eigenbau.md) | ESP32 mit SX1276, SX1262 oder CC1101 selbst verdrahten |
+| [Gehäuse](gehaeuse/README.md) | Gehäuse für das Heltec V4 zum Selberdrucken, für Tisch oder Wand, mit Downloads |
 
 ## Im Alltag
 

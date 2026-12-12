@@ -82,7 +82,7 @@ Fehler und Ideen gerne als [Issue](https://github.com/SleXx88/wMBusScope/issues)
 
 ## Lizenzen der Komponenten
 
-wMBusScope selbst steht unter [GPL-3.0-or-later](../LICENSE).
+wMBusScope selbst steht unter [GPL-3.0-or-later](../LICENSE). Druckdateien und Bilder des Gehäuses stehen unter [CC BY-SA 4.0](gehaeuse/LICENSE), Einzelheiten unter [Gehäuse](gehaeuse/README.md#lizenz).
 
 | Komponente | Lizenz |
 |---|---|

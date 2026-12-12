@@ -1,0 +1,8 @@
+min feature target 0.42 mm, raster 80 px/mm
+icon original: purple lines thinner than 0.4 mm: 12 regions, 1.120 mm^2 in total
+icon original: dark gaps thinner than 0.4 mm: 15 regions, 1.265 mm^2 in total
+icon print: purple lines thinner than 0.4 mm: 11 regions, 0.570 mm^2 in total
+icon print: dark gaps thinner than 0.4 mm: 11 regions, 0.554 mm^2 in total
+wordmark: purple lines thinner than 0.4 mm: 11 regions, 0.587 mm^2 in total
+wordmark: dark gaps thinner than 0.4 mm: 18 regions, 1.654 mm^2 in total
+icon: 9 polygons; wordmark: 10 polygons, 41.73 x 5.5 mm

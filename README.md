@@ -68,6 +68,16 @@ Nebenbei ist es ein Diagnosewerkzeug: Welche Geräte funken in Reichweite, in we
 
 Alles andere geht auf jedem Board. Das Board muss die 868 MHz Ausführung sein. Speicher, Pins und die Unterschiede im Detail: **[Boards](docs/boards.md)**.
 
+## Gehäuse
+
+Für das Heltec V4 gibt es ein eigenes Gehäuse zum Selberdrucken, in drei Varianten: für den Tisch mit der Antenne hinten oder oben und für die Wand. Jede gibt es mit einer Antennenbuchse für 868 MHz oder mit einer zweiten für eine externe WLAN-Antenne. Für die zweite Buchse muss auf der Platine ein 0-Ω-Widerstand umgelötet werden. Die Platine rastet ohne Schrauben ein, der Deckel lässt sich zweifarbig drucken.
+
+[![Gehäusevarianten für das Heltec V4](docs/gehaeuse/bilder/case-overview.jpg)](docs/gehaeuse/README.md)
+
+<a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v2-closeup.jpg" width="49%" alt="Tischgehäuse mit Antennen oben"></a> <a href="docs/gehaeuse/README.md"><img src="docs/gehaeuse/bilder/case-v3-closeup.jpg" width="49%" alt="Wandgehäuse"></a>
+
+Druckdateien für Bambu Studio und als STL, Teile- und Bauanleitung: **[Gehäuse](docs/gehaeuse/README.md)**. Die Bilder sind gerenderte CAD-Modelle. Gedruckt und getestet ist bisher nur ein erster Entwurf.
+
 ## Unterstützte Zähler
 
 <!-- geraeteliste:start -->
@@ -105,6 +115,7 @@ Ausführlich: [Installation und Update](docs/installation.md) · [Einrichtung](d
 | [Installation und Update](docs/installation.md) | im Browser, per Datei, online, von Hand mit esptool |
 | [Einrichtung](docs/einrichtung.md) | WLAN, feste IP, Mesh, eigener Zähler, Antenne |
 | [Boards](docs/boards.md) und [Eigenbau](docs/eigenbau.md) | was welches Board kann, ESP32 mit Funkmodul selbst verdrahten |
+| [Gehäuse](docs/gehaeuse/README.md) | Gehäuse für das Heltec V4 zum Selberdrucken, Downloads |
 | [Zähler](docs/zaehler.md) | Verschlüsselung, Zählerwechsel, Referenzablesungen |
 | [Verbrauch und Kosten](docs/verbrauch-und-kosten.md) | Aufzeichnung, Tarife, Abrechnungsjahr |
 | [Home Assistant und MQTT](docs/home-assistant.md) | Einrichtung, Entitäten, Topics |
@@ -134,5 +145,7 @@ Fehler und Ideen gerne als [Issue](https://github.com/SleXx88/wMBusScope/issues)
 ## Lizenz
 
 [GPL-3.0-or-later](LICENSE). Du darfst die Software nutzen, verändern und weitergeben. Wer sie weitergibt, auch verändert oder in einem Gerät, muss den Quellcode unter derselben Lizenz mitliefern. Die Lizenzen der verwendeten Komponenten und der Dank an [wmbusmeters](https://github.com/wmbusmeters/wmbusmeters) und andere Projekte stehen unter [Entwickeln](docs/entwickeln.md#lizenzen-der-komponenten).
+
+Für Druckdateien und Bilder des [Gehäuses](docs/gehaeuse/README.md#lizenz) gilt [CC BY-SA 4.0](docs/gehaeuse/LICENSE).
 
 Herstellernamen dienen nur der Zuordnung der Geräte. wMBusScope steht in keiner Verbindung zu den genannten Herstellern oder Messdiensten. Die Software kommt ohne jede Gewährleistung.

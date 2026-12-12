@@ -285,6 +285,7 @@ MeterScope/
     schnittstellen.md entwickeln.md bilder.md
     HARDWARE.md NETWORK_RECOVERY.md GERAETE.md COMPATIBILITY.md TEST_CC1101.md
     openapi.yaml
+    gehaeuse/           # Gehäuse Heltec V4: 3mf/ stl/ bilder/ cad/ (ohne STEP)
     dev/                # Entwicklerdoku
       ARCHITECTURE.md WMBUS.md TEST_REPORT.md ANALYSIS.md DECISIONS.md
       PLAN_HARDWARE.md PLAN_EIGENBAU.md ISSUE_HELTEC_EMPFANG.md

@@ -50,6 +50,8 @@ Sendet der Zähler verschlüsselt, steht das in der Liste. Den Schlüssel trägs
 
 Die Antenne sollte frei stehen und nicht direkt an Metall liegen. Je näher am Zähler, desto besser. Eine ordentliche 868 MHz Antenne bringt oft mehr als jede Einstellung.
 
+Ist das WLAN schwach, hilft ein anderer Aufstellort oder ein Repeater. Beim Heltec V4 ist ab Werk die eingebaute WLAN-Antenne aktiv. Eine externe WLAN-Antenne am U.FL-Anschluss wirkt erst, wenn auf der Platine ein 0-Ω-Widerstand umgelötet ist, siehe [Gehäuse](gehaeuse/README.md#wlan-antenne-nur-mit-umbau).
+
 Als Funkprofil passt fast immer der Standard `C1T1`. „C1T1 breit“ hilft nur beim SX1276 und nur, wenn der eigene Zähler sehr stark ankommt. Bei schwachem Signal wird der Empfang damit schlechter. Wann sich ein Wechsel lohnt und wie man vergleicht, steht in der Hilfe der Weboberfläche unter „Welches Profil?“.
 
 ## Als Nächstes

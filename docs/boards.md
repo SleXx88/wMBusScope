@@ -73,7 +73,7 @@ Die Zahl der Geräte gilt für einen Suchlauf. Der Speicher dafür wird erst bei
 
 **T3 V1.6** hat einen SD Slot, aber keinen PSRAM. Der Arbeitsspeicher ist knapp, deshalb kein TLS.
 
-**Heltec V4** hat mehr Speicher (PSRAM, 16 MB Flash) und einen besseren Empfänger, aber keinen SD Slot. Aufgezeichnet wird im internen Flash, der Platz reicht für einige Wochen Telegramme, die Tageswerte bleiben länger. Mit der kleinen mitgelieferten Antenne empfängt er deutlich weniger als mit einer ordentlichen 868 MHz Antenne.
+**Heltec V4** hat mehr Speicher (PSRAM, 16 MB Flash) und einen besseren Empfänger, aber keinen SD Slot. Aufgezeichnet wird im internen Flash, der Platz reicht für einige Wochen Telegramme, die Tageswerte bleiben länger. Mit der kleinen mitgelieferten Antenne empfängt er deutlich weniger als mit einer ordentlichen 868 MHz Antenne. Ein passendes [Gehäuse](gehaeuse/README.md) zum Selberdrucken gibt es in drei Varianten. Eine externe WLAN-Antenne geht beim V4 nur nach einem kleinen Lötumbau (0-Ω-Widerstand), siehe [dort](gehaeuse/README.md#wlan-antenne-nur-mit-umbau).
 
 **Heltec V2 und V3** zeichnen ebenfalls im Flash auf. Mit 8 MB ist dort etwa halb so viel Platz wie beim V4.
 
