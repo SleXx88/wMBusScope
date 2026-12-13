@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{TITLE}}</title>
+<meta name="description" content="{{DESCRIPTION}}">
+{{HEAD}}
+<link rel="icon" href="{{ROOT}}favicon.ico" sizes="any">
+<link rel="icon" href="{{ROOT}}icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ROOT}}apple-touch-icon.png">
+<link rel="stylesheet" href="{{ROOT}}site.css?v={{CSS_HASH}}">
+<script src="{{ROOT}}site.js?v={{JS_HASH}}" defer></script>
+</head>
+<body>
+<a class="skip" href="#inhalt">Zum Inhalt springen</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="{{HOME}}" aria-label="wMBusScope, Startseite"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ROOT}}logo-dunkel.svg"><img src="{{ROOT}}logo-hell.svg" alt="wMBusScope" width="148" height="40"></picture></a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="nav" hidden>Menü</button>
+    <nav id="nav" aria-label="Hauptmenü">
+{{NAV}}
+    </nav>
+  </div>
+</header>
+<main id="inhalt" tabindex="-1">
+{{CONTENT}}
+</main>
+<footer class="bottom">
+  <div class="wrap">
+{{FOOTER}}
+  </div>
+</footer>
+</body>
+</html>

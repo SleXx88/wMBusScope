@@ -4,6 +4,10 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 
 ## Unveröffentlicht
 
+* Neu: Projektwebsite unter <https://slexx88.github.io/wMBusScope/> mit Seiten zu Funktionen, Hardware, Home Assistant,
+  MQTT, Modbus TCP, Gehäuse und einer durchsuchbaren Geräteliste mit eigenen Seiten für Zähler und Hersteller, dazu
+  [häufige Fragen](docs/faq.md). Die Installationsseite liegt jetzt unter `/installation/`. Online-Update und Installer
+  benutzen dieselben Adressen wie vorher, an der Firmware ändert sich nichts (D71).
 * Neu: Gehäuse für das Heltec V4 zum Selberdrucken, drei Varianten (Tisch mit Antenne hinten oder oben, Wand), je mit
   einer SMA-Buchse für 868 MHz oder einer zweiten für WLAN. Druckdateien für Bambu Studio (auch alle Varianten in
   einem Projekt) und als STL, für PETG, ASA oder PLA, Teststücke,

@@ -35,7 +35,7 @@ egal. Die Anschlüsse sind je nach Modul anders angeordnet, maßgeblich ist der 
 
 ## Installieren
 
-1. Board per USB anschließen und die [Installationsseite](https://slexx88.github.io/wMBusScope/) öffnen.
+1. Board per USB anschließen und die [Installationsseite](https://slexx88.github.io/wMBusScope/installation/) öffnen.
 2. „Selbstgebautes Gerät“ auswählen, auf „Verbinden“ klicken und installieren. Lief auf dem Board vorher etwas anderes, bei
    „Erase device“ das Häkchen setzen. **Das löscht alles, was vorher auf dem Board war.**
 3. Das Heim-WLAN eintragen, wenn die Seite danach fragt. „Visit Device“ öffnet die Weboberfläche.

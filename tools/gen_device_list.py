@@ -139,7 +139,7 @@ def main() -> int:
         "Bitte nicht von Hand ändern.",
         "",
         f"wMBusScope kennt {total} Gerätefamilien von Wasser, Wärme und Stromzählern, Heizkostenverteilern, "
-        f"Rauchwarnmeldern und Sensoren. Bei {decoded} davon liest es die Werte aus, bei den übrigen erkennt es "
+        f"Rauchwarnmeldern und Sensoren. Für {decoded} davon gibt es einen Decoder, bei den übrigen erkennt es "
         "zumindest Hersteller und Modell.",
         "",
         "**Wichtig:** Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5 des Entwicklers. "
@@ -193,9 +193,9 @@ def main() -> int:
     OUT.write_text("\n".join(md), encoding="utf-8", newline="\n")
 
     # ---- short block in README ------------------------------------------
-    rows = ["| Geräteart | Familien | davon mit Werten | Beispiele |", "|---|---|---|---|"]
+    rows = ["| Geräteart | Familien | davon mit Decoder | Beispiele |", "|---|---|---|---|"]
     examples = {
-        "Wasserzähler": "QUNDIS Q water 5.5, Techem MK Radio 3 und 4, Diehl Hydrus, Sensus iPERL, Kamstrup Multical 21",
+        "Wasserzähler": "QUNDIS Q water 5.5, Techem MK Radio 3 und 4, Diehl Hydrus, Sensus iPERL, Axioma Q400",
         "Wärme und Kältezähler": "QUNDIS Q heat 5.5, Kamstrup Multical, Diehl Sharky, Landis+Gyr Ultraheat, Zenner C5-ISF",
         "Heizkostenverteiler": "QUNDIS Q caloric, Techem FHKV data III und IV, Engelmann HCA e2, Sontex 868",
         "Rauchwarnmelder": "Ei Electronics Ei6500, QUNDIS Q smoke, Hager, Lansen",
@@ -209,7 +209,7 @@ def main() -> int:
             rows.append(f"| {title} | {len(g)} | {sum(1 for f in g if f['level'] >= 4)} | {examples.get(title, '')} |")
     block = [
         MARK_START,
-        f"wMBusScope erkennt {total} Gerätefamilien und liest bei {decoded} davon die Werte aus. "
+        f"wMBusScope erkennt {total} Gerätefamilien und hat für {decoded} davon einen Decoder. "
         f"Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5. {lv[5]} weitere Familien "
         "liefern bei den öffentlichen Testtelegrammen von wmbusmeters dieselben Werte, der Rest ist im "
         "Funkbetrieb ungetestet.",

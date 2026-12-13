@@ -1,7 +1,7 @@
 # Netzwerk, Sicherheit und Wiederherstellung
 
 ## Einrichten über USB (alle Geräte)
-Die [Installationsseite](https://slexx88.github.io/wMBusScope/) kann nach dem Flashen und auch später das WLAN
+Die [Installationsseite](https://slexx88.github.io/wMBusScope/installation/) kann nach dem Flashen und auch später das WLAN
 setzen: Board per USB anschließen, „Verbinden“, dann „Connect to Wi-Fi“ oder
 „Change Wi-Fi“. Dahinter steckt das offene Protokoll Improv Serial.
 
@@ -124,7 +124,7 @@ Ein Netzwerkreset löscht nur den NVS-Namespace `ms_net`. Zählerliste
 bleiben erhalten.
 
 Letzter Ausweg ist das Flashen per USB, am einfachsten über die
-[Installationsseite](https://slexx88.github.io/wMBusScope/). Die Firmware
+[Installationsseite](https://slexx88.github.io/wMBusScope/installation/). Die Firmware
 ist unabhängig von NVS lauffähig.
 
 ## Sicherheitsgrenzen (ehrlich)

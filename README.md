@@ -3,7 +3,7 @@
   <img src="docs/logo/wmbusscope-text-dark.svg" height="72" alt="wMBusScope">
 </picture>
 
-# wMBusScope
+# wMBusScope: Funkzähler auslesen mit ESP32 und Wireless M-Bus
 
 [![Release](https://img.shields.io/github/v/release/SleXx88/wMBusScope?sort=semver&logo=github&label=Release&color=green)](https://github.com/SleXx88/wMBusScope/releases)
 [![Downloads](https://img.shields.io/github/downloads/SleXx88/wMBusScope/total?logo=github&label=Downloads)](https://github.com/SleXx88/wMBusScope/releases)
@@ -14,43 +14,43 @@
 ![Plattform](https://img.shields.io/badge/Plattform-ESP32%20868%20MHz-blue)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/martinteske)
 
-wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip einen Empfänger für Wireless M-Bus. Über diesen Funkstandard senden viele Wasserzähler, Wärmemengenzähler, Heizkostenverteiler und Rauchwarnmelder ihre Daten. Das Gerät hört passiv mit, erkennt deine eigenen Zähler, dekodiert die Stände und zeigt sie auf dem Display, im Browser und auf Wunsch in Home Assistant.
+wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip (SX1276 oder SX1262) oder einem ESP32 mit CC1101 einen Empfänger für Wireless M-Bus. Über diesen Funkstandard senden viele Wasserzähler, Wärmemengenzähler, Heizkostenverteiler und Rauchwarnmelder ihre Daten. Das Gerät hört passiv mit, erkennt deine eigenen Zähler, dekodiert die Stände und zeigt sie auf dem Display und im Browser. Auf Wunsch gehen die Werte an Home Assistant, per MQTT an andere Systeme oder per Modbus TCP an die Gebäudeleittechnik.
 
 Alles läuft lokal auf dem Board. Keine Cloud, kein Konto, keine App. Gesendet wird auf 868 MHz nichts.
 
-**[Im Browser installieren](https://slexx88.github.io/wMBusScope/)** · [Dokumentation](docs/README.md) · [Changelog](CHANGELOG.md) · Version **1.1.0**
+**[Im Browser installieren](https://slexx88.github.io/wMBusScope/installation/)** · [Projektseite](https://slexx88.github.io/wMBusScope/) · [Ist mein Zähler dabei?](https://slexx88.github.io/wMBusScope/zaehler/) · [Dokumentation](docs/README.md) · [Häufige Fragen](docs/faq.md) · [Changelog](CHANGELOG.md) · Version **1.1.0**
 
-![Dashboard der Weboberfläche](docs/screenshots/dashboard.png)
+![Dashboard von wMBusScope mit Zählerständen, Tagesverbrauch und Funkempfang](docs/screenshots/dashboard.png)
 
-## Warum
+## Warum den Wasserzähler selbst auslesen?
 
 In vielen Wohnungen hängt ein Funkwasserzähler, den der Messdienst einmal im Jahr abliest. Seine Werte funkt er aber ohnehin alle paar Minuten durchs Haus. Mit wMBusScope siehst du deinen Verbrauch jeden Tag, merkst ein Leck früher und hast die Werte in deiner Hausautomation, ohne am Zähler etwas zu verändern.
 
 Nebenbei ist es ein Diagnosewerkzeug: Welche Geräte funken in Reichweite, in welchem Modus, wie stark, verschlüsselt oder nicht.
 
-## Was es kann
+## Funktionen
 
 | Funktion | Boards |
 |---|---|
 | **Empfang** von Wireless M-Bus C1 und T1 auf 868,95 MHz, mit CRC-Prüfung und Erkennung der Verschlüsselung. Der Funk hat Vorrang vor allem anderen, Verluste werden gezählt statt verschwiegen | alle |
 | **Eigene Zähler** (bis zu 8): Stand, Stichtagswerte, Empfangsstatistik, Telegramme mit allen Feldern. Dekodierung nach OMS und eigene Decoder für QUNDIS, Techem, Ei Electronics und Diehl IZAR | alle |
-| **Verschlüsselte Zähler** (AES-128, Mode 5 und ELL) mit dem Schlüssel vom Messdienst. Keine Schlüsselsuche | alle |
+| [**Verschlüsselte Zähler**](docs/zaehler.md) (AES-128, Mode 5 und ELL) mit dem Schlüssel vom Messdienst. Keine Schlüsselsuche | alle |
 | **Zählerwechsel ohne Bruch:** Der Stand läuft nach dem Tausch fortlaufend weiter, dazu Korrekturen und Referenzablesungen *(neu in 1.1.0)* | alle |
-| **Verbrauch** je Tag, Monat und Jahr mit Diagrammen und Export | mit Aufzeichnung |
+| [**Verbrauch**](docs/verbrauch-und-kosten.md) je Tag, Monat und Jahr mit Diagrammen und Export | mit Aufzeichnung |
 | **Kosten** aus deinem Tarif, mit Prognose für das Abrechnungsjahr und Erstattung oder Nachzahlung | alle, je Tag nur mit Aufzeichnung |
 | **Geräte in Reichweite** mit Hersteller, Modell und Signal, 140 bekannte Gerätefamilien. Suchlauf auf Anforderung, stärkster Empfang oben, nur im Arbeitsspeicher *(Suchlauf neu in 1.1.0)* | alle |
-| **Home Assistant** über MQTT Discovery, passend für das Energie-Dashboard | alle |
-| **Modbus TCP** für Gebäudeleittechnik und SPS: fester Registerblock je Messstelle mit Stand, Tagesverbrauch, Leistung, Temperaturen und Status, nur lesend *(neu in 1.1.0)* | alle, Tagesverbrauch nur mit Aufzeichnung |
-| **E-Mail-Berichte** mit Verbrauch und Kosten, Warnungen bei Leck oder Funkstille | alle, TLS nicht überall |
+| [**Home Assistant**](docs/home-assistant.md) über MQTT Discovery, passend für das Energie-Dashboard | alle |
+| [**Modbus TCP**](docs/modbus.md) für Gebäudeleittechnik und SPS: fester Registerblock je Messstelle mit Stand, Tagesverbrauch, Leistung, Temperaturen und Status, nur lesend *(neu in 1.1.0)* | alle, Tagesverbrauch nur mit Aufzeichnung |
+| [**E-Mail-Berichte**](docs/email.md) mit Verbrauch und Kosten, Warnungen bei Leck oder Funkstille | alle, TLS nicht überall |
 | **Weboberfläche** für PC und Handy, REST API, WebSocket und Kommandozeile | alle |
 | **Display** mit wählbaren Seiten, Status-LED, Akkuwerte | je nach Board |
 | **Update** per Datei mit Rückfall auf die alte Version, Online-Update auch aus Home Assistant | alle, online je nach Board |
-| **Sicherung** aller Einstellungen, verschlüsselt auf Wunsch, Umzug auf ein anderes Board *(neu in 1.1.0)* | alle |
+| [**Sicherung**](docs/sicherung.md) aller Einstellungen, verschlüsselt auf Wunsch, Umzug auf ein anderes Board *(neu in 1.1.0)* | alle |
 | **Netzwerk** mit DHCP oder fester IP, jede Änderung wird getestet und sonst zurückgenommen. Wiederherstellung über USB | alle |
 
 **Was es nicht kann:** Es sendet nicht, liest also keine Zähler aus und stellt nichts um. Fremde verschlüsselte Zähler bleiben verschlüsselt. S1 (868,30 MHz) ist noch nicht eingebaut. Ein geeichtes Messgerät ist es auch nicht, für die Abrechnung zählt der Zähler.
 
-## Boards
+## Unterstützte ESP32-Boards
 
 | Board | Getestet | Aufzeichnung | E-Mail mit TLS | Online-Update | Akku |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -72,11 +72,11 @@ Alles andere geht auf jedem Board. Das Board muss die 868 MHz Ausführung sein. 
 ## Unterstützte Zähler
 
 <!-- geraeteliste:start -->
-wMBusScope erkennt 140 Gerätefamilien und liest bei 123 davon die Werte aus. Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5. 72 weitere Familien liefern bei den öffentlichen Testtelegrammen von wmbusmeters dieselben Werte, der Rest ist im Funkbetrieb ungetestet.
+wMBusScope erkennt 140 Gerätefamilien und hat für 123 davon einen Decoder. Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5. 72 weitere Familien liefern bei den öffentlichen Testtelegrammen von wmbusmeters dieselben Werte, der Rest ist im Funkbetrieb ungetestet.
 
-| Geräteart | Familien | davon mit Werten | Beispiele |
+| Geräteart | Familien | davon mit Decoder | Beispiele |
 |---|---|---|---|
-| Wasserzähler | 51 | 43 | QUNDIS Q water 5.5, Techem MK Radio 3 und 4, Diehl Hydrus, Sensus iPERL, Kamstrup Multical 21 |
+| Wasserzähler | 51 | 43 | QUNDIS Q water 5.5, Techem MK Radio 3 und 4, Diehl Hydrus, Sensus iPERL, Axioma Q400 |
 | Wärme und Kältezähler | 25 | 22 | QUNDIS Q heat 5.5, Kamstrup Multical, Diehl Sharky, Landis+Gyr Ultraheat, Zenner C5-ISF |
 | Heizkostenverteiler | 20 | 15 | QUNDIS Q caloric, Techem FHKV data III und IV, Engelmann HCA e2, Sontex 868 |
 | Rauchwarnmelder | 5 | 4 | Ei Electronics Ei6500, QUNDIS Q smoke, Hager, Lansen |
@@ -87,11 +87,11 @@ wMBusScope erkennt 140 Gerätefamilien und liest bei 123 davon die Werte aus. Mi
 Die vollständige Liste mit dem Prüfstand jedes Geräts steht in [docs/GERAETE.md](docs/GERAETE.md).
 <!-- geraeteliste:end -->
 
-Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an. Senden sie Standardtelegramme nach OMS, kommen meist auch die Werte heraus.
+Auch Geräte, die nicht in der Liste stehen, zeigt wMBusScope mit Hersteller an. Senden sie Standardtelegramme nach OMS, kommen meist auch die Werte heraus. Auf der Projektseite lässt sich die [Geräteliste durchsuchen](https://slexx88.github.io/wMBusScope/zaehler/).
 
-## Loslegen
+## Installation
 
-1. **Installieren:** Board per USB anschließen, die [Installationsseite](https://slexx88.github.io/wMBusScope/) in Chrome oder Edge öffnen, Board wählen, „Install wMBusScope“.
+1. **Installieren:** Board per USB anschließen, die [Installationsseite](https://slexx88.github.io/wMBusScope/installation/) in Chrome oder Edge öffnen, Board wählen, „Install wMBusScope“.
 2. **WLAN eintragen:** gleich auf der Installationsseite, oder später über das WLAN `wMBusScope-XXXX` des Geräts. Passwort und QR Code stehen auf dem Display.
 3. **Zähler eintragen:** in der Weboberfläche unter „Eigene Zähler“ die Nummer vom Typenschild, oder unter „Geräte in Reichweite“ einen Suchlauf starten und den Zähler per Klick übernehmen.
 
@@ -99,7 +99,7 @@ Viele Wasserzähler senden nur alle paar Minuten. Ein paar Minuten ohne Empfang 
 
 Ausführlich: [Installation und Update](docs/installation.md) · [Einrichtung](docs/einrichtung.md) · [Home Assistant](docs/home-assistant.md)
 
-## Gehäuse
+## Gehäuse zum Selberdrucken
 
 Für das Heltec V4 gibt es ein eigenes Gehäuse zum Selberdrucken, in drei Varianten: für den Tisch mit der Antenne hinten oder oben und für die Wand. Jede gibt es mit einer Antennenbuchse für 868 MHz oder mit einer zweiten für eine externe WLAN-Antenne. Für die zweite Buchse muss auf der Platine ein 0-Ω-Widerstand umgelötet werden. Die Platine rastet ohne Schrauben ein, der Deckel lässt sich zweifarbig drucken.
 
@@ -124,6 +124,7 @@ Empfohlenes Material ist PETG oder ASA, PLA geht auch. Druckdateien für Bambu S
 | [E-Mail-Berichte](docs/email.md) | Berichte und Warnungen |
 | [Sicherung und Umzug](docs/sicherung.md) | Einstellungen sichern, Wiederherstellung |
 | [Schnittstellen](docs/schnittstellen.md) | REST API, WebSocket, USB, Kommandozeile |
+| [Häufige Fragen](docs/faq.md) | Verschlüsselung, Reichweite, Smart Meter, Rechtslage |
 | [Bilder](docs/bilder.md) | alle Seiten der Weboberfläche |
 | [Entwickeln](docs/entwickeln.md) | selbst bauen, Werkzeuge, Tests, Projektaufbau |
 

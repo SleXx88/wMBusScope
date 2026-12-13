@@ -10,7 +10,7 @@
 
 ## Im Browser installieren
 
-1. Board per USB anschließen und die [Installationsseite](https://slexx88.github.io/wMBusScope/) öffnen.
+1. Board per USB anschließen und die [Installationsseite](https://slexx88.github.io/wMBusScope/installation/) öffnen.
 2. Hardware auswählen und auf „Verbinden“ klicken.
 3. „Install wMBusScope“ wählen. Das Schreiben dauert ein paar Minuten.
 4. Danach fragt die Seite nach deinem WLAN. Ist das Gerät verbunden, führt „Visit Device“ zur Weboberfläche.

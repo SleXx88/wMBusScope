@@ -1,6 +1,6 @@
 # Dokumentation
 
-[← zurück zum Projekt](../README.md)
+[← zurück zum Projekt](../README.md) · dieselben Texte mit Suche in der Geräteliste auf der [Projektseite](https://slexx88.github.io/wMBusScope/)
 
 ## Loslegen
 
@@ -23,6 +23,7 @@
 | [E-Mail-Berichte](email.md) | Berichte und Warnungen per Mail |
 | [Sicherung und Umzug](sicherung.md) | Einstellungen sichern, auf ein anderes Board umziehen |
 | [Netzwerk und Wiederherstellung](NETWORK_RECOVERY.md) | wenn das Gerät nicht mehr erreichbar ist |
+| [Häufige Fragen](faq.md) | Verschlüsselung, Reichweite, Smart Meter, Rechtslage |
 | [Bilder](bilder.md) | Bilder der Weboberfläche |
 
 ## Nachschlagen

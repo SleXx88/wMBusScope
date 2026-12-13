@@ -123,7 +123,7 @@ Es gibt keine Schreibvorgänge pro Paket.
   übrigen Befehle in `http_api.cpp` (`allowedInSetup()`), eigener DNS-Responder in `captive_dns.cpp`. Der `DNSServer`
   aus Arduino prüft die Länge der Pakete nicht und kam deshalb in einem offenen WLAN nicht infrage.
 * **BOOT-Taste** (`src/board/boot_button.cpp`): fragt GPIO 0 ab, solange ihn nichts anderes benutzt.
-* **Installationsseite**: `installer/index.html` und `tools/make_installer.py`. Das Werkzeug braucht nur die Dateien
+* **Installationsseite**: Teil der [Projektwebsite](WEBSITE.md), `website/installer.html` und `tools/make_installer.py`. Das Werkzeug braucht nur die Dateien
   eines Releases und zerlegt die Gesamtdatei in ihre Teile. NVS (0x9000 bis 0xDFFF) wird nie geschrieben, deshalb
   bleiben bei einem Update die Einstellungen erhalten. `.github/workflows/installer.yml` veröffentlicht sie auf GitHub
   Pages.

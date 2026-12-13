@@ -276,18 +276,19 @@ MeterScope/
     main.cpp
   data/                 # lokale Webassets für LittleFS
   web/                  # optionaler Quellcode/Build der WebApp
+  website/              # Projektwebsite auf GitHub Pages (tools/make_site.py, D71)
   tools/                # CLI, Serial, Analyzer, Build-Helfer
   test/                 # PlatformIO-/Host-Tests
   captures/             # lokale eigene Messungen, gitignored
   docs/                 # Nutzerdoku (Stand 10.12.2026, Index docs/README.md)
     README.md installation.md einrichtung.md boards.md eigenbau.md zaehler.md
-    verbrauch-und-kosten.md home-assistant.md modbus.md email.md sicherung.md
+    faq.md verbrauch-und-kosten.md home-assistant.md modbus.md email.md sicherung.md
     schnittstellen.md entwickeln.md bilder.md
     HARDWARE.md NETWORK_RECOVERY.md GERAETE.md COMPATIBILITY.md TEST_CC1101.md
     openapi.yaml
     gehaeuse/           # Gehäuse Heltec V4: 3mf/ stl/ bilder/ cad/ (ohne STEP)
     dev/                # Entwicklerdoku
-      ARCHITECTURE.md WMBUS.md TEST_REPORT.md ANALYSIS.md DECISIONS.md
+      ARCHITECTURE.md WEBSITE.md WMBUS.md TEST_REPORT.md ANALYSIS.md DECISIONS.md
       PLAN_HARDWARE.md PLAN_EIGENBAU.md ISSUE_HELTEC_EMPFANG.md
 ```
 

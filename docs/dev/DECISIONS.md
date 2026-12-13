@@ -1935,3 +1935,25 @@ Warntext und unter „Empfangsanalyse“. MQTT (`losses`) und OLED zählen weite
 **Abgewogen:** Warnung ganz streichen (verdeckt echte Timingprobleme, die genau so sichtbar werden sollen); Zähler
 nach einer Stunde zurücksetzen (Verlust ist nicht mehr nachvollziehbar); gleiche Regel für Queue-Verluste (die sind
 bisher nie aufgetreten und deuten auf eine überlastete Verarbeitung, bleiben daher sofort eine Warnung).
+
+## D71 – Projektwebsite aus Doku und Gerätekatalog (2026-12-13, Nutzerwunsch)
+
+**Anlass:** Wer nach „Funkwasserzähler auslesen“ oder einem Zählermodell sucht, soll das Projekt finden. Bisher gab es
+nur die Installationsseite und die Texte auf GitHub.
+
+**Entscheidung:** `tools/make_site.py` baut aus README, `docs/` und `docs/compat/catalog.json` eine statische Website,
+Aufbau und Pflege stehen in [WEBSITE.md](WEBSITE.md).
+
+* Die Startseite liegt in der Wurzel, der Installer unter `/installation/`. `update.json`, Manifeste und Firmware
+  bleiben in der Wurzel, weil Geräte im Feld sie dort abholen.
+* Eigene Seiten nur für Zähler mit Modellname und Decoder (69 von 140). Fast leere Seiten für den Rest wären für Leser
+  nutzlos und fallen bei Google unter massenhaft erzeugte Inhalte.
+* Der Workflow läuft zusätzlich bei Pushes auf `main`, sonst käme geänderte Doku erst mit dem nächsten Release online.
+  Firmware kommt dann aus dem neuesten Release einschließlich Vorabversionen, damit `update.json` nie zurückfällt.
+* Keine fremden Schriften, Skripte, Zählpixel oder Cookies. Einzige Pakete beim Bauen sind markdown-it-py und Pillow,
+  beide mit Prüfsumme festgelegt.
+* Strukturierte Daten nur, wo sie stimmen: keine Bewertungen und kein `Product` für Zähler anderer Hersteller.
+
+**Abgewogen:** Jekyll oder Hugo (zusätzliches Werkzeug, der Katalog bräuchte trotzdem ein Skript davor); Website in einem
+eigenen Repository (zweite Quelle für dieselben Texte); Installer in der Wurzel lassen (dann hätte die stärkste Adresse
+keinen Inhalt für Suchende).

@@ -2,7 +2,7 @@
 
 [← Übersicht](README.md)
 
-Statt eines fertigen Boards geht auch ein normaler ESP32 oder ESP32-S3 ab 4 MB Flash mit einem Funkmodul. Selbst kompilieren musst du nichts: Du flasht die Firmware `eigenbau-esp32` oder `eigenbau-esp32s3` über die [Installationsseite](https://slexx88.github.io/wMBusScope/) und stellst Funkchip und Pins danach in der Weboberfläche unter „Funkmodul“ ein. Das Gerät prüft die Verdrahtung und sagt dir, welche Leitung nicht stimmt.
+Statt eines fertigen Boards geht auch ein normaler ESP32 oder ESP32-S3 ab 4 MB Flash mit einem Funkmodul. Selbst kompilieren musst du nichts: Du flasht die Firmware `eigenbau-esp32` oder `eigenbau-esp32s3` über die [Installationsseite](https://slexx88.github.io/wMBusScope/installation/) und stellst Funkchip und Pins danach in der Weboberfläche unter „Funkmodul“ ein. Das Gerät prüft die Verdrahtung und sagt dir, welche Leitung nicht stimmt.
 
 Display, Taste, LED und SD Karte sind möglich, aber nicht nötig.
 

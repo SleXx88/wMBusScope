@@ -1,0 +1,259 @@
+# Seiten der Projektwebsite. tools/make_site.py baut daraus zusammen mit README.md, docs/ und
+# docs/compat/catalog.json die Website. Texte gehören in die Dokumentation, hier stehen nur Titel,
+# Beschreibungen und kurze Einleitungen. Beschreibung des Ablaufs: docs/dev/WEBSITE.md
+
+base_url = "https://slexx88.github.io/wMBusScope/"
+repo_url = "https://github.com/SleXx88/wMBusScope"
+author = "Martin Teske"
+support_url = "https://buymeacoffee.com/martinteske"
+
+# Google Search Console: nur der Wert aus content="..." des Meta-Tags. Leer = kein Tag.
+google_site_verification = ""
+
+[home]
+title = "wMBusScope: Funkwasserzähler selbst auslesen mit ESP32"
+description = "Wasserzähler, Wärmemengenzähler und Heizkostenverteiler per Wireless M-Bus mit einem ESP32 auslesen. Lokal, ohne Cloud, für Home Assistant, MQTT und Modbus TCP."
+
+# path: Adresse auf der Website. file: Quelle. sections: nur diese Abschnitte (Überschriften ##),
+# skip: diese Abschnitte weglassen. main = true: Links auf die Datei führen zu dieser Seite.
+# intro: kurzer Text unter der Überschrift, wenn die Quelle keinen passenden hat (Markdown).
+
+[[page]]
+path = "installation/"
+label = "Installation"
+kind = "installer"
+h1 = "wMBusScope im Browser installieren"
+title = "wMBusScope auf ESP32 installieren: im Browser über USB"
+description = "Firmware für Wireless M-Bus im Browser auf Heltec V4, LILYGO T3 oder einen eigenen ESP32 spielen. Ohne Python, Einstellungen bleiben bei Updates erhalten."
+source = [{ file = "docs/installation.md", main = true, sections = ["Update", "Von Hand flashen"] }]
+
+[[page]]
+path = "einrichtung/"
+label = "Einrichtung"
+h1 = "wMBusScope einrichten"
+title = "Einrichtung: WLAN, eigener Zähler und Antenne | wMBusScope"
+description = "wMBusScope ins WLAN bringen, feste IP vergeben, den eigenen Funkzähler finden und eintragen. Mit Hinweisen zu Antenne, Mesh und Funkprofil."
+source = [{ file = "docs/einrichtung.md", main = true }]
+
+[[page]]
+path = "funktionen/"
+label = "Funktionen"
+h1 = "Was wMBusScope kann"
+title = "Funktionen: Zählerstände, Verbrauch, Kosten | wMBusScope"
+description = "Was wMBusScope kann: Wireless M-Bus empfangen, AES-Schlüssel nutzen, Verbrauch und Kosten auswerten, Werte an Home Assistant, MQTT und Modbus TCP geben."
+intro = "Alle Funktionen laufen auf dem ESP32 selbst. Hinter jeder steht, auf welchen Boards es sie gibt, darunter sind Bilder der Weboberfläche."
+source = [{ file = "README.md", sections = ["Funktionen", "Datenschutz"] }, { file = "docs/bilder.md", main = true, gallery = "Bilder der Weboberfläche" }]
+
+[[page]]
+path = "verbrauch-und-kosten/"
+label = "Verbrauch und Kosten"
+h1 = "Verbrauch und Kosten auswerten"
+title = "Wasserverbrauch und Kosten je Tag auswerten | wMBusScope"
+description = "Verbrauch je Tag, Monat und Jahr aus dem Funkzähler, Kosten aus dem eigenen Tarif und eine Prognose für Nachzahlung oder Erstattung. Alles auf dem Gerät."
+image = "docs/screenshots/kosten.png"
+source = [{ file = "docs/verbrauch-und-kosten.md", main = true }]
+
+[[page]]
+path = "hardware/"
+label = "Hardware"
+h1 = "Geeignete ESP32-Boards mit 868 MHz"
+title = "ESP32-Boards für Wireless M-Bus: Heltec V4, LILYGO T3"
+description = "Welche ESP32-LoRa-Boards mit SX1276 oder SX1262 Funkzähler auf 868 MHz empfangen, was getestet ist und welches Board welche Funktion kann."
+source = [{ file = "docs/boards.md", main = true }]
+
+[[page]]
+path = "hardware/eigenbau/"
+label = "Eigenbau"
+parent = "hardware/"
+h1 = "ESP32 mit CC1101, SX1276 oder SX1262 selbst verdrahten"
+title = "Eigenbau: ESP32 mit CC1101 oder SX1262 für wM-Bus"
+description = "Wireless-M-Bus-Empfänger selbst bauen: Verdrahtung von CC1101, SX1276 und SX1262 am ESP32 oder ESP32-S3, fertige Firmware, Pins in der Weboberfläche."
+image = "docs/screenshots/funkmodul.png"
+source = [{ file = "docs/eigenbau.md", main = true }]
+
+[[page]]
+path = "gehaeuse/"
+label = "Gehäuse"
+kind = "case"
+h1 = "Gehäuse für das Heltec WiFi LoRa 32 V4"
+title = "Heltec V4 Gehäuse zum 3D-Drucken (STL und 3MF)"
+description = "Kostenloses Gehäuse für das Heltec WiFi LoRa 32 V4: Tisch oder Wand, eine oder zwei SMA-Buchsen. STL und Bambu-Projekte, Druckeinstellungen, Bauanleitung."
+source = [{ file = "docs/gehaeuse/README.md", main = true }]
+
+[[page]]
+path = "zaehler/einrichten/"
+label = "Schlüssel und Zählerwechsel"
+parent = "zaehler/"
+h1 = "Zähler finden, Schlüssel eintragen, Zählerwechsel"
+title = "Zähler finden, AES-Schlüssel eintragen | wMBusScope"
+description = "So findest du deinen Funkzähler per Suchlauf, trägst den AES-Schlüssel vom Messdienst ein und behältst nach einem Zählerwechsel die Historie."
+source = [{ file = "docs/zaehler.md", main = true }]
+
+[[page]]
+path = "home-assistant/"
+label = "Home Assistant"
+h1 = "Wasserzähler in Home Assistant einbinden"
+title = "Funkwasserzähler in Home Assistant einbinden (ESP32)"
+description = "Wasser-, Wärme- und Gaszähler mit Funk in Home Assistant: wMBusScope meldet sich per MQTT Discovery an und passt ins Energie-Dashboard. Ohne YAML."
+image = "docs/screenshots/mqtt.png"
+intro = "wMBusScope meldet deine Zähler über MQTT Discovery bei Home Assistant an. Zusätzliche Integrationen oder YAML brauchst du nicht, nur einen MQTT-Broker wie Mosquitto oder EMQX. Der Aufbau der Topics steht unter [MQTT](/mqtt/)."
+source = [{ file = "docs/home-assistant.md", main = true, sections = ["Einrichten", "Was ankommt"] }]
+
+[[page]]
+path = "mqtt/"
+label = "MQTT"
+h1 = "Zählerstände per MQTT"
+title = "Wireless M-Bus zu MQTT mit ESP32: Topics | wMBusScope"
+description = "wMBusScope als Gateway von Wireless M-Bus zu MQTT: Topics für Zählerstand, Empfang, Kosten und Rohtelegramme, für ioBroker, Node-RED und andere."
+intro = "Als Gateway schickt wMBusScope die Werte deiner eigenen Zähler an einen MQTT-Broker in deinem Netz. Damit kann jedes Programm arbeiten, das MQTT versteht, zum Beispiel Node-RED. Broker, Benutzer und Passwort trägst du in der Weboberfläche unter „MQTT / Home Assistant“ ein. Für Home Assistant geht der Rest von selbst, siehe [Home Assistant](/home-assistant/)."
+source = [{ file = "docs/home-assistant.md", sections = ["Topics", "Was nicht über MQTT geht"] }]
+
+[[page]]
+path = "modbus-tcp/"
+label = "Modbus TCP"
+h1 = "Funkzähler über Modbus TCP"
+title = "Funkzähler per Modbus TCP an SPS und Gebäudetechnik"
+description = "Wireless M-Bus zu Modbus TCP: Zählerstand, Leistung und Temperaturen für SPS, DDC und Gebäudeleittechnik. Mit Registerplan, Datentypen und Status-Bits."
+image = "docs/screenshots/modbus.png"
+source = [{ file = "docs/modbus.md", main = true }]
+
+[[page]]
+path = "email-berichte/"
+label = "E-Mail-Berichte"
+h1 = "E-Mail-Berichte und Warnungen"
+title = "Verbrauch per E-Mail, Warnung bei Leck | wMBusScope"
+description = "wMBusScope schickt Verbrauch und Kosten regelmäßig per E-Mail und warnt bei Verdacht auf ein Leck oder wenn ein Zähler nicht mehr sendet."
+source = [{ file = "docs/email.md", main = true }]
+
+[[page]]
+path = "sicherung/"
+label = "Sicherung und Umzug"
+h1 = "Einstellungen sichern und umziehen"
+title = "Einstellungen sichern und auf ein anderes Board umziehen"
+description = "Einstellungen, Zähler und Verbrauchshistorie von wMBusScope sichern, auf Wunsch verschlüsselt, und auf einem anderen ESP32-Board wiederherstellen."
+source = [{ file = "docs/sicherung.md", main = true }]
+
+[[page]]
+path = "schnittstellen/"
+label = "Schnittstellen"
+h1 = "REST API, WebSocket und Kommandozeile"
+title = "REST API, WebSocket, USB und Kommandozeile | wMBusScope"
+description = "Schnittstellen von wMBusScope: REST API mit OpenAPI-Beschreibung, Live-Telegramme über WebSocket, JSON über USB und ein Kommandozeilenwerkzeug in Python."
+source = [{ file = "docs/schnittstellen.md", main = true }]
+
+[[page]]
+path = "faq/"
+label = "FAQ"
+kind = "faq"
+h1 = "Häufige Fragen"
+title = "FAQ: Funkzähler selbst auslesen mit dem ESP32 | wMBusScope"
+description = "Antworten zu Funkwasserzählern, Verschlüsselung, Reichweite, passenden ESP32-Boards, Smart Metern und zur Rechtslage beim Mitlesen von Zählern."
+source = [{ file = "docs/faq.md", main = true }]
+
+# ---- Zähler ------------------------------------------------------------------
+# Listen, Zahlen und Prüfstand kommen aus docs/compat/catalog.json.
+
+[meters]
+title = "Unterstützte Funkzähler: Liste nach Hersteller und Modell"
+description = "Welche Wasserzähler, Wärmezähler und Heizkostenverteiler wMBusScope mit dem ESP32 ausliest: {total} Gerätefamilien mit Prüfstand, durchsuchbar."
+h1 = "Unterstützte Zähler"
+
+[[class]]
+name = "Wasserzähler"
+path = "wasserzaehler"
+title = "Funkwasserzähler selbst auslesen mit ESP32: Modelle"
+description = "Liste der Wasserzähler mit Wireless M-Bus, die wMBusScope erkennt: QUNDIS, Techem, Diehl, Sensus, Maddalena und andere, jeweils mit Prüfstand."
+h1 = "Funkwasserzähler mit dem ESP32 auslesen"
+intro = """
+Wasserzähler mit Funk gibt es als komplettes Gerät oder als Aufsatz auf einem mechanischen Zähler. Beide senden den Stand in m³, oft auch einen Stichtags- oder Monatswert. Im C-Modus kommt meist alle 2 bis 8 Minuten ein Telegramm.
+
+Kalt- und Warmwasser sind getrennte Zähler mit eigener Nummer. Trag beide ein, dann bekommst du für jeden Verbrauch, Kosten und eine eigene Entität in [Home Assistant](/home-assistant/).
+"""
+
+[[class]]
+name = "Wärme und Kältezähler"
+path = "waermemengenzaehler"
+label = "Wärmemengenzähler"
+title = "Wärmemengenzähler per Funk auslesen mit ESP32"
+description = "Wärmemengenzähler und Kältezähler mit Wireless M-Bus auslesen: Kamstrup Multical, Diehl Sharky, QUNDIS Q heat, Zenner und andere, mit Prüfstand."
+h1 = "Wärmemengenzähler und Kältezähler auslesen"
+intro = """
+Wärmemengenzähler senden die Energie, in wMBusScope steht sie immer in kWh. Je nach Gerät kommen Leistung, Durchfluss, Vorlauf- und Rücklauftemperatur dazu. Diese Werte gibt es auch über [Modbus TCP](/modbus-tcp/), zum Beispiel für eine Heizungsregelung.
+
+Viele Wärmezähler haben den Funk nur als Zusatzmodul. Ohne Modul oder mit reinem M-Bus-Kabel kommt beim ESP32 nichts an.
+"""
+
+[[class]]
+name = "Heizkostenverteiler"
+path = "heizkostenverteiler"
+title = "Heizkostenverteiler per Funk auslesen mit ESP32"
+description = "Funk-Heizkostenverteiler von QUNDIS, Techem, Engelmann, Sontex und anderen mit dem ESP32 auslesen. Mit Prüfstand und Hinweisen zu Einheiten und Kosten."
+h1 = "Heizkostenverteiler auslesen"
+intro = """
+Heizkostenverteiler sitzen am Heizkörper und zählen Einheiten, keine Kilowattstunden. Viele senden zusätzlich den Wert vom letzten Stichtag.
+
+Was eine Einheit kostet, steht nirgends im Telegramm. Teile dafür die Verbrauchskosten deiner letzten Abrechnung durch deine Einheiten und trag das Ergebnis als Preis ein, siehe [Verbrauch und Kosten](/verbrauch-und-kosten/). Das bleibt eine Schätzung. Bis zu acht Geräte kannst du als eigene eintragen.
+"""
+
+[[class]]
+name = "Rauchwarnmelder"
+path = "rauchwarnmelder"
+title = "Funk-Rauchwarnmelder mit Wireless M-Bus auslesen"
+description = "Rauchwarnmelder mit Wireless M-Bus, die wMBusScope erkennt: Ei Electronics Ei6500, QUNDIS Q smoke und andere. Mit Prüfstand, kein Ersatz für den Alarm."
+h1 = "Rauchwarnmelder mit Wireless M-Bus"
+intro = """
+Rauchwarnmelder mit Funk melden dem Messdienst ihren Zustand, damit niemand zur jährlichen Prüfung in die Wohnung muss. wMBusScope zeigt, was davon im Telegramm steht.
+
+**Das ersetzt keinen Alarm.** Die Telegramme kommen nur in Abständen und können verloren gehen.
+"""
+
+[[class]]
+name = "Stromzähler"
+path = "stromzaehler"
+title = "Stromzähler mit Wireless M-Bus auslesen (ESP32)"
+description = "Stromzähler mit Funkmodul für Wireless M-Bus, die wMBusScope erkennt: EMH, Apator, Kamstrup, ABB und andere. Mit Prüfstand und Hinweis zu Smart Metern."
+h1 = "Stromzähler mit Wireless M-Bus"
+intro = """
+Das geht nur bei Stromzählern, die Wireless M-Bus auf 868,95 MHz senden. Die üblichen digitalen Zähler in deutschen Zählerschränken geben ihre Werte über eine Infrarotschnittstelle aus, dafür brauchst du einen optischen Lesekopf.
+"""
+
+[[class]]
+name = "Gaszähler"
+path = "gaszaehler"
+title = "Gaszähler per Wireless M-Bus auslesen mit ESP32"
+description = "Gaszähler mit Wireless M-Bus, die wMBusScope erkennt: Elster BK-G, Itron Cyble, Diehl Aerius und andere. Mit Prüfstand und Umrechnung in kWh."
+h1 = "Gaszähler mit Wireless M-Bus"
+intro = """
+Gaszähler messen m³, abgerechnet wird in kWh. Für die Kosten trägst du Brennwert mal Zustandszahl von deiner Gasrechnung ein, siehe [Verbrauch und Kosten](/verbrauch-und-kosten/). Der Funk steckt meist in einem Aufsatz auf dem Zähler.
+"""
+
+[[class]]
+name = "Sensoren und Sonstiges"
+path = "sensoren"
+label = "Sensoren"
+title = "Sensoren und Impulszähler mit Wireless M-Bus"
+description = "Raumsensoren, Impulszähler, Tür- und Fensterkontakte mit Wireless M-Bus, die wMBusScope erkennt: Elvaco, Lansen, Weptech und andere, mit Prüfstand."
+h1 = "Sensoren und Impulszähler mit Wireless M-Bus"
+intro = """
+Neben Zählern senden auch Raumsensoren, Impulszähler und Kontakte per Wireless M-Bus. wMBusScope zeigt ihre Werte wie bei einem Zähler an.
+"""
+
+# Zusatztexte für einzelne Geräte (Schlüssel = Familie aus catalog.json). Nur Belegtes eintragen:
+# Quelle muss in docs/ stehen.
+[family]
+qwaterv2 = """
+Mit diesem Zähler ist wMBusScope entstanden, er hängt beim Entwickler in der Wohnung. Empfang und Zählerstand sind mit der Anzeige am Gerät verglichen.
+
+Gemessen wurde ein Telegramm etwa alle 440 Sekunden, im C-Modus auf 868,95 MHz und ohne Verschlüsselung. Laut Datenblatt gibt es ihn auch mit Verschlüsselung und im S-Modus auf 868,30 MHz. Den S-Modus empfängt wMBusScope noch nicht. Neben dem aktuellen Stand sendet er den Stichtagswert und Monatswerte.
+"""
+qheatv2 = "QUNDIS nutzt ein eigenes Kurztelegramm, für das wMBusScope einen eigenen Decoder hat. Daraus kommen auch die Werte der vergangenen Monate."
+qcaloric = "QUNDIS nutzt ein eigenes Kurztelegramm, für das wMBusScope einen eigenen Decoder hat."
+izarv2 = """
+IZAR-Funkmodule senden im herstellereigenen Format PRIOS. Die Daten sind verschleiert, einen Schlüssel brauchst du aber nicht. wMBusScope liest sie nur bei Zählern, die du selbst eingetragen hast. Bei allen anderen bleibt es bei Hersteller, Modell und Signal.
+
+Gelesen werden Zählerstand, Stichtagswert, Restlaufzeit der Batterie, Sendeintervall und Alarme wie Leck, Rückfluss oder Blockade. Eine neuere Variante (PRIOS SCR) wird erkannt, aber noch nicht gelesen.
+"""
+mkradio3 = "Techem verwendet hier ein eigenes Format. wMBusScope hat dafür einen eigenen Decoder, der den Stand vom letzten Stichtag und den Verbrauch seitdem liest. Beides zusammen ergibt den Zählerstand, mit einer Auflösung von 0,1 m³ (100 Liter)."
+mkradio4 = "Techem verwendet hier ein eigenes Format. wMBusScope hat dafür einen eigenen Decoder, der den Stand vom letzten Stichtag und den Verbrauch seitdem liest. Die Auflösung beträgt 0,1 m³ (100 Liter)."
+fhkvdataiii = "Techem verwendet hier ein eigenes Format. wMBusScope hat dafür einen eigenen Decoder. Er liest die aktuellen Einheiten, den Wert der vorigen Periode und die Temperaturen von Raum und Heizkörper."
+ei6500 = "Neben dem Zustand liest wMBusScope bei diesem Melder auch Batteriespannung und Batteriewarnung. Ein Ersatz für den Alarm ist das nicht."

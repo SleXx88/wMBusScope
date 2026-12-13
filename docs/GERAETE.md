@@ -2,7 +2,7 @@
 
 Automatisch erzeugt von `tools/gen_device_list.py` aus [`compat/catalog.json`](compat/catalog.json). Bitte nicht von Hand ändern.
 
-wMBusScope kennt 140 Gerätefamilien von Wasser, Wärme und Stromzählern, Heizkostenverteilern, Rauchwarnmeldern und Sensoren. Bei 123 davon liest es die Werte aus, bei den übrigen erkennt es zumindest Hersteller und Modell.
+wMBusScope kennt 140 Gerätefamilien von Wasser, Wärme und Stromzählern, Heizkostenverteilern, Rauchwarnmeldern und Sensoren. Für 123 davon gibt es einen Decoder, bei den übrigen erkennt es zumindest Hersteller und Modell.
 
 **Wichtig:** Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5 des Entwicklers. Alle anderen Einträge beruhen auf öffentlichen Testtelegrammen aus dem Projekt wmbusmeters (Stand `f502bf0fca`) oder auf dem allgemeinen OMS Decoder. Sie sollten funktionieren, sind aber im Funkbetrieb nicht nachgewiesen. Jede Rückmeldung zu einem eigenen Gerät hilft.
 

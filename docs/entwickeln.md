@@ -28,7 +28,8 @@ Bricht der Build beim Erzeugen von `bootloader.bin` mit `No module named 'intelh
 |---|---|
 | `tools/build_all.py` | baut mehrere Boards gleichzeitig, danach Übersicht mit RAM und Flash |
 | `tools/make_release.py` | Release-Dateien für alle Boards nach `dist/`, Version in `include/fw_version.h` |
-| `tools/make_installer.py` | Installationsseite, bei einem Release macht das GitHub selbst |
+| `tools/make_site.py`, `tools/check_site.py` | Projektwebsite mit Installationsseite bauen und prüfen, bei einem Release und bei geänderter Doku macht das GitHub selbst |
+| `tools/make_installer.py` | Teil davon: zerlegt die Release-Dateien für den Installer und schreibt `update.json` |
 | `tools/build_web.py` | komprimiert die Weboberfläche und prüft, ob jede Route in `docs/openapi.yaml` steht |
 | `tools/load_test.py` | Netzlast gegen den laufenden Empfang |
 | `tools/crash_capture.py` | fängt Abstürze und dekodiert den Backtrace |
@@ -54,7 +55,7 @@ src/            Firmware: Funk, Parser, Netzwerk, API, Display, MQTT, Modbus, Sp
 lib/wmbus/      wM-Bus Bibliothek: Frames, CRC, Kopfdaten, Datensätze, AES, Gerätekatalog
 lib/            CC1101, Prüfung der Pins, WLAN-Einrichtung über USB, Netzwerkprüfung
 web/            Weboberfläche (HTML, CSS, JavaScript ohne Framework)
-installer/      Vorlage der Installationsseite
+website/        Vorlage, Gestaltung und Seitenliste der Projektwebsite
 tools/          Kommandozeile, Build, Lasttests, Generatoren
 test/           Tests, die auf dem Board laufen
 docs/           Doku für Nutzer, OpenAPI, Logo, Bilder
@@ -72,6 +73,7 @@ partitions/     Partitionstabellen für 8 und 16 MB Flash und für Eigenbauten
 | [COMPATIBILITY.md](COMPATIBILITY.md) | erkannte Gerätefamilien mit Kennungen und Referenztests |
 | [DECISIONS.md](dev/DECISIONS.md) | Entscheidungen mit Begründung |
 | [TEST_REPORT.md](dev/TEST_REPORT.md) | was auf welcher Hardware wie getestet wurde |
+| [WEBSITE.md](dev/WEBSITE.md) | Projektwebsite: Aufbau, Veröffentlichung, Search Console |
 | [ANALYSIS.md](dev/ANALYSIS.md) | Messungen am eigenen Zähler |
 | [PLAN_HARDWARE.md](dev/PLAN_HARDWARE.md), [PLAN_EIGENBAU.md](dev/PLAN_EIGENBAU.md) | Pläne für weitere Boards und Eigenbauten |
 | [ISSUE_HELTEC_EMPFANG.md](dev/ISSUE_HELTEC_EMPFANG.md) | Untersuchung zum Empfang des Heltec V4 |

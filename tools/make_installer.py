@@ -1,16 +1,17 @@
-"""Builds the installer web page (ESP Web Tools) into dist/installer/ from finished release files.
+"""Files for the browser installation (ESP Web Tools) and the online update, from finished release files.
 
-Needs only the files of one release (tools/make_release.py or the assets on GitHub), no PlatformIO.
+Used by tools/make_site.py, which builds the whole website including the installer page. Needs only the
+files of one release (tools/make_release.py or the assets on GitHub), no PlatformIO.
 The complete image is split into bootloader, partition table, boot selection and firmware: written
 separately they leave the settings (NVS at 0x9000) untouched, so an update keeps them.
 
-    python tools/make_installer.py [--files dist/<version>] [--out dist/installer]
-    python tools/make_installer.py --serve 8000      build, then http://localhost:8000/ for a test
+All files land in the root of the website. Devices in the field fetch update.json and the firmware from
+there (MS_UPDATE_URL in src/core/ota_online.h): names and location must not change.
 """
-import argparse, base64, functools, hashlib, html, http.server, io, json, os, re, shutil, struct, sys, tarfile
+import base64, hashlib, html, io, json, os, re, shutil, struct, sys, tarfile
 import urllib.request
 
-from make_release import BOARDS, ROOT, version
+from make_release import BOARDS, ROOT
 
 # Repository of the releases (link in update.json); GitHub Actions sets GITHUB_REPOSITORY.
 REPO = os.environ.get("GITHUB_REPOSITORY", "SleXx88/wMBusScope")
@@ -85,22 +86,15 @@ def check_sums(files):
             sys.exit(f"{name}: checksum does not match")
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--files", help="folder with the release files (default dist/<version>)")
-    ap.add_argument("--out", default=os.path.join(ROOT, "dist", "installer"))
-    ap.add_argument("--serve", type=int, metavar="PORT", help="serve the page on localhost afterwards")
-    a = ap.parse_args()
-    files = a.files or os.path.join(ROOT, "dist", version())
+def build(files, out):
+    """Writes the files into the empty folder `out`. Returns the values for the installer page."""
     vers = {m.group(1) for m in (re.match(r"wmbusscope-(.+?)-(?:" + "|".join(re.escape(b[0]) for b in BOARDS.values()) +
                                           r")-komplett\.bin$", f) for f in os.listdir(files)) if m}
     if len(vers) != 1:
         sys.exit(f"{files}: expected the files of one version, found {sorted(vers)}")
     ver = vers.pop()
     check_sums(files)
-    shutil.rmtree(a.out, ignore_errors=True)
-    os.makedirs(a.out)
-    tools = web_tools(a.out)
+    tools = web_tools(out)
     groups = {}  # page entry -> [description, status, builds]; both self-built images share one entry
     updates = {}  # env (= board id in the image descriptor) -> firmware file for the online update
     for env, (name, desc, status) in BOARDS.items():
@@ -111,7 +105,7 @@ def main():
         family, parts = split(base, files)
         build = {"chipFamily": family, "parts": []}
         for suffix, off, data in parts:
-            open(os.path.join(a.out, f"{base}-{suffix}.bin"), "wb").write(data)
+            open(os.path.join(out, f"{base}-{suffix}.bin"), "wb").write(data)
             build["parts"].append({"path": f"{base}-{suffix}.bin", "offset": off})
             if suffix == "firmware":
                 updates[env] = {"file": f"{base}-{suffix}.bin", "size": len(data),
@@ -125,29 +119,14 @@ def main():
         desc, status, builds = groups[key]
         # wait time: on the first start the device looks for radio and display before it answers
         json.dump({"name": NAME, "version": ver, "new_install_prompt_erase": True, "new_install_improv_wait_time": 15,
-                   "builds": builds}, open(os.path.join(a.out, f"manifest-{key}.json"), "w", newline="\n"), indent=1)
+                   "builds": builds}, open(os.path.join(out, f"manifest-{key}.json"), "w", newline="\n"), indent=1)
         options.append(f'    <option value="{key}" data-status="{html.escape(status)}">{html.escape(desc)}</option>')
     # Read by the devices for the online update (D59). Field names are the firmware's contract.
     json.dump({"schema": 1, "name": NAME, "version": ver, "prerelease": "-" in ver,
                "release_url": f"https://github.com/{REPO}/releases/tag/v{ver}", "boards": updates},
-              open(os.path.join(a.out, "update.json"), "w", newline="\n"), indent=1)
-    page = open(os.path.join(ROOT, "installer", "index.html"), encoding="utf-8").read()
-    for k, v in {"VERSION": ver, "TOOLS_VERSION": TOOLS_VERSION, "TOOLS": tools, "OPTIONS": "\n".join(options)}.items():
-        page = page.replace("{{" + k + "}}", v)
-    if re.search(r"{{[A-Z_]+}}", page):
-        sys.exit("index.html: placeholder left")
-    open(os.path.join(a.out, "index.html"), "w", encoding="utf-8", newline="\n").write(page)
+              open(os.path.join(out, "update.json"), "w", newline="\n"), indent=1)
     logo = os.path.join(ROOT, "docs", "logo")
     for src, dst in (("wmbusscope-text.svg", "logo-dunkel.svg"), ("wmbusscope-text-dark.svg", "logo-hell.svg"),
                      ("favicon.ico", "favicon.ico")):
-        shutil.copy(os.path.join(logo, src), os.path.join(a.out, dst))
-    size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(a.out) for f in fs)
-    print(f"{a.out}: {ver}, {len(groups)} entries, {size / 1e6:.1f} MB")
-    if a.serve:
-        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=a.out)
-        print(f"http://localhost:{a.serve}/  (end with Ctrl+C)")
-        http.server.ThreadingHTTPServer(("127.0.0.1", a.serve), handler).serve_forever()
-
-
-if __name__ == "__main__":
-    main()
+        shutil.copy(os.path.join(logo, src), os.path.join(out, dst))
+    return {"VERSION": ver, "TOOLS_VERSION": TOOLS_VERSION, "TOOLS": tools, "OPTIONS": "\n".join(options)}

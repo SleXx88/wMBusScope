@@ -2255,3 +2255,22 @@ Diagnose nach 5,1 h Laufzeit: 1 Überlauf bei 51.447 vollständigen Frames, 0 Qu
 
 Nicht getestet: ein echter Überlauf auf der neuen Firmware. Er lässt sich nicht gezielt auslösen; die Umschaltung
 Warnung/Hinweis nach einer Stunde ist nur im Code geprüft. Das Hauptgerät ist nicht aktualisiert.
+
+## 2026-12-13 – Projektwebsite (D71), lokal
+
+Gebaut mit den Dateien des Releases 1.1.0, vor der Veröffentlichung. An der Firmware wurde nichts geändert.
+
+| Prüfung | Ergebnis |
+|---|---|
+| `tools/make_site.py` in einem frischen Klon mit den Paketen aus `website/requirements.txt` (Windows, Python 3.14) | 116 Seiten, gleiches Ergebnis wie im Arbeitsordner |
+| `tools/check_site.py` | 0 Fehler: HTML, Titel, Beschreibungen, kanonische Adressen, strukturierte Daten, interne Links, Sitemap |
+| Links nach außen | keiner tot; Buy Me a Coffee und Silicon Labs weisen Skripte ab (403) |
+| `update.json`, Manifeste, Firmwareteile, ESP Web Tools gegen die Live-Seite | alle 103 Dateien bytegleich |
+| Installationsseite im Browser (localhost) | alle 14 Einträge laden ihr Manifest, alle Firmwareteile erreichbar, Knopf wird freigegeben |
+| Breiten 320, 375, 900 und 1280 Pixel | keine Seite breiter als der Bildschirm |
+| Kontrast, hell und dunkel | alle Texte mindestens 4,5:1 |
+| Gewicht der Startseite | rund 110 KB, nichts von fremden Servern |
+| Bestätigung für die Search Console mit Testwerten | Meta-Tag und Datei landen an der richtigen Stelle |
+
+Nicht getestet: der Workflow auf GitHub, das Flashen eines Boards über die neue Adresse und die Anzeige in der Google-Suche.
+Das geht erst nach der Veröffentlichung.
