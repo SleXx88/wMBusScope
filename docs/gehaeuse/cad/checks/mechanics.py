@@ -37,6 +37,24 @@ def beam(t, w, L, d):
     return eps, Pf
 
 
+def ribbed(t0, t1, w, L, rib_h, rib_d, rib_w, d, n=1000):
+    """Tapered arm (t0 at the hook, t1 at the root) with a back rib running out at rib_h:
+    Euler-Bernoulli with the composite section, integrated along the arm.  Stiffer than the FEM
+    (no plate flex, no shear lag): forces come out 20..45 % high, see VALIDATION.md."""
+    ds, c, k = L / n, 0.0, 0.0
+    for i in range(n):
+        s = (i + 0.5) * ds                              # distance from the hook
+        t = t0 + (t1 - t0) * s / L
+        rd = max(0.0, rib_d * (1 - (L - s) / rib_h))
+        a1, a2 = w * t, rib_w * rd
+        yc = (a1 * t / 2 + a2 * (t + rd / 2)) / (a1 + a2)
+        I = w * t**3 / 12 + a1 * (yc - t / 2)**2 + rib_w * rd**3 / 12 + a2 * (t + rd / 2 - yc)**2
+        c += s * s / (E * I) * ds
+        k = max(k, s / (E * I) * max(yc, t + rd - yc))
+    Pf = d / c
+    return k * Pf * 100, Pf
+
+
 def mating(Pf, angle_from_motion_deg):
     a = radians(angle_from_motion_deg)
     if MU * tan(a) >= 1:
@@ -47,8 +65,8 @@ def mating(Pf, angle_from_motion_deg):
 rows = []
 
 
-def add(name, t, w, L, d, layer, n, ins_deg=None, ret_deg=None, note=""):
-    eps, Pf = beam(t, w, L, d)
+def add(name, t, w, L, d, layer, n, ins_deg=None, ret_deg=None, note="", res=None):
+    eps, Pf = res or beam(t, w, L, d)
     ins = mating(Pf, ins_deg) if ins_deg is not None else None
     ret = mating(Pf, ret_deg) if ret_deg is not None else None
     ok = eps <= ALLOW[layer]
@@ -60,10 +78,10 @@ add("Board snap arm (rear, above the back rib)", P.SNAP_T, P.SNAP_W, P.SNAP_L - 
     ins_deg=P.SNAP_LEAD_DEG, ret_deg=None, note="90 deg latch: released by hand (lid off)")
 # 2. lid latches (lid printed top-down: arm axis = print Z)
 ov = P.LATCH_CATCH - (P.LATCH_GAP - P.LATCH_HOOK)
-add("Lid latch arm, front (above rib)", P.LATCH_T, P.LATCH_W, P.LATCH_L_FRONT - P.LATCH_RIB_H, ov + P.LATCH_PRELOAD, "Z",
-    len(P.LATCH_FRONT_X), ins_deg=P.LATCH_LEAD_DEG, ret_deg=P.LATCH_RET_DEG, note="reversible (45 deg)")
-add("Lid latch arm, rear (above rib)", P.LATCH_T, P.LATCH_W, P.LATCH_L_REAR - P.LATCH_RIB_H, ov + P.LATCH_PRELOAD, "Z",
-    len(P.LATCH_REAR_X), ins_deg=P.LATCH_LEAD_DEG, ret_deg=P.LATCH_RET_DEG, note="reversible (45 deg)")
+for side, L, xs in (("front", P.LATCH_L_FRONT, P.LATCH_FRONT_X), ("rear", P.LATCH_L_REAR, P.LATCH_REAR_X)):
+    res = ribbed(P.LATCH_T_TIP, P.LATCH_T_ROOT, P.LATCH_W, L, P.LATCH_RIB_H, P.LATCH_RIB_D, P.LATCH_RIB_T, ov)
+    add(f"Lid latch arm, {side} (tapered, with rib)", f"{P.LATCH_T_TIP}-{P.LATCH_T_ROOT}", P.LATCH_W, L, ov, "Z",
+        len(xs), ins_deg=P.LATCH_LEAD_DEG, ret_deg=P.LATCH_RET_DEG, note="reversible (45 deg)", res=res)
 # 3. button tongues (lid plane = print XY): deflection at the hard stop
 add("Button stem at switch bottom-out", P.TONGUE_T, P.TONGUE_W, P.TONGUE_L, P.BTN_PRETRAVEL + P.BTN_TRAVEL, "XY-cyclic", 2,
     note="load ~ at the tip")

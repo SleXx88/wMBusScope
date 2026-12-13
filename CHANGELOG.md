@@ -15,6 +15,8 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
   einem Projekt) und als STL, für PETG, ASA oder PLA, Teststücke,
   CAD-Quelltext und Bauanleitung in [docs/gehaeuse](docs/gehaeuse/README.md). Hinweis zum 0-Ω-Umbau für die externe
   WLAN-Antenne auch in Einrichtung und Boards. Druckdateien und Bilder unter CC BY-SA 4.0.
+* Geändert: Gehäusedeckel mit stärkeren Clips. Beim zweiten Testdruck brachen sie schon bei geringer Last und der Deckel
+  saß locker. Wer schon gedruckt hat, braucht nur den Deckel neu, die Unterteile sind unverändert.
 * Geändert: Die Warnung „FIFO-Überläufe“ erscheint nur noch, wenn der letzte Überlauf weniger als eine Stunde
   zurückliegt oder mehr als 0,1 % der Telegramme betroffen sind (D70). Ein einzelner alter Überlauf, etwa während
   eines Flash-Schreibvorgangs, ist nur noch ein Hinweis (`info` im Health-Status) und setzt den Status nicht mehr auf

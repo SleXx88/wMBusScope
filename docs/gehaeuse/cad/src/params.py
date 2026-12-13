@@ -137,18 +137,26 @@ STOP_W = 1.0                      # [ASM] X stops at both board ends
 LATCH_FRONT_X = (16.0, 44.0)      # [ASM] on the front wall
 LATCH_REAR_X = (24.0, 35.0)       # [ASM] on the rear wall (between the SMA bosses)
 LATCH_W = 7.0                     # [ASM]
-LATCH_T = 1.0                     # [CALC] strain <= 1.2 % across layers
-LATCH_L_FRONT = 15.5              # [CALC] arm length; back rib to mid-height, free above it: 8.0
+LATCH_T_TIP = 1.6                 # [CALC] arm thickness at the hook ...
+LATCH_T_ROOT = 2.0                # [CALC] ... and at the plate.  Round 9: the 1.0 mm arms of the second test
+                                  #       print broke along a layer exactly at the end of the steep rib
+LATCH_L_FRONT = 15.5              # [CALC] arm length (the whole arm bends, the shallow rib does not stop it)
 LATCH_L_REAR = 15.5               # [CALC] same as the front (catch stays at the same height above the desk)
-LATCH_RIB_H = 7.5                 # [CALC] back rib on the inner (large) face, up to mid-height of the arm
-LATCH_RIB_D = 3.5                 # [ASM] rib reach along the plate underside (inwards)
-LATCH_RIB_T = 1.6                 # [ASM] rib thickness (4 lines), centred on the arm
+LATCH_RIB_H = 12.0                # [CALC] back rib on the inner (large) face, up to ~3/4 of the arm
+LATCH_RIB_D = 1.8                 # [CALC] rib depth at the plate; runs out to 0 at LATCH_RIB_H: shallow on
+                                  #       purpose, no stiffness step where the bending could concentrate
+LATCH_RIB_T = 2.4                 # [ASM] rib thickness (6 lines), centred on the arm
+LATCH_FLARE = 1.0                 # [ASM] 45 deg flare at the arm root
+LATCH_ROOT_REF = 1.6              # [CALC] footprint that sets the latch height; unchanged since round 5, so
+                                  #       lids of round 9 fit bases printed earlier
 LATCH_GAP = 0.75                  # [ASM] arm outer face to wall
 LATCH_CATCH = 0.60                # [ASM] catch protrusion from the wall
-LATCH_HOOK = 0.55                 # [CALC] hook protrusion -> overlap = catch - (gap - hook) = 0.40
+LATCH_HOOK = 0.65                 # [CALC] hook protrusion -> overlap = catch - (gap - hook) = 0.50
 LATCH_RET_DEG = 45.0              # [ASM] retention flank: reversible and support-free
 LATCH_LEAD_DEG = 30.0             # [ASM] lead-in flank (from vertical)
-LATCH_PRELOAD = 0.05              # [ASM] pulls the lid onto its ledge (no rattle)
+LATCH_PRELOAD = 0.05              # [ASM] catch height in the base (unchanged since round 5)
+LATCH_LID_RAISE = 0.10            # [ASM] hook on the lid sits higher by this much: total preload 0.15 pulls
+                                  #       the lid onto its ledge (second test print: lid sat loosely)
 LEDGE_W = 1.2                     # [ASM] lid rest ledge (45 deg underside)
 PUSH_HOLE_D = 3.2                 # [ASM] demount hole in the floor (push the lid out with a pen)
 

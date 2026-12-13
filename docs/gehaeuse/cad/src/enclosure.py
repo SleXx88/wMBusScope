@@ -246,16 +246,22 @@ def latch_frames(f=DESK):
 
 def latch_geometry(xc, yface, s, free_len, f=DESK):
     """Lid arm (part of the lid) and its catch (part of the base), in world coordinates."""
-    g, tt, hk, c = P.LATCH_GAP, P.LATCH_T, P.LATCH_HOOK, P.LATCH_CATCH
+    g, t0, t1, hk, c = P.LATCH_GAP, P.LATCH_T_TIP, P.LATCH_T_ROOT, P.LATCH_HOOK, P.LATCH_CATCH
     # plate underside at the arm (lowest over the arm footprint)
-    z_root = min(f.zw_on_bplane(yface + s * u, ZL) for u in (g, g + tt + 0.6))
-    z_r = z_root - free_len                     # top of the hook's retention flank
+    z_plate = lambda u: f.zw_on_bplane(yface + s * u, ZL)
+    z_root = min(z_plate(u) for u in (g, g + P.LATCH_ROOT_REF))
+    z_c = z_root - free_len                     # reference of the catch (base)
+    z_r = z_c + P.LATCH_LID_RAISE               # top of the hook's retention flank (lid)
     lead = hk / tan(radians(P.LATCH_LEAD_DEG))
     z_b0 = z_r - hk - 0.1 - lead
-    arm = [(g + tt, z_b0), (g + tt, z_root - 1.5), (g + tt + 0.6, z_root - 0.9),
-           (g + tt + 0.6, z_root + 0.8), (g, z_root + 0.8), (g, z_r), (g - hk, z_r - hk),
+    # tapered arm: inner face leans from LATCH_T_TIP at the hook to LATCH_T_ROOT at the plate,
+    # 45 deg flare at the root, top edge 0.3 mm inside the sloped plate
+    fl = P.LATCH_FLARE
+    u_in = lambda z: g + t1 - (t1 - t0) * (z_root - z) / free_len
+    arm = [(g + t0, z_b0), (g + t0, z_r), (u_in(z_root - 1.0), z_plate(g + t1) - fl),
+           (g + t1 + fl, z_plate(g + t1 + fl) + 0.3), (g, z_plate(g) + 0.3), (g, z_r), (g - hk, z_r - hk),
            (g - hk, z_r - hk - 0.1), (g, z_b0)]
-    z_c0 = z_r - g - P.LATCH_PRELOAD
+    z_c0 = z_c - g - P.LATCH_PRELOAD
     clead = (c + 0.6) / tan(radians(P.LATCH_LEAD_DEG))
     catch = [(-0.6, z_c0 - 0.6), (c, z_c0 + c), (c, z_c0 + c + 0.1), (-0.6, z_c0 + c + 0.1 + clead)]
     x0 = xc - P.LATCH_W / 2
@@ -264,11 +270,11 @@ def latch_geometry(xc, yface, s, free_len, f=DESK):
     else:
         mk = lambda pts, w0, w: prism(pts, (w0 + w, yface, 0), (0, -1, 0), (-1, 0, 0), w)
     arm_s = mk(arm, x0, P.LATCH_W)
-    # back rib on the inner (large) face: triangle from LATCH_RIB_H down the arm into the plate
-    # the far rib corner ends 0.3 mm inside the sloped plate underside (no step, never through)
-    z_far = f.zw_on_bplane(yface + s * (g + tt + P.LATCH_RIB_D), ZL) + 0.3
-    rib = [(g + tt - 0.2, z_root - P.LATCH_RIB_H), (g + tt + P.LATCH_RIB_D, z_far),
-           (g + tt + 0.6, z_root + 0.6), (g + tt - 0.2, z_root + 0.6)]
+    # back rib on the inner (large) face: long shallow triangle, depth 0 at LATCH_RIB_H, so the
+    # stiffness changes gradually (a short steep rib broke the arm at its end, see VALIDATION.md)
+    z_e = z_root - P.LATCH_RIB_H
+    ur = g + t1 + P.LATCH_RIB_D
+    rib = [(u_in(z_e), z_e), (ur, z_plate(ur) + 0.3), (g + 0.5, z_plate(g + 0.5) + 0.3), (g + 0.5, z_e)]
     arm_s = arm_s + mk(rib, xc - P.LATCH_RIB_T / 2, P.LATCH_RIB_T)
     catch_s = mk(catch, x0 - 1.0, P.LATCH_W + 2.0)
     return arm_s, catch_s, z_root, z_r

@@ -65,7 +65,10 @@ for ga, gb, label in ((base_l, board, "base vs board"), (lid_l, board, "lid vs b
     bad = overlaps(ga, gb)
     report(not bad, f"{label}: {bad[:4]}")
 bad = overlaps(base_l, lid_l)
-report(all(v < 1.0 for *_, v in bad), f"base vs lid: only the latch preload {bad}")
+# four hooks, each pressed into its 45 deg catch by the preload over the flank overlap
+want = 4 * P.LATCH_W * (P.LATCH_CATCH - P.LATCH_GAP + P.LATCH_HOOK) * (P.LATCH_PRELOAD + P.LATCH_LID_RAISE)
+got = sum(v for *_, v in bad)
+report(abs(got - want) < 0.1, f"base vs lid: only the latch preload {got:.2f} mm^3 (expected {want:.2f})")
 
 b = base_b_wall().shape
 lid = lid_wall_mono().shape

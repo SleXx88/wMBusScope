@@ -8,7 +8,9 @@ Ein Gehäuse zum Selberdrucken für das **Heltec WiFi LoRa 32 V4** (V4.2, V4.3, 
 
 *Die Bilder sind gerenderte CAD-Modelle, keine Fotos.*
 
-> **Stand:** Das Gehäuse wurde nach einem ersten Testdruck überarbeitet. Die aktuelle Fassung ist am CAD-Modell geprüft (Passung, Kollisionen, Druckbarkeit), aber noch nicht als fertiges Teil getestet. Drucke zuerst die [Teststücke](#teststücke). Für andere Boards passt das Gehäuse nicht.
+> **Stand:** Das Gehäuse wurde nach zwei Testdrucken überarbeitet, zuletzt am 13.12.2026 mit stärkeren Deckelclips. Die aktuelle Fassung ist am CAD-Modell geprüft (Passung, Kollisionen, Druckbarkeit), aber noch nicht als fertiges Teil getestet. Drucke zuerst die [Teststücke](#teststücke). Für andere Boards passt das Gehäuse nicht.
+
+> **Schon gedruckt?** Bei Deckeln aus Dateien vor dem 13.12.2026 können die Clips abbrechen. Drucke dann nur den Deckel neu, die Unterteile sind unverändert und passen weiter.
 
 ## Übersicht
 
@@ -16,9 +18,9 @@ Ein Gehäuse zum Selberdrucken für das **Heltec WiFi LoRa 32 V4** (V4.2, V4.3, 
 |---|:---:|:---:|:---:|
 | Bauform | schräge Front, Antenne hinten abgeknickt | schräge Front, Antenne steht hinter dem Deckel | gerade Front, hängt an zwei Schrauben |
 | Außenmaße | 64,9 × 51,5 × 35,6 mm | 64,9 × 65,5 × 35,4 mm | 64,9 × 53,2 × 22,7 mm |
-| Druckzeit auf zwei Platten | ca. 1 h 30 min | ca. 1 h 45 min | ca. 1 h 25 min |
-| Filament auf zwei Platten | ca. 28 g | ca. 37 g | ca. 30 g |
-| Alles auf einer Platte | ca. 4 h 10 min, 71 g | ca. 4 h 30 min, 80 g | ca. 4 h 05 min, 73 g |
+| Druckzeit auf zwei Platten | ca. 1 h 30 min | ca. 1 h 45 min | ca. 1 h 30 min |
+| Filament auf zwei Platten | ca. 28 g | ca. 37 g | ca. 31 g |
+| Alles auf einer Platte | ca. 4 h 15 min, 71 g | ca. 4 h 30 min, 80 g | ca. 4 h 10 min, 73 g |
 
 Jede Variante gibt es in zwei Ausführungen:
 
@@ -198,7 +200,7 @@ Zum Abnehmen 8 mm anheben und abziehen.
 
 ### Wieder öffnen
 
-Einen dünnen Stift durch das Loch im Boden stecken und den Deckel nach oben drücken.
+Einen stabilen Stift (höchstens 3 mm dick) durch das Loch im Boden stecken und den Deckel kräftig nach oben drücken. Er sitzt absichtlich fest.
 
 ## Tasten
 

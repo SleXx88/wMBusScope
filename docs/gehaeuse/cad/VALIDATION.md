@@ -13,10 +13,10 @@ trimesh, Bambu Studio 2.05.00.66 (CLI).
 |---|---|
 | Alle STL wasserdicht, Normalen konsistent (`trimesh`) | ✅ base_a, base_b, lid_mono, lid_base_color, lid_accent_color, 4 Coupons |
 | Körperanzahl | ✅ Unterteile, Deckel, Deckel-Grundfarbe: je 1 Körper · Akzent: 20 getrennte Inlay-Inseln (gewollt) · Rast-Coupon: 3 Körper |
-| Farbvolumen überlappungsfrei | ✅ `lid_base_color ∩ lid_accent_color` = 0 mm³; Summe 4988 + 80 = 5068 mm³ = Deckel ohne Trennung |
-| Druckorientierung | ✅ alle Teile stehen bei z = 0; Deckel V1/V2 60,6 × 53,4 × 18,9 mm, Unterteil V1 64,9 × 51,5 × 35,6 mm (nachgemessen 12.12.2026) |
+| Farbvolumen überlappungsfrei | ✅ `lid_base_color ∩ lid_accent_color` = 0 mm³; Volumen V1/V2 5614 + 94 mm³, V3 5603 + 94 mm³ (nachgemessen 13.12.2026) |
+| Druckorientierung | ✅ alle Teile stehen bei z = 0; Deckel V1/V2 60,6 × 53,5 × 19,1 mm, Unterteil V1 64,9 × 51,5 × 35,6 mm (nachgemessen 13.12.2026) |
 | Registrierung der Farbvolumen in der 3MF | ✅ Bambu-Teileversätze = BBox-Mitten der STL (Akzent liegt exakt in der Grundfarbe) |
-| Nachprüfung aller 17 STL (12.12.2026, eigenes Skript) | ✅ 15 Dateien geschlossen. ⚠️ `base_a_top_1sma` und `base_b_top_2sma` (V2) haben je 2 entartete Dreiecke an der oberen Außenkante (x −4,4 / 60,5, y 24,2, z 34,4) und dadurch 4 offene Kanten von 0,06 mm. Slicer reparieren das selbst, beim nächsten Export beheben |
+| Nachprüfung aller 17 STL (12.12.2026, eigenes Skript) | ✅ 15 Dateien geschlossen. ⚠️ `base_a_top_1sma` und `base_b_top_2sma` (V2) haben je 2 entartete Dreiecke an der oberen Außenkante (x −4,4 / 60,5, y 24,2, z 34,4) und dadurch 4 offene Kanten von 0,06 mm. Slicer reparieren das selbst, beim nächsten Export beheben. Die fünf in der 9. Runde geänderten Dateien (Deckel und `coupon_lid_latch`) sind geschlossen, die übrigen zwölf bytegleich (13.12.2026) |
 
 **Änderungen nach Durchsicht durch den Nutzer (2. Runde):**
 - Der Block unter der Antennennase (Einsteckanschlag) hätte den LoRa-Pigtail geknickt, und die LoRa-Buchse saß im Eckradius. Der Block ist entfernt. Den Einsteckanschlag übernimmt jetzt eine Schulter an der Platinenstufe, nur vorne. Die Buchse sitzt bei x = 47,5, die Mutter außerhalb des Radius.
@@ -29,6 +29,12 @@ trimesh, Bambu Studio 2.05.00.66 (CLI).
 - Farben: Unterteil schwarz, Deckel cremeweiß, Logo/Schrift schwarz. In den Projekten liegt das Unterteil auf Filament 2 (schwarz), also zwei Spulen.
 - Tasten-Anschlagleisten entfernt.
 - PCB-Schnapparme: seitliche Fußstege (in Runde 4 durch die Rückenrippe ersetzt).
+
+**9. Runde (nach Rückmeldung vom gedruckten Deckel, 13.12.2026):** Die Deckelclips brachen schon bei geringer Last, und der Deckel saß locker. Das Foto zeigt zwei Clips, beide glatt an einer Schichtlinie gebrochen, genau am Ende der Rippe. Ursache: Die kurze, steile Rippe endete schlagartig auf einem nur 1,0 mm dicken Arm, dort sammelte sich die ganze Biegung.
+- Arm konisch, 1,6 mm am Haken und 2,0 mm am Fuß (vorher 1,0 mm).
+- Rippe 12 mm hoch statt 7,5 mm und 2,4 mm dick statt 1,6 mm. Sie ist flacher und läuft auf null aus, damit kein Steifigkeitssprung entsteht.
+- Haken greift 0,50 mm statt 0,40 mm, die Vorspannung nach unten ist 0,15 mm statt 0,05 mm.
+- **Nur der Deckel ist geändert.** Die Unterteile sind gleich geblieben, schon gedruckte passen weiter.
 
 **8. Runde:** Wandvariante „v3“ ohne Ableseschräge, mit Schlüssellöchern und Bohr- und Einstelllehre, siehe Abschnitt 6c.
 
@@ -58,7 +64,7 @@ Scheibe/Mutter, USB-C-Stecker 12,4 × 5,6 mm (seit Runde 6, vorher 6,5). Exakte 
 |---|---|
 | Unterteil ↔ Platine (alle Bauteile) | ✅ 0 Überschneidungen |
 | Deckel ↔ Platine, Displayhalter, OLED, FPC | ✅ 0 · Abstand Deckel–Halter **0,20 mm** · Deckel–FPC-Antenne **0,80 mm** |
-| Unterteil ↔ Deckel | ℹ️ 0,56 mm³ – genau die gewollte Vorspannung der 4 Rastarme (0,05 mm) |
+| Unterteil ↔ Deckel | ℹ️ 2,07 mm³ – die gewollte Vorspannung der 4 Rastarme (0,15 mm, Sollwert 2,10 mm³) |
 | USB-C-Stecker ↔ Gehäuse | ✅ 0 · kleinster Abstand 0,25 mm |
 | SMA-Buchsen/Mutter/Scheibe ↔ Gehäuse | ✅ 0 |
 | SMA ↔ Platine | ✅ 0 |
@@ -97,37 +103,51 @@ Schichtebene; Reibung µ = 0,3.
 | Feder | t × b × L [mm] | Weg | Dehnung | zul. | Lage | Spitzenkraft | Fügen / Lösen je Arm | OK |
 |---|---|---|---|---|---|---|---|---|
 | PCB-Schnapparm hinten (2×), frei über der Rückenrippe | 1,2 × 6 × 11 (20 gesamt, Rippe 9) | 0,65 | 0,97 % | 1,2 % | Z | 2,3 N | 2,9 N / – (90°, von Hand lösen) | ✅ |
-| Deckelarm vorne (2×), frei über der Rippe | 1,0 × 7 × 8 (15,5 gesamt, Rippe 7,5) | 0,45 | 1,05 % | 1,2 % | Z | 2,8 N | 2,9 N / 5,1 N | ✅ |
-| Deckelarm hinten (2×), frei über der Rippe | 1,0 × 7 × 8 (15,5 gesamt, Rippe 7,5) | 0,45 | 1,05 % | 1,2 % | Z | 2,8 N | 2,9 N / 5,1 N | ✅ |
+| Deckelarm vorne und hinten (4×), konisch mit Rippe | 1,6–2,0 × 7 × 15,5 (Rippe 12) | 0,50 | 0,77 % | 1,2 % | Z | 6,5 N | 6,9 N / 12,0 N | ✅ |
 | Tastensteg, Taster durchgedrückt (2×) | 1,4 × 3,6 × 14,0 | 0,55 | 0,59 % | 1,0 % | XY | 0,89 N | – | ✅ |
 
-- **Deckel gesamt:** ≈ 12 N zum Aufdrücken, ≈ 21 N zum Lösen (45°-Flanken, zerstörungsfrei lösbar).
+- **Deckel gesamt:** Balkenrechnung ≈ 27 N zum Aufdrücken, ≈ 48 N zum Lösen. Die FEM (unten) ist nachgiebiger und ergibt ≈ 19 N und ≈ 33 N. Das Unterteil ist dabei starr angenommen.
+
+**FEM der Deckelclips (CalculiX, linear, ASA E 1650 MPa):** Arm mit einem Stück Deckelplatte, Deckplatte oben fest, Last am Haken.
+
+| | alt vorne / hinten | neu vorne / hinten |
+|---|---|---|
+| Ort der höchsten Spannung | Ende der Rippe (= Bruchstelle im Foto) | verteilt über den Arm / Innenecke der Rippe am Deckel |
+| Spannung je 1 N am Haken | 12,3 / 11,4 MPa | 2,4 / 3,0 MPa |
+| Hakenkraft bis 31 MPa (Zugfestigkeit Z) | 2,5 / 2,7 N | 12,8 / 10,4 N |
+| Federkraft beim Einrasten | 0,8 / 1,0 N (bei 0,40–0,45 mm) | 4,1 / 4,9 N (bei 0,50 mm) |
+| Spannung beim Einrasten | 10 / 11 MPa | 10 / 14 MPa |
+
+Der neue Clip hält also rechnerisch etwa vier- bis fünfmal so viel Kraft aus und greift etwa fünfmal so fest. Beim normalen Einrasten ist die Spannung etwa gleich geblieben; gewonnen ist die Reserve gegen Stöße, Verkanten und Anfassen. Die Balkenrechnung der 5. bis 8. Runde hatte die Kerbe am Rippenende nicht erfasst und die Haltekraft dreifach überschätzt. Eine schlechte Schichthaftung im Druck ist nicht enthalten.
+
+**Offen:** Die Platinen-Schnapparme im Unterteil haben noch die kurze, steile Rippe. Sie sind nicht geändert und nicht mit FEM gerechnet.
+
 - **Taste:** runder Kopf Ø 5,2 an einem 3,6 mm breiten Steg; Steg 0,9 N + Taster ≈ 1,6 N (angenommen) → ≈ 2,5 N Fingerkraft; kein eigener Anschlag mehr (auf Wunsch entfernt): Der Taster begrenzt den Weg nach 0,55 mm, Überlast geht in den Taster.
 - **USB-C einstecken (20 N):** ein Anschlag an der Stufe zur Antennennase, nur vorne (hinten liegt der Einschubweg der LoRa-Buchse). Lochleibung an der Platinenkante 4,4 MPa auf 4,5 mm²; der Anschlag ist bis zur Platinenunterseite hinterfüttert, Biegung ≈ 3,7 MPa (zul. ≈ 10 MPa). Das Moment 20 N × 11 mm nehmen Haken und Schnapparme als Kräftepaar von ≈ 6 N auf.
 - **USB-C ziehen:** Anschläge am USB-Ende, Kraft geht über die Platinenkante in den Boden – nicht über die Buchse.
 - **SMA-Mutter 0,3–0,45 Nm:** Klemmkraft 236–354 N, Pressung unter der Scheibe 5–8 MPa (ASA > 50 MPa). 6,7 mm Gewinde bleiben für die Antenne (Buchse mit 11,4 mm Gewinde, Scheibe 0,7, Mutter 1,6).
 
-**Andere Filamente:** Bambu-Datenblattwerte, Biegung quer zu den Schichten, am stärksten gedehnter Arm (1,05 %):
+**Andere Filamente:** Bambu-Datenblattwerte, Biegung quer zu den Schichten, am stärksten gedehnter Arm (0,97 %, Platinen-Schnapparm); Lösekraft aus der Balkenrechnung, real eher ein Drittel weniger:
 
 | Filament | Spannung am Fuß | Biegefestigkeit Z | Reserve | Lösekraft Deckel | Wärmeformbeständig bis |
 |---|---|---|---|---|---|
-| ASA | 17 MPa | 40 MPa | 2,3 | 19 N | 100 °C |
-| PETG Basic | 18 MPa | 56 MPa | 3,1 | 20 N | 71 °C |
-| PETG HF | 19 MPa | 48 MPa | 2,5 | 21 N | 69 °C |
-| PLA Basic | 25 MPa | 59 MPa | 2,4 | 27 N | 57 °C |
-| sprödes Fremd-PLA | 35 MPa | 53 MPa | 1,5 | 38 N | 54 °C |
+| ASA | 16 MPa | 40 MPa | 2,5 | 44 N | 100 °C |
+| PETG Basic | 17 MPa | 56 MPa | 3,3 | 46 N | 71 °C |
+| PETG HF | 18 MPa | 48 MPa | 2,7 | 48 N | 69 °C |
+| PLA Basic | 23 MPa | 59 MPa | 2,6 | 63 N | 57 °C |
+| sprödes Fremd-PLA | 32 MPa | 53 MPa | 1,7 | 88 N | 54 °C |
 
-Die Geometrie bleibt für alle gleich. Kerbwirkung, Kriechen und Temperatur im Gehäuse sind nicht gerechnet. `makerworld_separate_plates.3mf` wurde mit den Profilen Bambu PLA Basic, PETG HF und PETG Basic gesliced: alle 8 Platten ohne Support. Nicht am Druck getestet.
+Die Geometrie bleibt für alle gleich. Kriechen und Temperatur im Gehäuse sind nicht gerechnet, die Kerbwirkung nur bei den Deckelclips. `makerworld_separate_plates.3mf` wurde mit den Profilen Bambu PLA Basic, PETG HF und PETG Basic gesliced: alle 8 Platten ohne Support (Stand vor der 9. Runde). Nicht am Druck getestet.
 
 **Erster Durchlauf, korrigiert:** Die vorderen Deckelarme (1,1 × 7,5 mm) lagen mit 1,32 % über dem
 Grenzwert quer zu den Schichten. Neu: 1,0 mm dick und 8,0 mm lang. Der Schnapparm wurde von 10 auf 11 mm verlängert.
 
 Die Kerbspannung am Fuß wird über Gestaltung begrenzt, nicht berechnet:
-- Deckelarme haben einen ausgerundeten, verjüngten Fuß.
+- Deckelarme sind konisch und haben eine 45°-Schräge am Fuß (mit FEM gerechnet, siehe oben).
 - Schnapparme haben eine 45°-Schulter.
 - Die Zungen sind über den Fuß hinaus verdünnt und haben Ø1,2-Entlastungsbohrungen an den Schlitzenden.
 
-FEM wurde nicht gerechnet.
+Für diese übrigen Federn wurde keine FEM gerechnet.
 
 ## 5. Druckbarkeit (`cad model dfm`, Regelwerk für FDM; Werkstoff ABS als nächster verfügbarer Ersatz für ASA)
 
@@ -171,27 +191,27 @@ Einstellungen: X1 Carbon 0,4 mm · 0,20 mm Standard · Bambu ASA · Textured PEI
 
 | Datei | Druckzeit | Filament 1 | Filament 2 | Support |
 |---|---|---|---|---|
-| `lid_2color.3mf` | 27 min | 6,26 g creme | 0,35 g schwarz (Spülung schwarz→creme 600 mm³) | keiner |
-| `lid_mono.stl` | 17 min | 4,9 g | – | keiner |
+| `lid_2color.3mf` | 32 min | 6,66 g creme | 0,36 g schwarz (Spülung schwarz→creme 600 mm³) | keiner |
+| `lid_mono.stl` | 25 min | 5,6 g | – | keiner |
 | `base_b_2sma.stl` | 48 min | 16,9 g | – | keiner |
-| `print_project_A.3mf` | 251 min | 36,3 g | 34,2 g | keiner |
-| `print_project_B.3mf` | 253 min | 36,3 g | 34,2 g | keiner |
-| `print_project_A_top.3mf` | 268 min | 36,5 g | 43,2 g | keiner |
-| `print_project_B_top.3mf` | 268 min | 36,5 g | 43,0 g | keiner |
-| `print_project_A_wall.3mf` | 246 min | 42,5 g | 30,5 g | keiner |
-| `print_project_B_wall.3mf` | 247 min | 42,5 g | 30,5 g | keiner |
+| `print_project_A.3mf` | 253 min | 36,8 g | 34,2 g | keiner |
+| `print_project_B.3mf` | 255 min | 36,8 g | 34,2 g | keiner |
+| `print_project_A_top.3mf` | 270 min | 36,9 g | 43,2 g | keiner |
+| `print_project_B_top.3mf` | 270 min | 36,9 g | 43,0 g | keiner |
+| `print_project_A_wall.3mf` | 248 min | 42,9 g | 30,5 g | keiner |
+| `print_project_B_wall.3mf` | 249 min | 42,9 g | 30,5 g | keiner |
 
-Die sechs Druckprojekte wurden am 12.12.2026 in der aktuellen Fassung neu gesliced. Zeit und Filament enthalten Farbwechsel, Spülung und Prime-Tower.
+Die sechs Druckprojekte wurden am 13.12.2026 in der aktuellen Fassung (neue Deckelclips) neu gesliced. Zeit und Filament enthalten Farbwechsel, Spülung und Prime-Tower.
 
-`makerworld_separate_plates.3mf` (im Repository `alle-versionen.3mf`), am 12.12.2026 mit ASA gesliced, alle Platten ohne Support:
+`makerworld_separate_plates.3mf` (im Repository `alle-versionen.3mf`), am 13.12.2026 mit den neuen Deckeln und ASA gesliced, alle Platten ohne Support:
 
 | Platte | Druckzeit | Schwarz | Creme |
 |---|---|---|---|
 | Base V1-A / V1-B | 59 / 60 min | 20,7 / 20,7 g | – |
 | Base V2-A / V2-B | 74 / 74 min | 29,9 / 29,7 g | – |
 | Base V3-A / V3-B (mit Bohrlehre) | 55 / 56 min | 23,2 / 23,2 g | – |
-| Lid for V1 and V2 | 28 min | 0,8 g | 6,2 g |
-| Lid for V3 | 28 min | 0,8 g | 6,1 g |
+| Lid for V1 and V2 | 33 min | 0,8 g | 6,6 g |
+| Lid for V3 | 33 min | 0,8 g | 6,5 g |
 
 Alle Teile liegen auf der Platte; der Slicer meldet keine Fehler.
 
@@ -222,7 +242,7 @@ Deckel, Platinenhalter, Rasten und USB-Öffnung sind identisch mit Variante 1. N
 |---|---|
 | Unterteil / Deckel / SMA / USB-Stecker gegen die Herstellerplatine | ✅ 0 Überschneidungen |
 | SMA (mit Scheibe und Mutter) gegen Unterteil und Deckel | ✅ 0 (nur Anlageflächen) |
-| Unterteil gegen Deckel | ✅ nur die Rastvorspannung (0,56 mm³) |
+| Unterteil gegen Deckel | ✅ nur die Rastvorspannung (2,07 mm³) |
 | Deckel senkrecht aufsetzen | ✅ Berührung nur an den 4 Rastarmen |
 | SMA-Buchse von unten durch das Bodenloch einschieben | ✅ freier Weg über 45,4 mm (beide Positionen) |
 | Pigtail-Weg U.FL → Durchgang → Buchse | LoRa ≈ 54 mm, WLAN ≈ 44 mm → Pigtails ab 70 mm, 100 mm bequem |
@@ -254,7 +274,7 @@ Das Gehäuse kippt also leicht, sobald man die Antenne berührt. Das gilt sinnge
 
 | Prüfung | Ergebnis |
 |---|---|
-| Unterteil / Deckel / SMA / USB-Stecker gegen die Herstellerplatine und untereinander | ✅ 0; Unterteil–Deckel nur Rastvorspannung 0,56 mm³ |
+| Unterteil / Deckel / SMA / USB-Stecker gegen die Herstellerplatine und untereinander | ✅ 0; Unterteil–Deckel nur Rastvorspannung 2,07 mm³ |
 | Stößel → Taster / LED-Röhre | ✅ 0,300 / 0,300 mm (wie Tisch) |
 | Deckel senkrecht aufsetzen | ✅ Berührung nur an den 4 Rastarmen (x 16 / 24 / 32 / 44) |
 | SMA-Buchse von innen durch die Oberseite | ✅ freier Weg über 12,4 mm (beide Positionen) |
@@ -294,7 +314,7 @@ Grenzen: Die Höhe des Gelenks ist aus der Zeichnung abgegriffen (±0,3 mm), der
 |---|---|---|
 | Sitz der Platine, Spiel in X/Y/Z, Klappern | `coupon_usb_end`, `coupon_pcb_snap` | einschwenken ≤ 5°, Einrasten hörbar, kein Spiel nach oben |
 | USB-C-Kabel stecken/ziehen | `coupon_usb_end` | eigene Kabel; volle Stecktiefe |
-| Deckelrast: Kraft, Klappern, Lösen | `coupon_lid_latch` | ggf. `LATCH_PRELOAD`/`LATCH_CATCH` anpassen |
+| Deckelrast: Kraft, Klappern, Lösen | `coupon_lid_latch` | ggf. `LATCH_HOOK`/`LATCH_LID_RAISE` anpassen (nur Deckel) |
 | Tastengefühl, Leerweg, Rückstellung | `coupon_buttons` auf die Platine legen | FN + RST gleichzeitig (Bootloader) |
 | Display bündig, Rahmen, Ablesewinkel | nur am Gesamtdruck | OLED-Glastiefe ist eine Schätzung |
 | SMA-Buchse: Sechskant in Tasche, Gewindelänge | – | eigene Buchse messen (`SMA_*`) |
