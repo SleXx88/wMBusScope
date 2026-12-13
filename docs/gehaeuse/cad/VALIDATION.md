@@ -87,6 +87,7 @@ Scheibe/Mutter, USB-C-Stecker 12,4 × 5,6 mm (seit Runde 6, vorher 6,5). Exakte 
 | LED-Röhre über LED3 | 0,30 | ✅ 0,300 mm |
 | Lade-LED LED2 außerhalb der Lichtbohrung | > 0,3 | ✅ 0,59 mm (Röhrenwand deckt sie ab) |
 | Deckel aufsetzen, senkrecht, 2 → 0 mm | nur Rastarme berühren | ✅ Kontakt nur an X = 16, 24, 35, 44 (die 4 Arme), ab 1 mm über Endlage |
+| Deckel um sein volles Spiel verschoben (0,14 mm, 8 Richtungen, V1/V2/V3, `checks/lid_fit.py`) | alle 4 Haken halten, sonst keine Berührung | ✅ alle halten; nur ganz nach vorne verschoben haben die hinteren Haken bei V1/V2 bis 0,03 mm Luft nach oben |
 | Platine senkrecht absenken | – | berührt Haken **und** Schnapparme → senkrecht nicht montierbar (erwartet, starre Haken) |
 | Platine einschwenken um die Vorderkante | Haken frei, nur Schnapparme | ✅ bei 4,5°, 3°, 1,5°, 0,5°: vorne 0 mm³, hinten nur X = 4 / 31 · ⚠️ bei 6° streift die Vorderkante den Haken (0,014 mm³) → **Einschwenkwinkel ≤ 5°** |
 
@@ -248,7 +249,7 @@ Deckel, Platinenhalter, Rasten und USB-Öffnung sind identisch mit Variante 1. N
 | Pigtail-Weg U.FL → Durchgang → Buchse | LoRa ≈ 54 mm, WLAN ≈ 44 mm → Pigtails ab 70 mm, 100 mm bequem |
 | Druckbarkeit (`cad model dfm`, FDM) | ✅ OK; keine Brücke mehr (vorher 6 mm unter der Deckplatte, jetzt 45°-Satteldach) |
 | Slicer, Auto-Stütze 30° ein/aus | 29,7 g ohne → 32,1 g mit Auto-Stütze (+2,4 g). Quelle: der etwa 1,5 mm breite Deckenring der Sechskanttasche um das Bohrloch, also die Flanschauflage. Er muss flach sein, wird ohne Stütze gedruckt und hängt dabei leicht durch. Die Druckprojekte sind ohne Stütze eingestellt. |
-| `print_project_B_top.3mf` (Unterteil + Zweifarb-Deckel) | 268 min, 36,5 g Filament 1 + 43,0 g Filament 2 |
+| `print_project_B_top.3mf` (Unterteil + Zweifarb-Deckel) | 270 min, 36,9 g Filament 1 + 43,0 g Filament 2 |
 
 **Kippabschätzung** (Schub waagerecht an der Antennenspitze):
 - Annahmen: Gehäuse etwa 40 g gerechnet (ASA 1,07 g/cm³), Platine 12 g [EST], je Buchse 5 g [EST], je Antenne 22,5 g und 198 mm (Datenblatt TI.85.2113).
@@ -287,7 +288,7 @@ Das Gehäuse kippt also leicht, sobald man die Antenne berührt. Das gilt sinnge
 | DFM Deckel | gleiche Befunde wie der gedruckte Tischdeckel (nur in der Logo-Einlage); Überhänge 0 mm² |
 | DFM Lehre | ✅ OK |
 | Slicer, Auto-Stütze ein/aus | Unterteil B 16,98 → 17,57 g (+0,6 g, USB-Oberkante; Tisch V1 +0,53 g), Deckel und Lehre 0 g |
-| `print_project_B_wall.3mf` (Unterteil + Zweifarb-Deckel + Lehre) | 247 min, 42,5 g Filament 1 + 30,5 g Filament 2 |
+| `print_project_B_wall.3mf` (Unterteil + Zweifarb-Deckel + Lehre) | 249 min, 42,9 g Filament 1 + 30,5 g Filament 2 |
 
 **Nicht geprüft:**
 - Haltekraft der Schlüssellöcher und Dübel. Die Last ist gering: etwa 100 g mit Antennen, also etwa 0,5 N je Schlitz.
