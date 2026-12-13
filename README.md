@@ -118,6 +118,7 @@ Empfohlenes Material ist PETG oder ASA, PLA geht auch. Druckdateien für Bambu S
 | [Boards](docs/boards.md) und [Eigenbau](docs/eigenbau.md) | was welches Board kann, ESP32 mit Funkmodul selbst verdrahten |
 | [Gehäuse](docs/gehaeuse/README.md) | Gehäuse für das Heltec V4 zum Selberdrucken, Downloads |
 | [Zähler](docs/zaehler.md) | Verschlüsselung, Zählerwechsel, Referenzablesungen |
+| [Wireless M-Bus erklärt](docs/wireless-mbus.md) | der Weg vom Zähler ins Netz als animierte Grafik, Telegramm, C1, T1 und S1 |
 | [Verbrauch und Kosten](docs/verbrauch-und-kosten.md) | Aufzeichnung, Tarife, Abrechnungsjahr |
 | [Home Assistant und MQTT](docs/home-assistant.md) | Einrichtung, Entitäten, Topics |
 | [Modbus TCP](docs/modbus.md) | Registerplan für Leittechnik und SPS |

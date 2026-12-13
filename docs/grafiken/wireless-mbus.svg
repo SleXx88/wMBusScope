@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="wm" viewBox="0 0 440 484" width="440" height="484" role="img" aria-label="Animierte Grafik: Ein Wasserzähler misst, packt Hersteller, Nummer, Art, Stand und Prüfsumme in ein Telegramm und sendet es auf 868,95 MHz durch die Wand. Der Messdienst und wMBusScope empfangen es. wMBusScope prüft und entschlüsselt es und gibt den Stand im eigenen Netz an Browser, Home Assistant, MQTT und Modbus TCP weiter.">
+<!-- Ein Durchlauf dauert 20 s, jeder der fünf Schritte 4 s (20 %). Ohne Animation (reduzierte Bewegung) zeigt das Bild
+     alle Schritte auf einmal. Mehr dazu in docs/dev/WEBSITE.md. Werte und Nummer sind Beispiele. -->
+<style>
+.wm { --panel: #fff; --fill: #f0f0f6; --text: #17171c; --muted: #5c5c69; --line: #c9c9d6; --accent: #7c3aed; --soft: #efe7fd; --water: #2f7fd1; --ok: #15803d; font: 16px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+@media (prefers-color-scheme: dark) { .wm { --panel: #15151b; --fill: #22222c; --text: #ececf1; --muted: #a0a0ad; --line: #454554; --accent: #a78bfa; --soft: #2a2145; --water: #5ea6ee; --ok: #34d399; } }
+.wm text { fill: var(--text); } .wm .mu { fill: var(--muted); } .wm .b { font-weight: 650; } .wm .m { text-anchor: middle; } .wm .s { font-size: 15px; }
+.wm .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; } .wm .fill { fill: var(--fill); stroke: var(--line); stroke-width: 1.5; }
+.wm .ln { fill: none; stroke: var(--line); stroke-width: 1.5; } .wm .ac { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.wm .hi { fill: var(--soft); stroke: var(--accent); stroke-width: 2; }
+.wm .badge circle { fill: var(--accent); } .wm .badge text { fill: var(--panel); font-weight: 700; font-size: 14px; text-anchor: middle; }
+.wm .wave { fill: none; stroke: var(--accent); stroke-width: 3; vector-effect: non-scaling-stroke; transform-origin: 122px 44px; }
+.wm .w1 { transform: scale(.2); } .wm .w2 { transform: scale(.45); } .wm .w3 { transform: scale(.7); }
+.wm .halo { paint-order: stroke; stroke: var(--panel); stroke-width: 6px; stroke-linejoin: round; }
+.wm .hide { opacity: 0; } .wm .wheel { transform-origin: 74px 131px; } .wm .sig { transform-origin: 8px 0; }
+@media (prefers-reduced-motion: no-preference) {
+.wm .badge circle, .wm .an { animation: 20s linear infinite; }
+.wm .badge circle { animation-name: wm-badge; }
+.wm .b1 circle { animation-delay: -20s; } .wm .b2 circle { animation-delay: -16s; } .wm .b3 circle { animation-delay: -12s; } .wm .b4 circle { animation-delay: -8s; } .wm .b5 circle { animation-delay: -4s; }
+.wm .flow { animation-name: wm-flow; } .wm .wheel { animation-name: wm-wheel; } .wm .old { animation-name: wm-old; } .wm .new { animation-name: wm-new; }
+.wm .f1 { animation-name: wm-f1; } .wm .f2 { animation-name: wm-f2; } .wm .f3 { animation-name: wm-f3; } .wm .f4 { animation-name: wm-f4; } .wm .f5 { animation-name: wm-f5; }
+.wm .open { animation-name: wm-open; } .wm .lock { animation-name: wm-lock; } .wm .crc { animation-name: wm-crc; } .wm .wait { animation-name: wm-wait; }
+.wm .w1 { animation-name: wm-w1; } .wm .w2 { animation-name: wm-w2; } .wm .w3 { animation-name: wm-w3; } .wm .sig { animation-name: wm-sig; }
+.wm .rx { animation-name: wm-rx; } .wm .disp { animation-name: wm-disp; } .wm .idle { animation-name: wm-idle; }
+.wm .net { animation-name: wm-net; } .wm .o1 { animation-name: wm-o1; } .wm .o2 { animation-name: wm-o2; } .wm .o3 { animation-name: wm-o3; } .wm .o4 { animation-name: wm-o4; }
+}
+@keyframes wm-badge { 0%, 19.5% { fill: var(--accent); } 20.5%, 99.5% { fill: var(--muted); } 100% { fill: var(--accent); } }
+@keyframes wm-flow { 0% { stroke-dashoffset: 0; opacity: 1; } 19% { stroke-dashoffset: -220; opacity: 1; } 21%, 99% { stroke-dashoffset: -220; opacity: .35; } 100% { stroke-dashoffset: -220; opacity: 1; } }
+@keyframes wm-wheel { 0% { transform: rotate(0deg); } 20%, 100% { transform: rotate(900deg); } }
+@keyframes wm-old { 0%, 13% { opacity: 1; } 14%, 99.9% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes wm-new { 0%, 13% { opacity: 0; } 14%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wm-f1 { 0%, 21% { opacity: 0; transform: translateY(-12px); } 23%, 98% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes wm-f2 { 0%, 23% { opacity: 0; transform: translateY(-12px); } 25%, 98% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes wm-f3 { 0%, 25% { opacity: 0; transform: translateY(-12px); } 27%, 98% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes wm-f4 { 0%, 27% { opacity: 0; transform: translateY(-12px); } 29%, 98% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes wm-f5 { 0%, 36% { opacity: 0; transform: translateY(-12px); } 38%, 98% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes wm-open { 0%, 33% { opacity: 1; } 34%, 72% { opacity: 0; } 73%, 100% { opacity: 1; } }
+@keyframes wm-lock { 0%, 33% { opacity: 0; } 34%, 72% { opacity: 1; } 73%, 100% { opacity: 0; } }
+@keyframes wm-crc { 0%, 66% { opacity: 0; } 67%, 100% { opacity: 1; } }
+@keyframes wm-wait { 0%, 66% { opacity: 1; } 67%, 100% { opacity: 0; } }
+@keyframes wm-w1 { 0%, 40% { transform: scale(.03); opacity: 0; } 41% { opacity: 1; } 54% { transform: scale(1); opacity: 1; } 55%, 100% { transform: scale(1); opacity: 0; } }
+@keyframes wm-w2 { 0%, 43% { transform: scale(.03); opacity: 0; } 44% { opacity: 1; } 57% { transform: scale(1); opacity: 1; } 58%, 100% { transform: scale(1); opacity: 0; } }
+@keyframes wm-w3 { 0%, 46% { transform: scale(.03); opacity: 0; } 47% { opacity: 1; } 60% { transform: scale(1); opacity: 1; } 61%, 100% { transform: scale(1); opacity: 0; } }
+@keyframes wm-sig { 0%, 40% { transform: scaleX(0); } 58%, 98% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes wm-rx { 0%, 49% { opacity: 0; } 50%, 78% { opacity: 1; } 80%, 100% { opacity: 0; } }
+@keyframes wm-disp { 0%, 75% { opacity: 0; } 76%, 98% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wm-idle { 0%, 75% { opacity: 1; } 76%, 98% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes wm-net { 0%, 80% { stroke-dashoffset: 1; opacity: 0; } 80.2% { stroke-dashoffset: 1; opacity: 1; } 85%, 98% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes wm-o4 { 0%, 84.5% { opacity: 0; } 86%, 98% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wm-o3 { 0%, 86.5% { opacity: 0; } 88%, 98% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wm-o2 { 0%, 88.5% { opacity: 0; } 90%, 98% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wm-o1 { 0%, 90.5% { opacity: 0; } 92%, 98% { opacity: 1; } 100% { opacity: 0; } }
+</style>
+<defs>
+<linearGradient id="wm-g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="440" y2="0"><stop offset=".44" stop-color="#fff"/><stop offset=".5" stop-color="#888"/></linearGradient>
+<mask id="wm-air" maskUnits="userSpaceOnUse" x="0" y="0" width="440" height="206"><rect width="440" height="206" fill="url(#wm-g)"/></mask>
+<clipPath id="wm-clip"><rect class="an sig" x="8" y="360" width="402" height="40"/></clipPath>
+</defs>
+<rect width="440" height="484" rx="10" fill="var(--panel)"/>
+<!-- Funkwellen, hinter der Wand schwächer -->
+<g mask="url(#wm-air)"><circle class="an wave w1" cx="122" cy="44" r="330"/><circle class="an wave w2" cx="122" cy="44" r="330"/><circle class="an wave w3" cx="122" cy="44" r="330"/></g>
+<rect class="fill" x="196" y="8" width="20" height="196"/><path class="ln" d="M196 22h20M196 36h20M196 50h20M196 64h20M196 78h20M196 92h20M196 106h20M196 120h20M196 134h20M196 148h20M196 162h20M196 176h20M196 190h20M203 8v14M209 22v14M203 36v14M209 50v14M203 64v14M209 78v14M203 92v14M209 106v14M203 120v14M209 134v14M203 148v14M209 162v14M203 176v14M209 190v14"/>
+<!-- Zähler -->
+<rect class="fill" x="0" y="150" width="150" height="28" rx="3"/><path class="an flow" d="M4 164H146" fill="none" stroke="var(--water)" stroke-width="8" stroke-dasharray="12 10"/>
+<path class="fill" d="M112 56h20v26h-20z"/><path class="ac" d="M122 56V44"/>
+<circle class="box" cx="74" cy="114" r="56"/><circle class="ln" cx="74" cy="114" r="49"/>
+<rect class="fill" x="36" y="84" width="76" height="24" rx="3"/><text class="m b an old hide" x="74" y="102">12,344</text><text class="m b an new" x="74" y="102">12,345</text>
+<path class="an wheel" fill="var(--water)" d="M74 131l-4-14a15 15 0 0 1 8 0zM74 131l14-4a15 15 0 0 1 0 8zM74 131l4 14a15 15 0 0 1-8 0zM74 131l-14 4a15 15 0 0 1 0-8z"/><text class="mu s" x="93" y="129">m³</text>
+<!-- Messdienst -->
+<path class="ln" d="M404 12V4"/><rect class="box" x="398" y="12" width="28" height="46" rx="5"/><path class="ln" d="M404 19h16v14h-16zM405 41h14M405 49h14"/><text class="mu halo" x="388" y="41" text-anchor="end">Messdienst</text>
+<!-- Empfänger -->
+<path class="ac" d="M284 184V112M284 184H296"/><rect class="box" x="296" y="114" width="130" height="80" rx="8"/><rect x="308" y="126" width="106" height="34" rx="4" fill="#0b0b12"/>
+<text class="m an idle hide" x="361" y="148" style="fill:#a0a0ad">wartet …</text><text class="m b an disp" x="361" y="148" style="fill:#fff">12,345 m³</text>
+<circle class="ln" cx="316" cy="177" r="5"/><circle class="an rx" cx="316" cy="177" r="6" fill="var(--ok)"/><path class="ln" d="M334 177h78" stroke-dasharray="6 5"/>
+<!-- Telegramm -->
+<path class="ln" stroke-dasharray="4 4" d="M8 252h84v52H8zM98 252h84v52H98zM188 252h62v52h-62zM256 252h104v52H256zM366 252h46v52h-46z"/>
+<g class="m">
+<g class="an f1"><rect class="box" x="8" y="252" width="84" height="52"/><text class="mu s" x="50" y="272">Hersteller</text><text class="b" x="50" y="294">QDS</text></g>
+<g class="an f2"><rect class="box" x="98" y="252" width="84" height="52"/><text class="mu s" x="140" y="272">Nummer</text><text class="b" x="140" y="294">12345678</text></g>
+<g class="an f3"><rect class="box" x="188" y="252" width="62" height="52"/><text class="mu s" x="219" y="272">Art</text><text class="b" x="219" y="294">Wasser</text></g>
+<g class="an f4"><rect class="hi" x="256" y="252" width="104" height="52"/><text class="mu s" x="308" y="272">Stand</text><text class="b an open" x="308" y="294">12,345 m³</text><g class="an lock hide"><text class="b" x="318" y="294">x7#kQ9</text><path class="hi" d="M270 284h14v11h-14zM273 284v-4a4 4 0 0 1 8 0v4"/></g></g>
+<g class="an f5"><rect class="box" x="366" y="252" width="46" height="52"/><text class="mu s" x="389" y="272">CRC</text><text class="b an wait hide" x="389" y="294">A4</text><path class="an crc" d="M381 289l6 6 11-13" fill="none" stroke="var(--ok)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<!-- Funksignal: 0x93, das erste Byte der Herstellerkennung -->
+<g class="m"><text class="mu s" x="33" y="356">1</text><text class="mu s" x="83" y="356">0</text><text class="mu s" x="133" y="356">0</text><text class="mu s" x="183" y="356">1</text><text class="mu s" x="233" y="356">0</text><text class="mu s" x="283" y="356">0</text><text class="mu s" x="333" y="356">1</text><text class="mu s" x="383" y="356">1</text></g><path class="ln" d="M8 380H410"/><g clip-path="url(#wm-clip)"><path class="ac" d="M8 380q3.125-30 6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0q6.25-30 12.5 0t12.5 0t12.5 0t12.5 0q6.25-30 12.5 0t12.5 0t12.5 0t12.5 0q3.125-30 6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0q6.25-30 12.5 0t12.5 0t12.5 0t12.5 0q6.25-30 12.5 0t12.5 0t12.5 0t12.5 0q3.125-30 6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0q3.125-30 6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0t6.25 0"/></g>
+<!-- Weitergabe -->
+<g class="m"><path class="box" d="M8 442h80v34H8zM96 442h130v34H96zM234 442h66v34h-66zM308 442h102v34H308z"/>
+<path class="an hi o1" d="M8 442h80v34H8z"/><path class="an hi o2" d="M96 442h130v34H96z"/><path class="an hi o3" d="M234 442h66v34h-66z"/><path class="an hi o4" d="M308 442h102v34H308z"/>
+<text x="48" y="465">Browser</text><text x="161" y="465">Home Assistant</text><text x="267" y="465">MQTT</text><text x="359" y="465">Modbus TCP</text></g>
+<path class="ln" d="M426 154h8v305h-24"/><path class="an ac net" pathLength="1" stroke-dasharray="1" d="M426 154h8v305h-24"/>
+<!-- Nummern der Schritte -->
+<g class="badge b1"><circle cx="19" cy="20" r="11"/><text x="19" y="25">1</text></g><text class="b halo" x="37" y="26">Zähler</text>
+<g class="badge b2"><circle cx="19" cy="232" r="11"/><text x="19" y="237">2</text></g><text class="b" x="37" y="238">Telegramm</text>
+<g class="badge b3"><circle cx="19" cy="330" r="11"/><text x="19" y="335">3</text></g><text class="b" x="37" y="336">Funksignal auf 868,95 MHz</text>
+<g class="badge b4"><circle cx="307" cy="95" r="11"/><text x="307" y="100">4</text></g><text class="b halo" x="325" y="101">wMBusScope</text>
+<g class="badge b5"><circle cx="19" cy="422" r="11"/><text x="19" y="427">5</text></g><text class="b" x="37" y="428">Weiter in deinem Netz</text>
+</svg>

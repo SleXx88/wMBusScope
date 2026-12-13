@@ -23,6 +23,20 @@ Eine eigene Seite bekommt ein Zähler nur, wenn der Katalog einen Modellnamen un
 stehen in der Liste und auf den Seiten der Hersteller. Hersteller bekommen ab zwei Gerätefamilien eine Seite. Der
 Prüfstand wird immer aus dem Katalog übernommen und nie von Hand geschrieben.
 
+## Die animierte Grafik
+
+`docs/grafiken/wireless-mbus.svg` zeigt den Weg vom Zähler ins Netz. Sie steht in `docs/wireless-mbus.md`, die Website
+baut sie von dort direkt in die Seite und auf die Startseite ein. Bewegt wird sie nur mit CSS, deshalb läuft sie auch
+auf GitHub.
+
+* Ein Durchlauf dauert 20 Sekunden, jeder der fünf Schritte 4 Sekunden, also 20 % in den `@keyframes`. Die Schritte
+  entsprechen der nummerierten Liste direkt unter dem Bild. Anzahl und Reihenfolge müssen zusammenpassen.
+* `site.js` ergänzt „Anhalten“ und den Sprung zu einem Schritt. Ändert sich die Dauer, dort `STEP` anpassen.
+* Wer im Betriebssystem Bewegung reduziert hat, sieht das Standbild mit allen Schritten. Dafür müssen die Elemente ohne
+  Animation den fertigen Zustand zeigen; was dort nicht hingehört, bekommt die Klasse `hide`.
+* Klassen und Kennungen beginnen mit `wm`, damit sie der übrigen Seite nicht in die Quere kommen. Kein `<title>` in
+  der Grafik verwenden, die Beschreibung steht in `aria-label`.
+
 ## Lokal bauen und ansehen
 
 Gebraucht werden Python ab 3.11, die Pakete aus `website/requirements.txt` und die Dateien eines Releases:

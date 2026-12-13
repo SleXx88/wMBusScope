@@ -24,7 +24,7 @@ NAV = ["funktionen/", "zaehler/", "hardware/", "home-assistant/", "gehaeuse/", "
 FOOTER = [
     ("Loslegen", ["installation/", "einrichtung/", "hardware/", "hardware/eigenbau/", "gehaeuse/", "faq/"]),
     ("Zähler", ["zaehler/", "zaehler/wasserzaehler/", "zaehler/waermemengenzaehler/", "zaehler/heizkostenverteiler/",
-                "zaehler/einrichten/"]),
+                "zaehler/einrichten/", "wireless-mbus/"]),
     ("Auswerten und anbinden", ["funktionen/", "verbrauch-und-kosten/", "home-assistant/", "mqtt/", "modbus-tcp/",
                                 "email-berichte/", "schnittstellen/", "sicherung/"]),
 ]
@@ -190,7 +190,9 @@ class Site:
         def img(m):
             a = dict(re.findall(r'([\w-]+)="([^"]*)"', m[0]))
             src = posixpath.normpath(posixpath.join(posixpath.dirname(file), urllib.parse.unquote(a["src"])))
-            w = int(a["width"]) if a.get("width", "").isdigit() else 0
+            if src.endswith(".svg"):  # inline, so that site.js can stop the animation and jump to a step
+                return re.sub(r"<!--.*?-->\n?", "", (ROOT / src).read_text(encoding="utf-8"), flags=re.S).strip()
+            w =int(a["width"]) if a.get("width", "").isdigit() else 0
             widths, sizes = ((w, 2 * w), f"{w}px") if w else ((480, 800, 1366), "(max-width: 840px) 92vw, 800px")
             tag = self.image(page, src, html.unescape(a.get("alt", "")), sizes, widths)
             return tag.replace("<img ", f'<img style="width:{w}px" ', 1) if w else tag
@@ -198,6 +200,9 @@ class Site:
         out = re.sub(r'<a href="([^"]*)"', lambda m: f'<a href="{esc(self.link(page, html.unescape(m[1]), file))}"', out)
         out = re.sub(r' style="text-align:(\w)\w*"', r' class="\1"', out).replace(' class="l"', "")
         out = re.sub(r"<thead>\s*<tr>(?:\s*<th[^>]*></th>)+\s*</tr>\s*</thead>", "", out)
+        # animated graphic with its numbered steps next to it
+        out = re.sub(r"<p>(<svg .*?</svg>)</p>\s*(<ol>.*?</ol>)", r'<div class="flow">\n<figure>\1</figure>\n\2\n</div>',
+                     out, flags=re.S)
         return marks(tables(out))
 
     # -- output
@@ -665,8 +670,8 @@ def device_page(site, d, files):
 
 # ---- Start page, sitemap ----------------------------------------------------------------------------
 
-def readme(title):
-    return re.sub(r"\A## .*\n", "", pick({"file": "README.md", "sections": [title]})[0][1])
+def readme(title, file="README.md"):
+    return re.sub(r"\A## .*\n", "", pick({"file": file, "sections": [title]})[0][1])
 
 
 def home(site):
@@ -701,6 +706,9 @@ def home(site):
 <section><h2>Loslegen</h2>
 {steps}</section>
 </div>
+<section><h2>So funktioniert Wireless M-Bus</h2>
+{site.render(page, readme("Der Weg vom Zähler ins Netz", "docs/wireless-mbus.md"), "docs/wireless-mbus.md")}
+<p>Was genau im Telegramm steht und was C1, T1 und S1 bedeuten: <a href="{u('wireless-mbus/')}">Wireless M-Bus erklärt</a></p></section>
 <section><h2>Mehr erfahren</h2>
 <ul class="links">{rows}</ul></section>
 <div class="two">
@@ -725,8 +733,8 @@ def home(site):
            "sameAs": site.repo}
     code = {"@type": "SoftwareSourceCode", "name": "wMBusScope", "codeRepository": site.repo,
             "programmingLanguage": "C++", "license": app["license"], "targetProduct": {"@id": app["@id"]}}
-    site.write(page, c["title"], c["description"], content, files=("README.md", "docs/compat/catalog.json"),
-               graph=[app, code])
+    site.write(page, c["title"], c["description"], content, graph=[app, code],
+               files=("README.md", "docs/compat/catalog.json", "docs/wireless-mbus.md", "docs/grafiken/wireless-mbus.svg"))
 
 
 def finish(site):

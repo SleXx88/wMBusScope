@@ -34,6 +34,7 @@
 | [Geräteliste](GERAETE.md) | alle erkannten Zähler und Sensoren mit Prüfstand |
 | [Kompatibilität](COMPATIBILITY.md) | Kennungen und Referenztests je Gerätefamilie |
 | [Hardware](HARDWARE.md) | Pinbelegung, Quellen, Akku |
+| [Wireless M-Bus erklärt](wireless-mbus.md) | wie der Wert vom Zähler ins Netz kommt, mit animierter Grafik |
 | [CC1101 testen](TEST_CC1101.md) | Anleitung für Tester |
 | [Entwickeln](entwickeln.md) | selbst bauen, Werkzeuge, Tests, Projektaufbau, Lizenzen |
 

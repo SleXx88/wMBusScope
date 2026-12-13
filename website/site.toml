@@ -90,6 +90,14 @@ description = "So findest du deinen Funkzähler per Suchlauf, trägst den AES-Sc
 source = [{ file = "docs/zaehler.md", main = true }]
 
 [[page]]
+path = "wireless-mbus/"
+label = "Wireless M-Bus erklärt"
+h1 = "Wie funktioniert Wireless M-Bus?"
+title = "Wireless M-Bus einfach erklärt: Telegramm, Funk, C1 und T1"
+description = "Wie Funkzähler ihre Werte senden: animierte Grafik vom Wasserzähler über das Telegramm auf 868,95 MHz bis zu Home Assistant, dazu die Modi C1, T1 und S1."
+source = [{ file = "docs/wireless-mbus.md", main = true }]
+
+[[page]]
 path = "home-assistant/"
 label = "Home Assistant"
 h1 = "Wasserzähler in Home Assistant einbinden"

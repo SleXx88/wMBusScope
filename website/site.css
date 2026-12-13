@@ -119,6 +119,22 @@ thead th { background: var(--panel-2); font-weight: 600; }
 .gallery a { display: block; }
 .gallery.phone { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); max-width: 760px; }
 
+/* ---- Animierte Grafik mit Schritten (docs/wireless-mbus.md) ---- */
+.flow { display: grid; gap: 6px 40px; align-items: center; margin: 20px 0; }
+.flow figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.flow svg { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; }
+.flow ol { list-style: none; padding: 0; margin: 8px 0; counter-reset: schritt; }
+.flow li { counter-increment: schritt; position: relative; margin: 0; padding: 9px 12px 9px 48px; border-radius: var(--radius-s); }
+.flow li::before { content: counter(schritt); position: absolute; left: 11px; top: 11px; width: 25px; height: 25px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 15px; font-weight: 700; line-height: 25px; text-align: center; }
+.flow.live li::before { background: var(--off); color: var(--panel); }
+.flow.live li.now { background: var(--soft); } .flow.live li.now::before { background: var(--accent); color: #fff; }
+.flow li button { font: inherit; font-weight: 700; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.flow li button:hover { text-decoration: underline; }
+.flow .play { display: block; margin: 12px auto 0; font: inherit; font-size: 16px; padding: 8px 18px; cursor: pointer; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-s); }
+.flow .play:hover { border-color: var(--link); }
+@media (max-width: 620px) { .flow figure { margin: 0 -20px; padding: 12px 6px; border-width: 1px 0; border-radius: 0; } }
+@media (min-width: 840px) { .flow { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .text .flow { gap: 24px; } }
+
 /* ---- Zähler ---- */
 .facts { display: grid; grid-template-columns: minmax(130px, 190px) 1fr; margin: 20px 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); }
 .facts > * { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); }
