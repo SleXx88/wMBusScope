@@ -36,6 +36,8 @@ jobs:
       pages: read
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    outputs:
+      deploy: ${{ steps.pending.outputs.deploy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +45,23 @@ jobs:
           # the sitemap takes the date of each page from the history
           fetch-depth: 0
           persist-credentials: false
+      # GitHub Pages ignores a second deployment of the same commit. If the push of a release commit were
+      # deployed, the release event a few seconds later would change nothing and the site would keep the
+      # old firmware (happened with 1.2.0). So a push whose version has no release yet is not deployed.
+      - name: Skip a push whose release is still to come
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          deploy=true
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version=$(sed -n 's/^#define MS_FW_VERSION "\(.*\)"/\1/p' include/fw_version.h)
+            if ! gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              deploy=false
+              echo "::notice::No release v$version yet: the site is deployed when it is published"
+            fi
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
       - name: Build the site from the docs and the release files
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,6 +81,7 @@ jobs:
           path: site
   deploy:
     needs: build
+    if: needs.build.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write

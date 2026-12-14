@@ -37,6 +37,14 @@ auf GitHub.
 * Klassen und Kennungen beginnen mit `wm`, damit sie der übrigen Seite nicht in die Quere kommen. Kein `<title>` in
   der Grafik verwenden, die Beschreibung steht in `aria-label`.
 
+## Reihenfolge bei einem Release
+
+GitHub Pages nimmt jeden Commit nur einmal an. Pusht man den Release-Commit und veröffentlicht gleich darauf das Release
+auf demselben Commit, gewinnt sonst der Push, und die Seite bleibt auf der alten Firmware (so passiert bei 1.2.0).
+Der Workflow veröffentlicht einen Push deshalb nicht, solange es zur Version in `include/fw_version.h` noch kein Release
+gibt. Die Seite geht dann mit dem Release online. Die Versionsnummer also erst mit dem Release anheben, sonst erscheint
+bis dahin auch geänderte Doku nicht.
+
 ## Lokal bauen und ansehen
 
 Gebraucht werden Python ab 3.11, die Pakete aus `website/requirements.txt` und die Dateien eines Releases:
