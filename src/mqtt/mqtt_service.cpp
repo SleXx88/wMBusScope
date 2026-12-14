@@ -279,11 +279,12 @@ struct MeterPub {  // per own meter, task only
   bool cost_ann;         // cost entities announced
   char cost_unit[16];    // unit of the announced price entity
 };
-MeterPub g_mp[scanner::kMaxMeters];
+MeterPub* g_mp = nullptr;  // metersCapacity() entries, allocated in begin()
 size_t g_mp_n = 0;
 uint32_t g_meters_gen_seen = 0;
 
-scanner::MeterEntry g_snap[scanner::kMaxMeters];
+scanner::MeterEntry* g_snap = nullptr;  // metersCapacity() entries, allocated in begin()
+constexpr size_t kAnnBytes = scanner::kMaxMeters * 9 + 1;  // "id,id,..." of the announced meters
 scanner::ExtrasSnapshot g_xs;  // extras of the meter being published (task only)
 scanner::TelegramRecord g_raw[3];
 uint32_t g_raw_after = 0;
@@ -899,7 +900,7 @@ void loadAnnounced(char* out, size_t cap) {
 }
 
 void saveAnnounced(const char* s) {
-  char cur[96];
+  char cur[kAnnBytes];
   loadAnnounced(cur, sizeof(cur));
   if (!strcmp(cur, s)) return;
   Preferences p;
@@ -921,7 +922,7 @@ bool listHas(const char* list, const char* id) {
 
 void listAdd(char* list, size_t cap, const char* id) {
   if (listHas(list, id)) return;
-  if (strlen(list) + 10 >= cap) return;
+  if (strlen(list) + (*list ? 1 : 0) + 8 >= cap) return;
   if (*list) strlcat(list, ",", cap);
   strlcat(list, id, cap);
 }
@@ -929,7 +930,7 @@ void listAdd(char* list, size_t cap, const char* id) {
 MeterPub& meterPub(const char* id) {
   for (size_t i = 0; i < g_mp_n; ++i)
     if (!strcmp(g_mp[i].id, id)) return g_mp[i];
-  if (g_mp_n == scanner::kMaxMeters) g_mp_n = 0;  // cannot happen (whitelist max)
+  if (g_mp_n == scanner::metersCapacity()) g_mp_n = 0;  // cannot happen (whitelist max)
   MeterPub& m = g_mp[g_mp_n++];
   m = MeterPub{};
   strlcpy(m.id, id, sizeof(m.id));
@@ -941,7 +942,7 @@ MeterPub& meterPub(const char* id) {
 // every meter seen since boot. Unseen meters keep their retained entries.
 void syncDiscovery(size_t n) {
   if (!g_cur.discovery) return;
-  char ann[96], next[96] = {0};
+  char ann[kAnnBytes], next[kAnnBytes] = {0};
   loadAnnounced(ann, sizeof(ann));
   for (const char* p = ann; *p;) {
     char id[9] = {0};
@@ -976,7 +977,7 @@ void syncDiscovery(size_t n) {
 
 void removeAllDiscovery(const Config& old) {
   removeGateway(old.disc_prefix);
-  char ann[96];
+  char ann[kAnnBytes];
   loadAnnounced(ann, sizeof(ann));
   for (const char* p = ann; *p;) {
     char id[9] = {0};
@@ -1145,7 +1146,7 @@ void publishMeter(const scanner::MeterEntry& e) {
 }
 
 void pollMeters(bool force_all) {
-  const size_t n = scanner::metersSnapshot(g_snap, scanner::kMaxMeters);
+  const size_t n = scanner::metersSnapshot(g_snap, scanner::metersCapacity());
   const uint32_t gen = scanner::metersGeneration();
   if (gen != g_meters_gen_seen || force_all) {
     g_meters_gen_seen = gen;
@@ -1164,7 +1165,7 @@ void pollMeters(bool force_all) {
       const bool unit_changed = freshValue(e) && strcmp(mp.unit, e.stats.value.unit) != 0;
       if (!mp.cfg_done || mp.dtype != e.stats.ident_type || unit_changed) {
         announceMeter(e, mp);
-        char ann[96];
+        char ann[kAnnBytes];
         loadAnnounced(ann, sizeof(ann));
         listAdd(ann, sizeof(ann), e.point.id);
         saveAnnounced(ann);
@@ -1471,6 +1472,10 @@ void begin() {
     loadConfig(g_cfg);
     g_cfg_gen++;
   }
+  // Task buffers once per boot, sized by the memory plan (D72).
+  g_snap = scanner::metersSnapshotBuffer();
+  g_mp = new (std::nothrow) MeterPub[scanner::metersCapacity()]();
+  if (!g_snap || !g_mp) return;
   g_client.setKeepAlive(30);
   g_client.setSocketTimeout(5);
   g_client.setBufferSize(512);  // topics + incoming birth message; payloads are streamed

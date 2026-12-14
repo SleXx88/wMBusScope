@@ -61,7 +61,7 @@ size_t g_dev_snap_cap = 0;
 
 // Static buffers for snapshot copies (serial task only; the API is served by
 // one task at a time).
-scanner::MeterEntry g_meter_snap[scanner::kMaxMeters];
+scanner::MeterEntry* g_meter_snap = nullptr;  // metersCapacity() entries, see commandsBegin()
 scanner::TelegramRecord* g_tel_snap = nullptr;
 size_t g_tel_snap_cap = 0;
 
@@ -453,7 +453,9 @@ CmdError meterResult(scanner::MeterResult r) {
     case scanner::MeterResult::Ok: return {};
     case scanner::MeterResult::Invalid: return err("invalid_argument", "meter id must be 8 hex/BCD digits; manufacturer 3 letters");
     case scanner::MeterResult::Exists: return err("conflict", "meter already on whitelist");
-    case scanner::MeterResult::Full: return err("limit", "whitelist full");
+    case scanner::MeterResult::Full: return err("limit", scanner::metersCapacity() > scanner::kMetersPerBlock
+                              ? "whitelist full (16 meters)"
+                              : "whitelist full (8 meters on this board)");
     case scanner::MeterResult::NotFound: return err("not_found", "meter not on whitelist");
     default: return err("storage_error", "NVS write failed");
   }
@@ -645,7 +647,7 @@ void fillPoint(JsonObject o, const scanner::MeterEntry& e, const scanner::PointD
 int pointEntry(const char* id, scanner::MeterEntry* snap, size_t& n) {
   char key[9];
   if (!id || !scanner::metersPointKey(id, key)) return -1;
-  n = scanner::metersSnapshot(snap, scanner::kMaxMeters);
+  n = scanner::metersSnapshot(snap, scanner::metersCapacity());
   for (size_t i = 0; i < n; ++i)
     if (!strcmp(snap[i].point.id, key)) return static_cast<int>(i);
   return -1;
@@ -679,7 +681,7 @@ void scheduleRestart(uint32_t delay_ms) {
 void fillTelegram(JsonObject o, const scanner::TelegramRecord& r, bool with_values, bool with_records,
                   bool with_decoded) {
   scanner::MeterEntry* me = nullptr;
-  const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
+  const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::metersCapacity());
   if (r.meter_index < n) me = &g_meter_snap[r.meter_index];
   const radio::ProfileParams* prof = scanner::radioStatus().profile;
   const wmbus::Header& h = r.hdr;
@@ -917,7 +919,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
   }
   if (!strcmp(cmd, "devices")) {
     uint32_t evicted = 0;
-    const size_t nm = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
+    const size_t nm = scanner::metersSnapshot(g_meter_snap, scanner::metersCapacity());
     const uint32_t now = nowMs();
     fillDiscovery(data);
     data["evicted"] = evicted;
@@ -1747,10 +1749,10 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     return {};
   }
   if (!strcmp(cmd, "meters_list")) {
-    const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
+    const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::metersCapacity());
     JsonArray a = data["meters"].to<JsonArray>();
     for (size_t i = 0; i < n; ++i) fillMeter(a.add<JsonObject>(), g_meter_snap[i]);
-    data["capacity"] = scanner::kMaxMeters;
+    data["capacity"] = scanner::metersCapacity();
     const auto& c = scanner::counters();
     data["foreign_frames_aggregate"] = c.foreign_frames.load();
     data["discovery_enabled"] = scanner::discoveryEnabled();
@@ -1866,7 +1868,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
   // Tariffs and costs of own meters (D62, D64): the summary per meter comes
   // from costs::summarize (daily values + current reading).
   if (!strcmp(cmd, "costs") || !strcmp(cmd, "costs_set")) {
-    const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
+    const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::metersCapacity());
     char ids[scanner::kMaxMeters][9], keys[scanner::kMaxMeters][9];
     double readings[scanner::kMaxMeters];
     for (size_t i = 0; i < n; ++i) {
@@ -1923,7 +1925,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
     if (const char* mid = argStr(args, "meter_id")) {
       char id[9];
       if (!scanner::normaliseMeterId(mid, id)) return err("invalid_argument", "meter_id");
-      const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::kMaxMeters);
+      const size_t n = scanner::metersSnapshot(g_meter_snap, scanner::metersCapacity());
       for (size_t i = 0; i < n; ++i)
         if (!strcmp(g_meter_snap[i].cfg.id, id)) midx = static_cast<int>(i);
       if (midx < 0) return err("not_found", "meter not on whitelist");
@@ -1987,6 +1989,7 @@ CmdError dispatch(const char* cmd, JsonObjectConst args, JsonObject data, Transp
 
 void commandsBegin() {
   const auto& rp = core::resources();
+  if (!g_meter_snap) g_meter_snap = scanner::metersSnapshotBuffer();
   if (!g_tel_snap) {
     if (void* p = core::planAlloc(rp.telegrams_per_page * sizeof(scanner::TelegramRecord))) {
       g_tel_snap = static_cast<scanner::TelegramRecord*>(p);

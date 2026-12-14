@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag for the firmware, for example v1.1.0. Empty uses the newest release.
+        description: Release tag for the firmware, for example v1.2.0. Empty uses the newest release.
         required: false
 permissions:
   contents: read

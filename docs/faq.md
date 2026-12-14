@@ -18,6 +18,14 @@ Oft steht es auf dem Typenschild, zum Beispiel „868 MHz“, „wM-Bus“, „O
 
 Viele Zähler im C-Modus senden alle 2 bis 8 Minuten. Der QUNDIS Q water 5.5 des Entwicklers meldet sich etwa alle 7,5 Minuten. Nach einer halben Stunde neben dem Zähler solltest du ihn gesehen haben. Zähler im S-Modus senden teils nur alle vier Stunden, und diesen Modus kann wMBusScope noch nicht empfangen.
 
+### Warum finde ich abends oder am Wochenende kaum Geräte?
+
+Viele Zähler funken nicht rund um die Uhr, weil das Batterie spart. Manche senden nur tagsüber, wenn der Ablesedienst unterwegs ist, manche offenbar nur an Werktagen. Ein Nutzer fand an einem Wochenende 7 Geräte und am Montag darauf 64. Starte den [Suchlauf](zaehler.md#suchlauf-nach-zählern-neu-in-110) deshalb an einem Werktag tagsüber noch einmal, bevor du an der Antenne oder am Board zweifelst.
+
+### Wie viele eigene Zähler gehen?
+
+16 auf Boards mit PSRAM *(neu in 1.2.0)*, also Heltec V4, LILYGO T3-S3, T-Beam und Eigenbauten mit PSRAM. Auf den anderen bleibt es bei 8, siehe [Boards](boards.md#was-geht-auf-welchem-board).
+
 ### Mein Zähler sendet verschlüsselt. Was nun?
 
 Dann brauchst du den AES-Schlüssel für genau diesen Zähler. Den hat der Messdienst oder der Vermieter. Du trägst ihn einmal beim Zähler ein, danach kommen die Werte. Ohne Schlüssel siehst du nur, dass der Zähler da ist. wMBusScope sucht keine Schlüssel und umgeht keine Verschlüsselung. Welche Verfahren gehen, steht unter [Verschlüsselte Zähler](zaehler.md#verschlüsselte-zähler).

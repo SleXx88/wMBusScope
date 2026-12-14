@@ -93,7 +93,8 @@ uint32_t g_last_request_ms = 0;
 bool g_task_started = false;
 
 // ---- task-owned ---------------------------------------------------------------------
-scanner::MeterEntry* g_snap = nullptr;  // kMaxMeters
+scanner::MeterEntry* g_snap = nullptr;  // metersCapacity() entries
+static_assert(kMaxSlots >= scanner::kMaxMeters, "every measuring point needs a register block");
 // Allocated on the first switch-on only (nothing in static RAM while off).
 struct Work {
   scanner::ExtrasSnapshot xs;
@@ -381,7 +382,7 @@ void buildSystem(SystemValues& sv, uint16_t used) {
 }
 
 void refreshValues(uint32_t now) {
-  const size_t n = scanner::metersSnapshot(g_snap, scanner::kMaxMeters);
+  const size_t n = scanner::metersSnapshot(g_snap, scanner::metersCapacity());
   char slots[kMaxSlots][9];
   {
     Lock l;
@@ -626,7 +627,7 @@ void task(void*) {
 
 bool startTask() {
   if (g_task_started) return true;
-  if (!g_snap) g_snap = new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters];
+  if (!g_snap) g_snap = scanner::metersSnapshotBuffer();
   if (!g_clients) g_clients = new (std::nothrow) ClientConn[kMaxClientsBound];
   if (!g_w) g_w = new (std::nothrow) Work;
   if (!g_vals) {
@@ -698,8 +699,8 @@ void fillStatus(JsonObject o) {
   o["stale_minutes"] = c.stale_min;
   o["allow"] = c.allow;
   // Slot assignment for every point, also while the server is off.
-  std::unique_ptr<scanner::MeterEntry[]> snap(new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters]);
-  size_t n = snap ? scanner::metersSnapshot(snap.get(), scanner::kMaxMeters) : 0;
+  std::unique_ptr<scanner::MeterEntry[]> snap(new (std::nothrow) scanner::MeterEntry[scanner::metersCapacity()]);
+  size_t n = snap ? scanner::metersSnapshot(snap.get(), scanner::metersCapacity()) : 0;
   Lock l;
   if (snap) syncSlotsLocked(snap.get(), n);
   JsonObject st = o["state"].to<JsonObject>();
@@ -831,9 +832,9 @@ Result applyConfig(JsonObjectConst in) {
   std::unique_ptr<scanner::MeterEntry[]> snap;
   size_t n = 0;
   if (!sl.isNull()) {
-    snap.reset(new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters]);
+    snap.reset(new (std::nothrow) scanner::MeterEntry[scanner::metersCapacity()]);
     if (!snap) return {"low_memory", "not enough memory, retry"};
-    n = scanner::metersSnapshot(snap.get(), scanner::kMaxMeters);
+    n = scanner::metersSnapshot(snap.get(), scanner::metersCapacity());
     {
       Lock l;
       syncSlotsLocked(snap.get(), n);

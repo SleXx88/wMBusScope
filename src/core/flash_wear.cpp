@@ -18,6 +18,7 @@ Atomic g_c[static_cast<size_t>(WearPart::Count)];
 Atomic& slot(const esp_partition_t* p) {
   WearPart w = WearPart::Other;
   if (p && p->type == ESP_PARTITION_TYPE_DATA && p->subtype == ESP_PARTITION_SUBTYPE_DATA_NVS) w = WearPart::Nvs;
+  else if (p && !strcmp(p->label, "spiffs")) w = WearPart::Nvs;  // second settings area (id_store.h)
   else if (p && !strcmp(p->label, "mslog")) w = WearPart::Log;
   return g_c[static_cast<size_t>(w)];
 }

@@ -26,6 +26,7 @@ void planResources(const HwInventory& inv) {
   if (inv.psram_size >= kPsramTierMin) {
     p.tier = "psram";
     p.use_psram = true;
+    p.max_meters = kMaxMetersBound;  // ~2.4 KB each over all modules, mostly PSRAM
     p.max_devices = 1000;     // ~112 KB in PSRAM
     p.telegram_ring = 500;    // ~170 KB in PSRAM
     p.live_views = 4;
@@ -36,6 +37,10 @@ void planResources(const HwInventory& inv) {
     p.web_min_free = 64 * 1024;
   }
   // Per-board overrides (build flags), clamped to bounds the code supports.
+#ifdef MS_PLAN_MAX_METERS
+  p.max_meters = clampTo<uint8_t>(MS_PLAN_MAX_METERS, 8, kMaxMetersBound);
+  p.overridden = true;
+#endif
 #ifdef MS_PLAN_MAX_DEVICES
   p.max_devices = clampTo<uint16_t>(MS_PLAN_MAX_DEVICES, 16, 2000);
   p.overridden = true;
@@ -81,6 +86,7 @@ void fillResourcePlan(JsonObject o) {
   o["tier"] = p.tier;
   o["source"] = p.overridden ? "auto+build_flags" : "auto";
   o["buffers_in_psram"] = p.use_psram;
+  o["max_meters"] = p.max_meters;
   o["max_devices"] = p.max_devices;
   o["telegram_ring"] = p.telegram_ring;
   o["live_views"] = p.live_views;

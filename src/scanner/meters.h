@@ -5,21 +5,19 @@
 
 #include <stdint.h>
 
+#include "meter_list.h"
 #include "point_math.h"
 #include "rx_types.h"
 #include "wmbus_header.h"
 
 namespace scanner {
 
-constexpr size_t kMaxMeters = 8;
+// Upper bound. What a board really takes (8 without PSRAM, 16 with) comes from
+// the memory plan: metersCapacity(). Buffers are sized by that, not by this.
+constexpr size_t kMaxMeters = 16;
+static_assert(kMaxMeters <= 2 * kMetersPerBlock, "two stored blocks");
 constexpr size_t kIntervalHistory = 32;
 constexpr size_t kRssiHistory = 32;
-
-struct MeterConfig {
-  char id[9];            // 8 hex/BCD digits, upper case, leading zeros kept
-  char manufacturer[4];  // optional 3-letter code, "" = any
-  char name[25];
-};
 
 struct MeterStats {
   uint32_t count = 0;
@@ -144,8 +142,16 @@ bool metersPersistIfDue(bool force);
 // such as the MQTT publisher detect configuration changes cheaply.
 uint32_t metersGeneration();
 
-// Copy-out snapshot for readers (API). Returns number of entries.
+// Number of meters this board takes (after metersBegin()).
+size_t metersCapacity();
+
+// Copy-out snapshot for readers (API). Returns number of entries. `out` must
+// hold metersCapacity() entries.
 size_t metersSnapshot(MeterEntry* out, size_t cap);
+
+// Permanent snapshot buffer of metersCapacity() entries from the memory plan
+// (PSRAM when present). nullptr if there is no memory.
+MeterEntry* metersSnapshotBuffer();
 
 // Point of a meter id (current meter or the one before the last change) and
 // the offset its readings get. False if the id belongs to no point.

@@ -99,18 +99,23 @@ Radio: `stopped`, `scanning`, `reconfiguring`, `error`.
 ## Persistenz (NVS)
 | Namespace | Inhalt | Geschrieben bei |
 |---|---|---|
-| `ms_meters` | Whitelist (Version 1, max. 8 Einträge) | meters_add / meters_remove / meters_rename |
+| `ms_meters` | Whitelist: `list` mit den ersten 8 Einträgen, `list2` mit Nr. 9 bis 16 auf Boards mit PSRAM (D72) | meters_add / meters_remove / meters_rename |
 | `ms_radio` | Profil-ID, Autostart | radio_save |
-| `ms_mval` | letzte Stände eigener Zähler (D13) | Wertänderung, max. alle 15 min |
+| `ms_mval` | letzte Stände eigener Zähler (D13), `v1` und ab Nr. 9 `v2` | Wertänderung, max. alle 15 min |
 | `ms_disp` | Display-Einstellungen (Seiten, Einschaltdauer, Nachtmodus, Taste, Hardware) | Speichern auf der Display-Seite |
 | `ms_hw` | nur Eigenbau-Firmware: Funkchip und Pins, Kandidat und Testergebnis (D48), Pins der SD-Karte (D53) | `hardware set/test/reset/sd-set/sd-off`, danach beim Teststart und beim Ergebnis |
 | `ms_net` | bestätigte, vorherige und zu testende Netzwerkeinstellung. Eigenbau: Ohne bestätigte Einstellung gilt das Gerät als nicht eingerichtet (D51) | PUT /network, Bestätigung, Improv, Netzwerkreset |
 | `ms_keys` | AES-Schlüssel eigener Zähler (16 Byte je Zähler-ID, write-only, D22) | Setzen/Löschen über API/CLI, Entfernen des Zählers |
 | `ms_sd` | SD-Aufzeichnung: an/aus, Rohdaten, Aufbewahrung | Speichern auf der SD-Seite |
-| `ms_mail` | E-Mail: Konfiguration `cfg` (Passwort write-only), Berichtsstand `st` (Bezugswerte, letzte Berichte) | Speichern; `st` einmal je gesendetem Bericht |
+| `ms_mail` | E-Mail: Konfiguration `cfg` (Passwort write-only), Berichtsstand `st` (Bezugswerte, letzte Berichte), Bezugswerte ab Nr. 9 in `st2` | Speichern; `st` einmal je gesendetem Bericht |
 | `ms_mqtt` | MQTT-Einstellungen (Passwort write-only), Liste angemeldeter Zähler `ann` | mqtt_set; `ann` nur bei Änderung der Menge |
 | `ms_disc` | Geräteliste dauerhaft (`mode` 2) oder nur per Suchlauf (0, Standard, D69); der Schlüssel `on` von vor D69 wird gelöscht | Umschalten „dauerhaft erfassen“, nur bei Änderung |
 | `ms_mb` | Modbus TCP (D68): ein/aus, Port, Wortfolge, Verbindungen, Grenze „veraltet“, erlaubte Clients; `slots` = Kennung der Messstelle je Registerblock | modbus_set; `slots` nur, wenn eine Messstelle dazukommt oder wegfällt |
+| `ms_point`, `ms_cost` | Messstelle (D67) und Tarif je Zähler-ID | nur auf Nutzeraktion |
+| `ms_ext` | Merker, dass der zweite Einstellungsbereich angelegt ist (D72) | einmal, sobald er gebraucht wird |
+
+Der NVS-Bereich hat 20 KB. Wird er knapp, kommen Datensätze je Zähler (`ms_keys`, `ms_point`, `ms_cost`) in einen
+zweiten NVS-Bereich: die ersten 32 KB der sonst ungenutzten Partition `spiffs` (`src/core/id_store.h`).
 
 Es gibt keine Schreibvorgänge pro Paket.
 

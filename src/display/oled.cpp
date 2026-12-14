@@ -291,7 +291,7 @@ void updateQr(const char* ssid, const char* pw) {
   esp_qrcode_generate(&cfg, t);  // ~2x107 B heap for a moment, calls qrStore
 }
 
-scanner::MeterEntry g_snap[scanner::kMaxMeters];
+scanner::MeterEntry* g_snap = nullptr;  // metersCapacity() entries, allocated in begin()
 size_t g_n = 0;
 scanner::ExtrasSnapshot g_xs;
 
@@ -300,7 +300,7 @@ PageRef g_list[PgCount + 1 + 3 * scanner::kMaxMeters];
 uint8_t g_list_n = 0;
 
 void buildPages() {
-  g_n = scanner::metersSnapshot(g_snap, scanner::kMaxMeters);
+  g_n = scanner::metersSnapshot(g_snap, scanner::metersCapacity());
   g_list_n = 0;
   if (g_setup) {  // first setup: nothing else until a home WLAN is configured
     g_list[g_list_n++] = {kPgSetupLogo, 0};
@@ -1160,7 +1160,7 @@ void displayTask(void*) {
         g_last_draw = 0;
       }
       // Own telegram received: wake (Timeout mode) and show that meter.
-      g_n = scanner::metersSnapshot(g_snap, scanner::kMaxMeters);
+      g_n = scanner::metersSnapshot(g_snap, scanner::metersCapacity());
       uint32_t own = 0;
       int newest = -1;
       uint32_t newest_ms = 0;
@@ -1306,6 +1306,8 @@ bool usesPin(int pin) {
 
 bool begin() {
   if (!g_mux) g_mux = xSemaphoreCreateMutex();
+  if (!g_snap) g_snap = scanner::metersSnapshotBuffer();
+  if (!g_snap) return false;
   return xTaskCreatePinnedToCore(displayTask, "oled", 4096, nullptr, 1, nullptr, 0) == pdPASS;
 }
 

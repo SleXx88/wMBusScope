@@ -26,6 +26,7 @@ struct ResourcePlan {
   const char* tier = "no_psram";  // no_psram | psram
   bool overridden = false;        // at least one MS_PLAN_* build flag applied
   bool use_psram = false;         // buffers from planAlloc() go to PSRAM
+  uint8_t max_meters = 8;         // own meters (whitelist, D72)
   uint16_t max_devices = 160;     // device list (discovery) capacity
   uint16_t telegram_ring = 24;    // own telegrams kept in RAM
   uint8_t live_views = 2;         // WebSocket live views at the same time
@@ -41,6 +42,9 @@ struct ResourcePlan {
 
 // Upper bound for live views (size of the server's view list).
 constexpr uint8_t kMaxLiveViewsBound = 6;
+// Upper bound for own meters: the Modbus register map has 16 blocks and the
+// settings memory (NVS, 20 KB) holds tariffs and keys for about as many.
+constexpr uint8_t kMaxMetersBound = 16;
 
 void planResources(const HwInventory& inv);  // once, early in setup()
 const ResourcePlan& resources();

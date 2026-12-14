@@ -453,8 +453,8 @@ void runExport(JsonObject res) {
   w.emit(d);
 
   // own meters (+ AES keys only in the encrypted backup)
-  scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters];
-  size_t nm = snap ? scanner::metersSnapshot(snap, scanner::kMaxMeters) : 0;
+  scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::metersCapacity()];
+  size_t nm = snap ? scanner::metersSnapshot(snap, scanner::metersCapacity()) : 0;
   // tariffs and daily values belong to the measuring point (D67)
   char ids[scanner::kMaxMeters][9];
   for (size_t i = 0; i < nm; ++i) strlcpy(ids[i], snap[i].point.id, sizeof(ids[i]));
@@ -463,6 +463,13 @@ void runExport(JsonObject res) {
   d["s"] = "meters";
   JsonArray ma = d["v"].to<JsonArray>();
   for (size_t i = 0; i < nm; ++i) {
+    // Another line before the length limit of the format is reached: a meter
+    // with all its changes and readings (D67) takes about 2 KB.
+    if (measureJson(d) > kMaxLine - 3 * 1024) {
+      w.emit(d);  // clears d
+      d["s"] = "meters";
+      ma = d["v"].to<JsonArray>();
+    }
     JsonObject m = ma.add<JsonObject>();
     m["id"] = snap[i].cfg.id;
     m["manufacturer"] = snap[i].cfg.manufacturer;
@@ -710,6 +717,10 @@ struct Ctx {
   JsonDocument hdr;  // header line
   // pass 2
   uint16_t want = 0;
+  // own meters before the restore, struck out (id "") when a line names them
+  bool own_loaded = false;
+  size_t n_own = 0;
+  char own[scanner::kMaxMeters][9];
   bool restart_required = false;
   JsonDocument net;  // network line, applied at the end
   char imp_id[9] = {0};
@@ -829,7 +840,8 @@ bool checkLine(Ctx& c, char* line, size_t len) {
   JsonObjectConst v = d["v"];
   if (!strcmp(s, "meters")) {
     uint32_t n = 0, k = 0;
-    JsonArray list = sec["list"].to<JsonArray>();
+    // may be spread over several lines (D72)
+    JsonArray list = sec["list"].is<JsonArray>() ? sec["list"].as<JsonArray>() : sec["list"].to<JsonArray>();
     for (JsonObjectConst m : d["v"].as<JsonArrayConst>()) {
       JsonObject x = list.add<JsonObject>();
       x["id"] = m["id"];
@@ -843,8 +855,9 @@ bool checkLine(Ctx& c, char* line, size_t len) {
       ++n;
       if (!m["key"].isNull()) ++k;
     }
-    sec["count"] = n;
-    sec["keys"] = k;
+    sec["count"] = (sec["count"] | 0u) + n;
+    sec["keys"] = (sec["keys"] | 0u) + k;
+    sec["capacity"] = scanner::metersCapacity();  // of this device
   } else if (!strcmp(s, "currency")) {
     sec["currency"] = d["v"];
   } else if (!strcmp(s, "tariff")) {
@@ -968,16 +981,23 @@ bool hexKey(const char* hex, uint8_t key[16]) {
 }
 
 void applyMeters(Ctx& c, JsonArrayConst list) {
-  scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters];
+  scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::metersCapacity()];
   if (!snap) {
     note(c, kMeters, "zu wenig Arbeitsspeicher", true);
     return;
   }
-  const size_t n = scanner::metersSnapshot(snap, scanner::kMaxMeters);
+  const size_t n = scanner::metersSnapshot(snap, scanner::metersCapacity());
+  if (!c.own_loaded) {
+    c.own_loaded = true;
+    c.n_own = n;
+    for (size_t i = 0; i < n; ++i) strlcpy(c.own[i], snap[i].cfg.id, sizeof(c.own[i]));
+  }
   uint32_t added = 0, renamed = 0, keys = 0, points = 0;
   for (JsonObjectConst m : list) {
     char id[9];
     if (!scanner::normaliseMeterId(m["id"] | "", id)) continue;
+    for (size_t i = 0; i < c.n_own; ++i)
+      if (!strcmp(c.own[i], id)) c.own[i][0] = 0;
     const char* man = m["manufacturer"] | "";
     const char* name = m["name"] | "";
     int idx = -1;
@@ -989,8 +1009,11 @@ void applyMeters(Ctx& c, JsonArrayConst list) {
         scanner::metersSeedFromDiscovery(id);
         ++added;
       } else {
-        notef(c, kMeters, true, "Zähler %s nicht übernommen: %s", id,
-              r == scanner::MeterResult::Full ? "Zählerliste voll" : scanner::toString(r));
+        if (r == scanner::MeterResult::Full)
+          notef(c, kMeters, true, "Zähler %s nicht übernommen: Zählerliste voll (dieses Board nimmt %u)", id,
+                static_cast<unsigned>(scanner::metersCapacity()));
+        else
+          notef(c, kMeters, true, "Zähler %s nicht übernommen: %s", id, scanner::toString(r));
         continue;
       }
     } else {
@@ -1018,19 +1041,23 @@ void applyMeters(Ctx& c, JsonArrayConst list) {
     }
     wmbus::secureZero(key, sizeof(key));
   }
-  // own meters that are not in the backup stay
-  for (size_t i = 0; i < n; ++i) {
-    bool in = false;
-    for (JsonObjectConst m : list) in = in || !strcmp(m["id"] | "", snap[i].cfg.id);
-    if (!in) notef(c, kMeters, false, "Zähler %s ist nicht in der Sicherung und bleibt eingetragen", snap[i].cfg.id);
-  }
   delete[] snap;
+  JsonObject a = outcome(c, kMeters);  // summed up, the list may be spread over several lines (D72)
+  a["added"] = (a["added"] | 0u) + added;
+  a["renamed"] = (a["renamed"] | 0u) + renamed;
+  a["keys"] = (a["keys"] | 0u) + keys;
+  a["points"] = (a["points"] | 0u) + points;
+}
+
+// After the last line.
+void finishMeters(Ctx& c) {
+  if (!c.own_loaded) return;
+  for (size_t i = 0; i < c.n_own; ++i)  // own meters that are not in the backup stay
+    if (c.own[i][0]) notef(c, kMeters, false, "Zähler %s ist nicht in der Sicherung und bleibt eingetragen", c.own[i]);
   JsonObject a = outcome(c, kMeters);
-  a["added"] = added;
-  a["renamed"] = renamed;
-  a["keys"] = keys;
-  a["points"] = points;
-  if (!added && !renamed && !keys && !points && !strcmp(a["result"] | "", "applied")) a["result"] = "unchanged";
+  if (!(a["added"] | 0u) && !(a["renamed"] | 0u) && !(a["keys"] | 0u) && !(a["points"] | 0u) &&
+      !strcmp(a["result"] | "", "applied"))
+    a["result"] = "unchanged";
 }
 
 // MQTT and mail: password handling of a plain backup.
@@ -1457,6 +1484,7 @@ void runRead(bool restore, JsonObject res) {
   }
   api::serialLog("info", "backup: restore of sections 0x%03x started", c->want);
   const bool ok = runPass(*c, applyLine, 40, 95);
+  finishMeters(*c);
   if (ok) commitHistory(*c);
   else if (c->imp_id[0] && strcmp(c->imp_id, "-") != 0) storage::dayImportAbort();
   if (!ok) {

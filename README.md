@@ -33,7 +33,7 @@ Nebenbei ist es ein Diagnosewerkzeug: Welche Geräte funken in Reichweite, in we
 | Funktion | Boards |
 |---|---|
 | **Empfang** von Wireless M-Bus C1 und T1 auf 868,95 MHz, mit CRC-Prüfung und Erkennung der Verschlüsselung. Der Funk hat Vorrang vor allem anderen, Verluste werden gezählt statt verschwiegen | alle |
-| **Eigene Zähler** (bis zu 8): Stand, Stichtagswerte, Empfangsstatistik, Telegramme mit allen Feldern. Dekodierung nach OMS und eigene Decoder für QUNDIS, Techem, Ei Electronics und Diehl IZAR | alle |
+| **Eigene Zähler** (bis zu 8, auf Boards mit PSRAM bis zu 16): Stand, Stichtagswerte, Empfangsstatistik, Telegramme mit allen Feldern *(16 neu in 1.2.0)*. Dekodierung nach OMS und eigene Decoder für QUNDIS, Techem, Ei Electronics und Diehl IZAR | alle |
 | [**Verschlüsselte Zähler**](docs/zaehler.md) (AES-128, Mode 5 und ELL) mit dem Schlüssel vom Messdienst. Keine Schlüsselsuche | alle |
 | **Zählerwechsel ohne Bruch:** Der Stand läuft nach dem Tausch fortlaufend weiter, dazu Korrekturen und Referenzablesungen *(neu in 1.1.0)* | alle |
 | [**Verbrauch**](docs/verbrauch-und-kosten.md) je Tag, Monat und Jahr mit Diagrammen und Export | mit Aufzeichnung |

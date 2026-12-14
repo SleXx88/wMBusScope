@@ -4,6 +4,18 @@ Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz 
 
 ## Unveröffentlicht
 
+## 1.2.0 (2026-12-14)
+
+Update von 1.0.0 oder 1.1.0 über die Weboberfläche oder das Online-Update, Einstellungen, Zähler und Statistik bleiben
+erhalten.
+
+* Neu: Bis zu 16 eigene Zähler auf Boards mit PSRAM (Heltec V4, LILYGO T3-S3, T-Beam, Eigenbau mit PSRAM), bisher
+  waren es 8 (D72). Auf allen anderen Boards bleibt es bei 8, dort reicht der Arbeitsspeicher nicht. Zähler, Schlüssel,
+  Tarife, Zählerwechsel und Statistik bleiben beim Update erhalten. Die Seite „Eigene Zähler“ zeigt, wie viele Plätze
+  belegt sind.
+* Behoben: Mit vielen Tarifen, Schlüsseln und Ablesungen konnte der Einstellungsspeicher voll laufen („NVS write
+  failed“). Solche Daten gehen jetzt in einen zweiten Bereich, sobald der erste knapp wird.
+* Neu: Hinweis in Hilfe und Doku, dass viele Zähler nur zu bestimmten Zeiten senden, manche offenbar nur an Werktagen.
 * Neu: Projektwebsite unter <https://slexx88.github.io/wMBusScope/> mit Seiten zu Funktionen, Hardware, Home Assistant,
   MQTT, Modbus TCP, Gehäuse und einer durchsuchbaren Geräteliste mit eigenen Seiten für Zähler und Hersteller, dazu
   [häufige Fragen](docs/faq.md). Die Installationsseite liegt jetzt unter `/installation/`. Online-Update und Installer

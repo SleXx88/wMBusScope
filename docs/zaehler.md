@@ -4,7 +4,7 @@
 
 ## Eigene Zähler
 
-Bis zu 8 Zähler kannst du als eigene eintragen. Nur für sie speichert wMBusScope Telegramme, Statistik und Verlauf. Eintragen geht über die achtstellige Nummer vom Typenschild oder per Klick in der Liste „Geräte in Reichweite“.
+Bis zu 16 Zähler kannst du als eigene eintragen *(neu in 1.2.0, vorher 8)*. Das gilt für Boards mit PSRAM: Heltec V4, LILYGO T3-S3, T-Beam und Eigenbauten mit PSRAM. Auf allen anderen bleibt es bei 8, dort reicht der Arbeitsspeicher nicht. Beim Update bleiben Zähler, Schlüssel, Tarife und Statistik erhalten. Nur für sie speichert wMBusScope Telegramme, Statistik und Verlauf. Eintragen geht über die achtstellige Nummer vom Typenschild oder per Klick in der Liste „Geräte in Reichweite“.
 
 ## Suchlauf nach Zählern *(neu in 1.1.0)*
 
@@ -16,6 +16,9 @@ Im Normalbetrieb wertet wMBusScope nur die eigenen Zähler aus. Telegramme ander
 | Liste | Beginnt leer, stärkster Empfang steht oben. Filter nach Geräteart (auch „nur Zähler“), Hersteller, Mindestempfang, Verschlüsselung und Unterstützung. |
 | Nach dem Ende | Das Ergebnis bleibt bis zum Neustart oder „Liste leeren“ sichtbar. „Liste leeren“ gibt auch den Speicher wieder frei. |
 | dauerhaft erfassen | Expertenschalter: Die Liste wird ständig gefüllt, auch nach einem Neustart (so wie vor dieser Version). |
+
+> [!TIP]
+> Viele Zähler senden nicht rund um die Uhr, weil das Batterie spart. Manche funken nur tagsüber, manche offenbar nur an Werktagen. Ein Nutzer fand an einem Wochenende 7 Geräte und am Montag darauf 64. Bleibt die Liste abends oder am Wochenende fast leer, starte den Suchlauf noch einmal an einem Werktag tagsüber.
 
 Die Liste liegt nur im Arbeitsspeicher. Sie geht nie an MQTT, E-Mail, Modbus oder Logs. Kommandozeile: `wmbusscope.py devices --scan 30`, danach `wmbusscope.py devices`.
 

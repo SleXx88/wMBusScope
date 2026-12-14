@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: wMBusScope API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Local API of the wMBusScope (formerly WMBusRadar, MeterScope) wireless M-Bus diagnostics receiver.
     Since 0.9.5 token authentication is switched off in the firmware
@@ -275,6 +275,7 @@ paths:
                       source: {type: string, enum: [auto, auto+build_flags]}
                       buffers_in_psram: {type: boolean}
                       max_devices: {type: integer}
+                      max_meters: {type: integer, description: "own meters (D72): 16 with PSRAM, else 8"}
                       telegram_ring: {type: integer}
                       live_views: {type: integer}
                       telegrams_per_page: {type: integer}
@@ -323,9 +324,9 @@ paths:
   /scan/status:
     get: {summary: "Profile, run time, counters, reception gaps", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
   /meters:
-    get: {summary: "Own meters (whitelist) with reception statistics, point (measuring point, D67: id, offset, changes, references; value is the value of the point, device_value the meter's own reading if an offset applies), value_source, extras (due_value/due_date, month_value/month_date, flow, temperatures, power, error_date, battery_days, battery_percent, battery_voltage), meter_status (TPL status byte), meter_flags (manufacturer status flags: field, value, text, age_ms) and battery (warning, sources, days, percent, voltage; only what the device sends)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
+    get: {summary: "Own meters (whitelist, at most `capacity`: 16 on boards with PSRAM, else 8, D72) with reception statistics, point (measuring point, D67: id, offset, changes, references; value is the value of the point, device_value the meter's own reading if an offset applies), value_source, extras (due_value/due_date, month_value/month_date, flow, temperatures, power, error_date, battery_days, battery_percent, battery_voltage), meter_status (TPL status byte), meter_flags (manufacturer status flags: field, value, text, age_ms) and battery (warning, sources, days, percent, voltage; only what the device sends)", responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}}
     post:
-      summary: "Add own meter"
+      summary: "Add own meter (409 limit if the list is full, see capacity in GET /meters)"
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [id], properties: {id: {type: string, pattern: '^[0-9A-Fa-f]{8}$'}, manufacturer: {type: string, pattern: '^[A-Za-z]{3}$'}, name: {type: string, maxLength: 24}}}}}}
       responses: {'200': {$ref: '#/components/responses/Ok'}, default: {$ref: '#/components/responses/Error'}}
   /meters/{id}:

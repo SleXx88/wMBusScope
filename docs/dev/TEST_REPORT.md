@@ -2274,3 +2274,36 @@ Gebaut mit den Dateien des Releases 1.1.0, vor der Veröffentlichung. An der Fir
 
 Nicht getestet: der Workflow auf GitHub, das Flashen eines Boards über die neue Adresse und die Anzeige in der Google-Suche.
 Das geht erst nach der Veröffentlichung.
+
+## 2026-12-14 – Bis zu 16 eigene Zähler (D72)
+
+Testgeräte: Heltec V4 (mit PSRAM) und LILYGO T3 V1.6 (ohne). Alle zusätzlichen Zähler sind erfunden (`990000xx`),
+Schlüssel zufällig. Verglichen wurden jeweils ID, Name, Hersteller, Schlüssel vorhanden, Stand, Zählerwechsel,
+Ablesungen, Versatz, Tarif und Modbus-Platz.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Unit-Tests auf dem V4: `test_meterlist` (neu), `test_costs`, `test_modbus`, `test_point` | 27 von 27 bestanden |
+| V4: Update von 1.1.0 mit 8 Zählern (6 Tarife mit Schlüsseln, ein Zählerwechsel, eine Ablesung) | keine Abweichung, Kapazität 16 |
+| V4: 16 Zähler mit Schlüssel, Tarif und Ablesungen, Neustart | keine Abweichung; der 17. wird mit 409 abgelehnt |
+| V4: automatischer Rückfall auf 1.1.0 bei 12 Zählern | die ersten 8 vollständig; nach erneutem Update alle 12 wieder da |
+| V4: 9 Zähler entfernt, Neustart | 7 Zähler, keine Abweichung |
+| V4: verschlüsselte Sicherung mit 16 Zählern und je 8 Ablesungen (Liste in 2 Zeilen), Wiederherstellung nach dem Entfernen von 9 | 16 Zähler, 13 Schlüssel, 16 Messstellen, 16 Tarife, keine Abweichung |
+| V4: Antwortzeiten mit 16 Zählern | `/meters` 0,03 s, `/costs` 0,21 s, `/modbus` 0,04 s |
+| V4: freier interner Heap mit 16 Zählern | 150 KB, kleinster Task-Stack 1,8 KB (OLED) |
+| V4: die zwei echten eigenen Zähler auf Platz 9 und 10, Neustart | empfangen, Stände aus `v2` nach dem Neustart wieder da |
+| V4: MQTT Discovery gegen einen Testbroker am PC, 10 Zähler | beide empfangenen Zähler angemeldet und mit Werten, freier MQTT-Stack 2,0 KB |
+| V4: regulärer Tagesbericht an einen Test-SMTP-Server, Neustart, zweiter Bericht | alle 10 Zähler enthalten, Bezugswerte der Plätze 9 und 10 (`st2`) erhalten |
+| T3: Update von 1.1.0 mit 8 Zählern, Schlüsseln, Tarifen und je 3 Ablesungen | keine Abweichung, Kapazität bleibt 8, der 9. wird abgelehnt |
+| T3: freier Byte-Heap nach 60 s | 53,0 KB statt 53,8 KB mit 1.1.0 |
+
+**Gefundener Fehler:** Ohne zweiten Einstellungsbereich war der NVS des V4 mit 12 Zählern voll, weitere Speicherversuche
+scheiterten mit „NVS write failed“. Mit dem zweiten Bereich lief der Test durch. Auf dem T3 trat beim Anlegen des
+Bereichs ein FIFO-Überlauf auf, weil dabei einmalig 32 KB Flash gelöscht werden.
+
+Nicht getestet: gleichzeitiger Empfang von mehr als 8 echten eigenen Zählern (es sind nur zwei vorhanden), die geänderte
+Weboberfläche im Browser, T3-S3, T-Beam und Eigenbau. Das Hauptgerät ist nicht aktualisiert.
+
+**Release-Dateien 1.2.0:** alle 15 Boards gebaut (`tools/make_release.py`). V4 und T3 laufen mit den Dateien aus
+`dist/1.2.0`, aufgespielt per Datei-Update von 1.1.0 (T3, 7 Testzähler) und vom Teststand (V4): keine Abweichung,
+Health ok, Empfang läuft. Website lokal gebaut und geprüft, 117 Seiten, 0 Fehler.

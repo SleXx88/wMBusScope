@@ -43,19 +43,19 @@ Wer eines davon ausprobiert, hilft sehr mit einer kurzen Rückmeldung als [Issue
 
 Den Rest entscheiden Arbeitsspeicher (PSRAM), Flash, SD Slot und die Bauteile auf der Platine. Reicht der Speicher für eine Funktion nicht, fällt nur diese Funktion weg, nicht das Board.
 
-| Board | Prozessor und Speicher | Aufzeichnung | E-Mail mit TLS | Online-Update | Akkuwerte | Geräte / Telegramme im RAM |
-|---|---|:---:|:---:|:---:|:---:|:---:|
-| Heltec V4 | ESP32-S3, 2 MB PSRAM, 16 MB Flash | ✅ Flash | ✅ | ✅ | ✅ | 1000 / 500 |
-| LILYGO T3-S3 | ESP32-S3, 2 MB PSRAM, 4 MB Flash, SD | ✅ SD | ✅ | ✅ | ✅ | 1000 / 500 |
-| LILYGO T-Beam | ESP32, 8 MB PSRAM, 4 MB Flash | ❌ | ✅ | ✅ | ✅ Ladechip | 1000 / 500 |
-| Heltec V3 | ESP32-S3, 8 MB Flash | ✅ Flash | ⚠️ ¹ | ⚠️ ¹ | ❌ | 160 / 24 |
-| Heltec V2 | ESP32, 8 MB Flash | ✅ Flash | ❌ ¹ | 🌐 ² | ❌ | 160 / 24 |
-| LILYGO T3 V1.6 / V1.6.1 (auch TCXO) | ESP32, 4 MB Flash, SD | ✅ SD | ❌ ¹ | 🌐 ² | ✅ | 160 / 24 |
-| TTGO LoRa32 V2.0 | ESP32, 4 MB Flash, SD | ✅ SD | ❌ ¹ | 🌐 ² | ❌ | 160 / 24 |
-| LILYGO T3 V1.3 | ESP32, 4 MB Flash | ❌ | ❌ ¹ | 🌐 ² | ✅ | 160 / 24 |
-| TTGO LoRa32 V1.0, Heltec V1 | ESP32, 4 MB Flash | ❌ | ❌ ¹ | 🌐 ² | ❌ | 160 / 24 |
-| Eigenbau ESP32-S3 | je nach Modul | ✅ SD oder 8 MB Flash | mit PSRAM ✅, sonst ⚠️ ¹ | mit PSRAM ✅, sonst ⚠️ ¹ | ❌ | 1000 / 500 mit PSRAM, sonst 160 / 24 |
-| Eigenbau ESP32 | je nach Modul | ✅ SD oder 8 MB Flash | ❌ ³ | 🌐 ² | ❌ | 1000 / 500 mit PSRAM, sonst 160 / 24 |
+| Board | Prozessor und Speicher | Aufzeichnung | E-Mail mit TLS | Online-Update | Akkuwerte | Eigene Zähler ⁴ | Geräte / Telegramme im RAM |
+|---|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Heltec V4 | ESP32-S3, 2 MB PSRAM, 16 MB Flash | ✅ Flash | ✅ | ✅ | ✅ | 16 | 1000 / 500 |
+| LILYGO T3-S3 | ESP32-S3, 2 MB PSRAM, 4 MB Flash, SD | ✅ SD | ✅ | ✅ | ✅ | 16 | 1000 / 500 |
+| LILYGO T-Beam | ESP32, 8 MB PSRAM, 4 MB Flash | ❌ | ✅ | ✅ | ✅ Ladechip | 16 | 1000 / 500 |
+| Heltec V3 | ESP32-S3, 8 MB Flash | ✅ Flash | ⚠️ ¹ | ⚠️ ¹ | ❌ | 8 | 160 / 24 |
+| Heltec V2 | ESP32, 8 MB Flash | ✅ Flash | ❌ ¹ | 🌐 ² | ❌ | 8 | 160 / 24 |
+| LILYGO T3 V1.6 / V1.6.1 (auch TCXO) | ESP32, 4 MB Flash, SD | ✅ SD | ❌ ¹ | 🌐 ² | ✅ | 8 | 160 / 24 |
+| TTGO LoRa32 V2.0 | ESP32, 4 MB Flash, SD | ✅ SD | ❌ ¹ | 🌐 ² | ❌ | 8 | 160 / 24 |
+| LILYGO T3 V1.3 | ESP32, 4 MB Flash | ❌ | ❌ ¹ | 🌐 ² | ✅ | 8 | 160 / 24 |
+| TTGO LoRa32 V1.0, Heltec V1 | ESP32, 4 MB Flash | ❌ | ❌ ¹ | 🌐 ² | ❌ | 8 | 160 / 24 |
+| Eigenbau ESP32-S3 | je nach Modul | ✅ SD oder 8 MB Flash | mit PSRAM ✅, sonst ⚠️ ¹ | mit PSRAM ✅, sonst ⚠️ ¹ | ❌ | 16 mit PSRAM, sonst 8 | 1000 / 500 mit PSRAM, sonst 160 / 24 |
+| Eigenbau ESP32 | je nach Modul | ✅ SD oder 8 MB Flash | ❌ ³ | 🌐 ² | ❌ | 16 mit PSRAM, sonst 8 | 1000 / 500 mit PSRAM, sonst 160 / 24 |
 
 ✅ vorhanden · ❌ nicht vorhanden · ⚠️ hängt vom freien Arbeitsspeicher ab · 🌐 über den Browser
 
@@ -66,6 +66,7 @@ Die Zahl der Geräte gilt für einen Suchlauf. Der Speicher dafür wird erst bei
 ¹ Verschlüsselte Verbindungen (TLS) brauchen rund 60 KB freien Arbeitsspeicher. Das Gerät prüft das beim Start. Auf einem klassischen ESP32 ohne PSRAM reicht es nicht. Was dein Board kann, zeigt die Weboberfläche unter System → Diagnose → „Funktionen dieser Firmware“, jeweils mit Grund.
 ² Das Gerät sucht nicht selbst nach Updates. Die Weboberfläche fragt über deinen Browser nach und spielt die Datei auf.
 ³ Die Firmware für selbst gebaute Geräte mit klassischem ESP32 enthält kein TLS. Ihr Programmbereich (1,81 MB) reicht dafür nicht und lässt sich per Update nicht vergrößern. E-Mail geht dort nur unverschlüsselt an einen Mailserver im eigenen Netz.
+⁴ Seit 1.2.0. Bis 1.1.0 waren es auf jedem Board 8.
 
 **Aufzeichnung** heißt: Telegramme und Tageswerte der eigenen Zähler landen auf der SD Karte oder im internen Flash. Ohne Aufzeichnung gibt es keinen Verbrauch je Tag und Monat, bei den Kosten nur Preis und Abrechnungsjahr aus dem Zählerstand zu Beginn, und eine Sicherung enthält keine Verbrauchshistorie. Zählerwechsel gehen trotzdem, nur gibt es keine Tageswerte, die weiterlaufen.
 

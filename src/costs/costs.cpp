@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../core/id_store.h"
 #include "../network/net_manager.h"
 #include "../scanner/meters.h"
 #include "../storage/sd_log.h"
@@ -93,11 +94,8 @@ int32_t parseDay(const char* s) {  // "YYYY-MM-DD" (validated) -> day number
 
 bool loadTariff(const char* id, Tariff& t, char cur[4]) {
   currency(cur);
-  Preferences p;
-  if (!p.begin(kNs, true)) return false;
   JsonBuf buf;
-  const size_t len = buf.p && p.isKey(id) ? p.getString(id, buf.p, kMaxJson + 1) : 0;
-  p.end();
+  const size_t len = buf.p ? core::idStoreGetString(kNs, id, buf.p, kMaxJson + 1) : 0;
   if (!len) return false;
   JsonDocument d;
   if (deserializeJson(d, buf.p) != DeserializationError::Ok) return false;
@@ -150,12 +148,9 @@ void fill(JsonObject o, const char (*ids)[9], const char (*keys)[9], const doubl
   o["currency"] = cur;
   o["max_tariffs"] = kMaxTariffs;
   JsonObject m = o["meters"].to<JsonObject>();
-  Preferences p;
-  if (!p.begin(kNs, true)) return;  // namespace not created yet: no tariffs
   JsonBuf buf;
   for (size_t i = 0; buf.p && i < n; ++i) {
-    if (!p.isKey(keys[i])) continue;
-    const size_t len = p.getString(keys[i], buf.p, kMaxJson + 1);
+    const size_t len = core::idStoreGetString(kNs, keys[i], buf.p, kMaxJson + 1);
     if (!len) continue;
     JsonDocument d;
     if (deserializeJson(d, buf.p) != DeserializationError::Ok || !d.is<JsonObject>()) continue;
@@ -163,8 +158,7 @@ void fill(JsonObject o, const char (*ids)[9], const char (*keys)[9], const doubl
     // a pointer as for a string literal; ids[] lives only until the caller returns.
     m[static_cast<const char*>(ids[i])].set(d.as<JsonObjectConst>());
   }
-  p.end();
-  // summaries after closing the namespace (summarize opens it again)
+  // summaries after the settings (summarize reads them again)
   Summary* sum = new (std::nothrow) Summary();
   if (!sum) return;
   for (size_t i = 0; i < n; ++i) {
@@ -252,11 +246,7 @@ Result applyMeter(const char* meter_id, JsonObjectConst in, JsonObject out) {
   if (!buf.p) return {"low_memory", "not enough memory, retry"};
   const size_t len = serializeJson(d, buf.p, kMaxJson + 1);
   if (len == 0 || len >= kMaxJson + 1) return {"invalid_argument", "settings too long"};
-  Preferences p;
-  if (!p.begin(kNs, false)) return {"storage_error", "NVS not writable"};
-  const bool ok = p.putString(id, buf.p) == len;
-  p.end();
-  if (!ok) return {"storage_error", "NVS write failed (full?)"};
+  if (!core::idStorePutString(kNs, id, buf.p)) return {"storage_error", "NVS write failed (full?)"};
   g_gen = g_gen + 1;
   out["meter_id"] = id;
   out["settings"].set(c);
@@ -266,11 +256,8 @@ Result applyMeter(const char* meter_id, JsonObjectConst in, JsonObject out) {
 bool exportMeter(const char* meter_id, JsonObject out) {
   char id[9];
   if (!meter_id || !scanner::normaliseMeterId(meter_id, id)) return false;
-  Preferences p;
-  if (!p.begin(kNs, true)) return false;
   JsonBuf buf;
-  const size_t len = buf.p && p.isKey(id) ? p.getString(id, buf.p, kMaxJson + 1) : 0;
-  p.end();
+  const size_t len = buf.p ? core::idStoreGetString(kNs, id, buf.p, kMaxJson + 1) : 0;
   JsonDocument d;
   if (!len || deserializeJson(d, buf.p) != DeserializationError::Ok || !d.is<JsonObject>()) return false;
   out.set(d.as<JsonObjectConst>());
@@ -282,10 +269,7 @@ void exportCurrency(char out[4]) { currency(out); }
 void forget(const char* meter_id) {
   char id[9];
   if (!meter_id || !scanner::normaliseMeterId(meter_id, id)) return;
-  Preferences p;
-  if (!p.begin(kNs, false)) return;
-  if (p.isKey(id)) p.remove(id);
-  p.end();
+  core::idStoreRemove(kNs, id);
   g_gen = g_gen + 1;
 }
 

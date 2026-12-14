@@ -9,6 +9,7 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <math.h>
+#include <memory>
 #include <new>
 #include <string.h>
 #include <time.h>
@@ -104,13 +105,23 @@ struct Base {
   double v;
   int64_t utc_ms;
 };
-struct Persist {
+struct Persist {  // stored layout: eight meters, never change (D72)
   uint8_t version = kPersistVersion;
   uint32_t last_key[3] = {0, 0, 0};  // local date (YYYYMMDD) of the last regular report
-  Base base[3][scanner::kMaxMeters] = {};
+  Base base[3][scanner::kMetersPerBlock] = {};
   uint32_t sent_total = 0;
 };
 Persist g_p;  // mail task (+ g_mux for reads)
+// Report references of meters 9 and up (NVS "st2"), only on boards that take them.
+struct Persist2 {
+  uint8_t version = kPersistVersion;
+  Base base[3][scanner::kMetersPerBlock] = {};
+};
+Persist2* g_p2 = nullptr;
+size_t baseCount() { return g_p2 ? 2 * scanner::kMetersPerBlock : scanner::kMetersPerBlock; }
+Base& baseAt(size_t kind, size_t i) {
+  return i < scanner::kMetersPerBlock ? g_p.base[kind][i] : g_p2->base[kind][i - scanner::kMetersPerBlock];
+}
 
 // ---- runtime -----------------------------------------------------------------------------
 struct Item {
@@ -175,7 +186,11 @@ struct MeterAlert {
   bool day_ref_ok = false;
   uint32_t limit_sent_date = 0;
 };
-MeterAlert g_ma[scanner::kMaxMeters];
+std::unique_ptr<MeterAlert[]> g_mas;  // metersCapacity() entries, allocated in begin()
+struct AlertRange {  // for (auto& a : g_ma)
+  MeterAlert* begin() const { return g_mas.get(); }
+  MeterAlert* end() const { return g_mas ? g_mas.get() + scanner::metersCapacity() : nullptr; }
+} g_ma;
 bool g_sd_active = false;
 uint32_t g_sd_last_ms = 0;
 bool g_restart_pending = false;
@@ -184,18 +199,20 @@ const char* g_restart_reason = nullptr;
 // Large temporaries, allocated only while alerts are checked or a mail is
 // built (mail task and sender never use them at the same time).
 struct Scratch {
-  scanner::MeterEntry snap[scanner::kMaxMeters];
+  // metersCapacity() entries each
+  std::unique_ptr<scanner::MeterEntry[]> snap{new (std::nothrow) scanner::MeterEntry[scanner::metersCapacity()]};
+  std::unique_ptr<costs::Summary[]> cost{new (std::nothrow) costs::Summary[scanner::metersCapacity()]};  // computed before the SMTP session (D64)
   scanner::ExtrasSnapshot xs;
   storage::DayRow rows[32];
-  costs::Summary cost[scanner::kMaxMeters];  // computed before the SMTP session (D64)
-  bool cost_ok[scanner::kMaxMeters];
+  Base base[scanner::kMaxMeters];
+  bool cost_ok[scanner::kMaxMeters] = {};
 };
 Scratch* g_s = nullptr;
 struct ScratchUse {
   bool ok;
   ScratchUse() {
     g_s = new (std::nothrow) Scratch();
-    ok = g_s != nullptr;
+    ok = g_s && g_s->snap && g_s->cost;
   }
   ~ScratchUse() {
     delete g_s;
@@ -276,6 +293,10 @@ void loadConfig(Config& c) {
     p.getBytes("st", &t, sizeof(t));
     if (t.version == kPersistVersion) g_p = t;
   }
+  if (g_p2 && p.isKey("st2") && p.getBytesLength("st2") == sizeof(Persist2)) {
+    p.getBytes("st2", g_p2, sizeof(Persist2));
+    if (g_p2->version != kPersistVersion) *g_p2 = Persist2{};
+  }
   p.end();
   // defensive termination
   c.host[64] = c.user[64] = c.pass[64] = c.from[64] = c.from_name[32] = c.to[160] = 0;
@@ -292,7 +313,14 @@ bool saveConfig(const Config& c) {
 bool savePersist() {
   Preferences p;
   if (!p.begin(kNs, false)) return false;
-  const bool ok = p.putBytes("st", &g_p, sizeof(g_p)) == sizeof(g_p);
+  bool ok = p.putBytes("st", &g_p, sizeof(g_p)) == sizeof(g_p);
+  if (g_p2) {
+    bool any = false;
+    for (const auto& kind : g_p2->base)
+      for (const Base& b : kind) any = any || b.id[0];
+    if (any) ok = p.putBytes("st2", g_p2, sizeof(Persist2)) == sizeof(Persist2) && ok;
+    else if (p.isKey("st2")) p.remove("st2");
+  }
   p.end();
   return ok;
 }
@@ -562,8 +590,10 @@ void meterSection(Writer& w, bool html, const BodyCtx& c, size_t i) {
   }
   if ((content & kConsumption) && kind <= Kind::Monthly) {
     const Base* base = nullptr;
-    for (const auto& bb : g_p.base[static_cast<uint8_t>(kind)])
+    for (size_t k = 0; k < baseCount(); ++k) {
+      const Base& bb = baseAt(static_cast<uint8_t>(kind), k);
       if (bb.id[0] && !strcmp(bb.id, e.point.id)) base = &bb;
+    }
     if (!v.has_value) {
       row(w, html, "Verbrauch", "–");
     } else if (!base || strcmp(base->unit, v.unit) != 0) {
@@ -747,7 +777,7 @@ void sendNowSync() {
   BodyCtx ctx;
   ctx.item = &g_tx_item;
   ctx.cfg = &cfg;
-  ctx.n = scratch.ok ? scanner::metersSnapshot(g_s->snap, scanner::kMaxMeters) : 0;
+  ctx.n = scratch.ok ? scanner::metersSnapshot(g_s->snap.get(), scanner::metersCapacity()) : 0;
   ctx.now_utc = static_cast<int64_t>(time(nullptr)) * 1000;
   // costs before the SMTP session: reads the daily files, no file access while sending
   const bool want_costs = !(cfg.content & kNoCosts) && g_tx_item.kind <= Kind::Monthly;
@@ -831,29 +861,24 @@ void addLog(const Item& it, const SmtpResult& r, bool final_attempt) {
 void storeBaselines(Kind k) {
   ScratchUse scratch;
   if (!scratch.ok) return;
-  const size_t n = scanner::metersSnapshot(g_s->snap, scanner::kMaxMeters);
-  Base* b = g_p.base[static_cast<uint8_t>(k)];
+  const size_t n = scanner::metersSnapshot(g_s->snap.get(), scanner::metersCapacity());
+  const size_t kind = static_cast<uint8_t>(k);
   const int64_t now = static_cast<int64_t>(time(nullptr)) * 1000;
-  for (size_t i = 0; i < scanner::kMaxMeters; ++i) {
-    if (i < n && g_s->snap[i].stats.value.has_value) {
-      strlcpy(b[i].id, g_s->snap[i].point.id, sizeof(b[i].id));
-      strlcpy(b[i].unit, g_s->snap[i].stats.value.unit, sizeof(b[i].unit));
-      b[i].dec = decOf(g_s->snap[i].stats.value);
-      b[i].v = valueOf(g_s->snap[i].stats.value);
-      b[i].utc_ms = now;
-    } else if (i < n) {
-      // keep an older reference of this meter if it has no value right now
-      bool kept = false;
-      for (size_t j = 0; j < scanner::kMaxMeters; ++j)
-        if (b[j].id[0] && !strcmp(b[j].id, g_s->snap[i].point.id) && j != i) {
-          b[i] = b[j];
-          kept = true;
-        }
-      if (!kept) b[i] = Base{};
-    } else {
-      b[i] = Base{};
+  for (size_t i = 0; i < n; ++i) {  // built aside: the old references are still needed
+    Base& b = g_s->base[i];
+    b = Base{};
+    if (g_s->snap[i].stats.value.has_value) {
+      strlcpy(b.id, g_s->snap[i].point.id, sizeof(b.id));
+      strlcpy(b.unit, g_s->snap[i].stats.value.unit, sizeof(b.unit));
+      b.dec = decOf(g_s->snap[i].stats.value);
+      b.v = valueOf(g_s->snap[i].stats.value);
+      b.utc_ms = now;
+    } else {  // keep an older reference of this meter if it has no value right now
+      for (size_t j = 0; j < baseCount(); ++j)
+        if (!strcmp(baseAt(kind, j).id, g_s->snap[i].point.id)) b = baseAt(kind, j);
     }
   }
+  for (size_t i = 0; i < baseCount(); ++i) baseAt(kind, i) = i < n ? g_s->base[i] : Base{};
 }
 
 void finishSend() {
@@ -1012,7 +1037,7 @@ void checkAlerts(const Config& c) {
   ScratchUse scratch;
   if (!scratch.ok) return;
   const uint32_t now = nowMs();
-  const size_t n = scanner::metersSnapshot(g_s->snap, scanner::kMaxMeters);
+  const size_t n = scanner::metersSnapshot(g_s->snap.get(), scanner::metersCapacity());
   // forget meters no longer on the whitelist
   for (auto& a : g_ma) {
     bool found = false;
@@ -1205,6 +1230,8 @@ uint32_t newJob() {
 // ---------------------------------------------------------------------------
 void begin() {
   core::lazyMutex(g_mux);  // may already exist: a command can arrive first
+  g_mas.reset(new (std::nothrow) MeterAlert[scanner::metersCapacity()]);
+  if (scanner::metersCapacity() > scanner::kMetersPerBlock) g_p2 = new (std::nothrow) Persist2;
   {
     Lock l;
     loadConfig(g_cfg);

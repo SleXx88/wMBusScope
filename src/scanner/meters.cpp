@@ -7,13 +7,19 @@
 #include <Preferences.h>
 #include <string.h>
 
+#include <memory>
+#include <new>
+
+#include "core/id_store.h"
+#include "core/resource_plan.h"
+
 namespace scanner {
+
+static_assert(core::kMaxMetersBound == kMaxMeters, "memory plan and whitelist bound");
 
 bool normaliseMeterId(const char* in, char out[9]);
 
 namespace {
-
-constexpr uint8_t kNvsVersion = 1;
 
 // Persisted reading per own meter (independent of the config blob so that
 // the frequent value writes never touch the whitelist entry).
@@ -28,25 +34,24 @@ struct PersistValue {
   int64_t mantissa;
   int64_t utc_ms;
 };
-struct PersistBlob {
+struct PersistBlob {  // blocks "v1" and "v2" like the whitelist (meter_list.h)
   uint8_t version;
   uint8_t count;
-  PersistValue v[kMaxMeters];
+  PersistValue v[kMetersPerBlock];
 };
+static_assert(sizeof(PersistBlob) == 392, "stored layout");
 bool g_val_dirty = false;
 bool g_val_urgent = false;  // a meter got its first reading since boot (or a restored one changed)
 std::atomic<uint32_t> g_gen{1};  // whitelist generation (add/remove/rename)
 uint32_t g_last_persist_ms = 0;
 bool g_persisted_once = false;
-PersistBlob g_blob;  // static: avoids 600 bytes on the caller's stack
-struct NvsBlob {
-  uint8_t version;
-  uint8_t count;
-  MeterConfig cfg[kMaxMeters];
-};
+PersistBlob g_blob;  // static: avoids 400 bytes on the caller's stack
+PersistBlob* g_blob2 = nullptr;  // meters 9 and up, only on boards that take them
 
-MeterEntry g_meters[kMaxMeters];
-ExtrasSnapshot g_extras[kMaxMeters];  // parallel to g_meters (RAM only)
+// Allocated once in metersBegin() with g_cap entries (memory plan).
+MeterEntry* g_meters = nullptr;
+ExtrasSnapshot* g_extras = nullptr;   // parallel to g_meters (RAM only)
+size_t g_cap = 0;
 uint8_t g_keys[kMaxMeters][16];       // parallel to g_meters; valid if stats.key_set
 constexpr const char* kKeyNs = "ms_keys";
 
@@ -62,17 +67,38 @@ struct Lock {
   ~Lock() { xSemaphoreGive(g_mux); }
 };
 
+// First block before the second one: if the power fails in between after a
+// removal, a meter is stored twice (skipped when loading), never lost. A board
+// that takes only 8 meters does not touch a second block it finds.
 bool save() {
-  NvsBlob b{};
-  b.version = kNvsVersion;
-  b.count = static_cast<uint8_t>(g_count);
-  for (size_t i = 0; i < g_count; ++i) b.cfg[i] = g_meters[i].cfg;
+  const auto at = [](size_t i) -> const MeterConfig& { return g_meters[i].cfg; };
   Preferences p;
   if (!p.begin("ms_meters", false)) return false;
-  const size_t n = p.putBytes("list", &b, sizeof(b));
+  MeterBlock b = packMeterBlock(0, g_count, at);
+  bool ok = p.putBytes("list", &b, sizeof(b)) == sizeof(b);
+  if (ok && g_cap > kMetersPerBlock) {
+    if (g_count > kMetersPerBlock) {
+      b = packMeterBlock(1, g_count, at);
+      ok = p.putBytes("list2", &b, sizeof(b)) == sizeof(b);
+    } else if (p.isKey("list2")) {
+      ok = p.remove("list2");
+    }
+  }
   p.end();
-  return n == sizeof(b);
+  return ok;
 }
+
+template <typename T>
+T* planArray(size_t n) {
+  void* p = core::planAlloc(n * sizeof(T));
+  if (!p) return nullptr;
+  T* a = static_cast<T*>(p);
+  for (size_t i = 0; i < n; ++i) new (&a[i]) T();
+  return a;
+}
+
+// Restores the readings of one stored block. Under no lock (boot only).
+void restoreValues(const PersistBlob& blob, size_t stored_bytes);
 
 int findLocked(const char* id) {
   for (size_t i = 0; i < g_count; ++i)
@@ -105,10 +131,7 @@ void sanitize(PointDetail& d) {
 
 // Under g_mux. False: no record (the defaults apply).
 bool loadPoint(const char* meter_id, PointDetail& d) {
-  Preferences p;
-  if (!p.begin(kPointNs, true)) return false;
-  const size_t n = p.isKey(meter_id) ? p.getBytes(meter_id, &g_pblob, sizeof(g_pblob)) : 0;
-  p.end();
+  const size_t n = core::idStoreGet(kPointNs, meter_id, &g_pblob, sizeof(g_pblob));
   if (n != sizeof(g_pblob) || g_pblob.version != kPointVersion) return false;
   d = g_pblob.d;
   sanitize(d);
@@ -119,26 +142,16 @@ bool loadPoint(const char* meter_id, PointDetail& d) {
 
 // Under g_mux. A trivial record is removed instead of stored.
 bool savePoint(const char* meter_id, const PointDetail& d) {
-  Preferences p;
-  if (!p.begin(kPointNs, false)) return false;
-  bool ok = true;
   if (trivialPoint(d, meter_id)) {
-    if (p.isKey(meter_id)) ok = p.remove(meter_id);
-  } else {
-    if (&d != &g_pblob.d) g_pblob.d = d;  // callers mostly work in g_pblob.d itself
-    g_pblob.version = kPointVersion;
-    ok = p.putBytes(meter_id, &g_pblob, sizeof(g_pblob)) == sizeof(g_pblob);
+    core::idStoreRemove(kPointNs, meter_id);
+    return true;
   }
-  p.end();
-  return ok;
+  if (&d != &g_pblob.d) g_pblob.d = d;  // callers mostly work in g_pblob.d itself
+  g_pblob.version = kPointVersion;
+  return core::idStorePut(kPointNs, meter_id, &g_pblob, sizeof(g_pblob));
 }
 
-void removePoint(const char* meter_id) {
-  Preferences p;
-  if (!p.begin(kPointNs, false)) return;
-  if (p.isKey(meter_id)) p.remove(meter_id);
-  p.end();
-}
+void removePoint(const char* meter_id) { core::idStoreRemove(kPointNs, meter_id); }
 
 // Device reading -> stats (value = device reading + offset of the point).
 void setValue(MeterStats& s, const ValueSnapshot& v, const PointRam& pt) {
@@ -234,20 +247,32 @@ bool normaliseMeterId(const char* in, char out[9]) {
   return true;
 }
 
+size_t metersCapacity() { return g_cap; }
+
+MeterEntry* metersSnapshotBuffer() { return g_cap ? planArray<MeterEntry>(g_cap) : nullptr; }
+
 void metersBegin() {
   g_mux = xSemaphoreCreateMutex();
+  const size_t want = core::resources().max_meters;
+  g_meters = planArray<MeterEntry>(want);
+  g_extras = planArray<ExtrasSnapshot>(want);
+  if (!g_meters || !g_extras) return;  // cannot happen this early at boot; the list stays empty
+  g_cap = want;
+  if (g_cap > kMetersPerBlock) g_blob2 = planArray<PersistBlob>(1);
   Preferences p;
   if (!p.begin("ms_meters", true)) return;  // namespace absent on first boot
-  NvsBlob b{};
-  const size_t n = p.getBytes("list", &b, sizeof(b));
+  std::unique_ptr<MeterConfig[]> cfg(new (std::nothrow) MeterConfig[g_cap]);
+  size_t total = 0;
+  for (const char* key : {"list", "list2"}) {
+    MeterBlock b{};
+    const size_t n = p.isKey(key) ? p.getBytes(key, &b, sizeof(b)) : 0;
+    if (cfg && validMeterBlock(b, n)) total = appendMeterBlock(b, cfg.get(), total, g_cap);
+  }
   p.end();
-  if (n != sizeof(b) || b.version != kNvsVersion || b.count > kMaxMeters) return;
-  for (size_t i = 0; i < b.count; ++i) {
+  for (size_t i = 0; i < total; ++i) {
     char id[9];
-    if (!normaliseMeterId(b.cfg[i].id, id)) continue;  // drop corrupt entries
-    g_meters[g_count].cfg = b.cfg[i];
-    g_meters[g_count].cfg.name[sizeof(b.cfg[i].name) - 1] = 0;
-    g_meters[g_count].cfg.manufacturer[3] = 0;
+    if (!normaliseMeterId(cfg[i].id, id)) continue;  // drop corrupt entries
+    g_meters[g_count].cfg = cfg[i];
     g_meters[g_count].stats = MeterStats{};
     g_extras[g_count] = ExtrasSnapshot{};
     // measuring point (D67): stored record, else point id = meter id
@@ -257,22 +282,26 @@ void metersBegin() {
     g_count++;
   }
   // AES keys (NVS key = meter id). Absent namespace = no keys.
-  {
-    Preferences pk;
-    if (pk.begin(kKeyNs, true)) {
-      for (size_t i = 0; i < g_count; ++i)
-        g_meters[i].stats.key_set = pk.getBytes(g_meters[i].cfg.id, g_keys[i], 16) == 16;
-      pk.end();
-    }
-  }
+  for (size_t i = 0; i < g_count; ++i)
+    g_meters[i].stats.key_set = core::idStoreGet(kKeyNs, g_meters[i].cfg.id, g_keys[i], 16) == 16;
   // Restore the last persisted readings.
   Preferences pv;
   if (!pv.begin("ms_mval", true)) return;
-  const size_t nv = pv.getBytes("v1", &g_blob, sizeof(g_blob));
+  // second block first: the first one wins if a meter is in both
+  if (g_cap > kMetersPerBlock && pv.isKey("v2")) {
+    const size_t n2 = pv.getBytes("v2", &g_blob, sizeof(g_blob));
+    restoreValues(g_blob, n2);
+  }
+  const size_t nv = pv.isKey("v1") ? pv.getBytes("v1", &g_blob, sizeof(g_blob)) : 0;
   pv.end();
-  if (nv != sizeof(g_blob) || g_blob.version != kValVersion || g_blob.count > kMaxMeters) return;
-  for (size_t k = 0; k < g_blob.count; ++k) {
-    const PersistValue& pvv = g_blob.v[k];
+  restoreValues(g_blob, nv);
+}
+
+namespace {
+void restoreValues(const PersistBlob& blob, size_t stored_bytes) {
+  if (stored_bytes != sizeof(blob) || blob.version != kValVersion || blob.count > kMetersPerBlock) return;
+  for (size_t k = 0; k < blob.count; ++k) {
+    const PersistValue& pvv = blob.v[k];
     if (!pvv.has_value) continue;
     for (size_t i = 0; i < g_count; ++i) {
       if (strncmp(g_meters[i].cfg.id, pvv.id, 8) != 0) continue;
@@ -299,9 +328,11 @@ void metersBegin() {
     }
   }
 }
+}  // namespace
 
 bool metersPersistIfDue(bool force) {
   const uint32_t now = millis();
+  bool second = false;
   {
     Lock l;
     if (!g_val_dirty) return false;
@@ -309,9 +340,16 @@ bool metersPersistIfDue(bool force) {
     g_val_urgent = false;
     g_blob = PersistBlob{};
     g_blob.version = kValVersion;
+    second = g_blob2 && g_count > kMetersPerBlock;
+    if (g_blob2) {
+      *g_blob2 = PersistBlob{};
+      g_blob2->version = kValVersion;
+    }
     for (size_t i = 0; i < g_count; ++i) {
       const ValueSnapshot& v = g_meters[i].stats.value;
-      PersistValue& o = g_blob.v[g_blob.count++];
+      if (i >= kMetersPerBlock && !second) break;
+      PersistBlob& blob = i < kMetersPerBlock ? g_blob : *g_blob2;
+      PersistValue& o = blob.v[blob.count++];
       memcpy(o.id, g_meters[i].cfg.id, sizeof(o.id));
       o.has_value = v.has_value;
       if (!v.has_value) continue;
@@ -336,6 +374,8 @@ bool metersPersistIfDue(bool force) {
   bool ok = p.begin("ms_mval", false);
   if (ok) {
     ok = p.putBytes("v1", &g_blob, sizeof(g_blob)) == sizeof(g_blob);
+    if (second) ok = p.putBytes("v2", g_blob2, sizeof(PersistBlob)) == sizeof(PersistBlob) && ok;
+    else if (g_blob2 && p.isKey("v2")) p.remove("v2");
     p.end();
   }
   const uint32_t dt = micros() - t0;
@@ -357,9 +397,17 @@ MeterResult metersAdd(const char* id_in, const char* manufacturer, const char* n
     if (wmbus::encodeManufacturer(manufacturer) == 0) return MeterResult::Invalid;
     for (int i = 0; i < 3; ++i) man[i] = static_cast<char>(toupper(manufacturer[i]));
   }
+  const auto refused = [&id] {
+    if (findAnyLocked(id) >= 0) return MeterResult::Exists;  // also the key of another point (D67)
+    return g_count >= g_cap ? MeterResult::Full : MeterResult::Ok;
+  };
+  {
+    Lock l;
+    if (const MeterResult r = refused(); r != MeterResult::Ok) return r;
+  }
+  core::idStoreMakeRoom();  // not under the lock: the receive path needs it
   Lock l;
-  if (findAnyLocked(id) >= 0) return MeterResult::Exists;  // also the key of another point (D67)
-  if (g_count >= kMaxMeters) return MeterResult::Full;
+  if (const MeterResult r = refused(); r != MeterResult::Ok) return r;
   g_extras[g_count] = ExtrasSnapshot{};
   MeterEntry& e = g_meters[g_count];
   e = MeterEntry{};
@@ -384,11 +432,7 @@ MeterResult metersRemove(const char* id_in) {
   const int i = findLocked(id);
   if (i < 0) return MeterResult::NotFound;
   {  // a removed meter also loses its key and its measuring point record
-    Preferences pk;
-    if (pk.begin(kKeyNs, false)) {
-      pk.remove(id);
-      pk.end();
-    }
+    core::idStoreRemove(kKeyNs, id);
     removePoint(id);
   }
   for (size_t k = static_cast<size_t>(i); k + 1 < g_count; ++k) {
@@ -467,11 +511,7 @@ MeterResult metersSetKey(const char* id_in, const uint8_t key[16]) {
   Lock l;
   const int i = findLocked(id);
   if (i < 0) return MeterResult::NotFound;
-  Preferences pk;
-  if (!pk.begin(kKeyNs, false)) return MeterResult::StorageError;
-  const bool ok = pk.putBytes(id, key, 16) == 16;
-  pk.end();
-  if (!ok) return MeterResult::StorageError;
+  if (!core::idStorePut(kKeyNs, id, key, 16)) return MeterResult::StorageError;
   memcpy(g_keys[i], key, 16);
   g_meters[i].stats.key_set = true;
   g_meters[i].stats.updates++;
@@ -485,11 +525,7 @@ MeterResult metersClearKey(const char* id_in) {
   Lock l;
   const int i = findLocked(id);
   if (i < 0) return MeterResult::NotFound;
-  Preferences pk;
-  if (pk.begin(kKeyNs, false)) {
-    pk.remove(id);
-    pk.end();
-  }
+  core::idStoreRemove(kKeyNs, id);
   wipe(g_keys[i], 16);
   g_meters[i].stats.key_set = false;
   g_meters[i].stats.updates++;
@@ -726,11 +762,7 @@ MeterResult metersChange(const char* id_in, const char* new_in, const char* manu
     }
     removePoint(old.id);
     {  // the old meter's key goes with it (the new meter has its own)
-      Preferences pk;
-      if (pk.begin(kKeyNs, false)) {
-        pk.remove(old.id);
-        pk.end();
-      }
+      core::idStoreRemove(kKeyNs, old.id);
       wipe(g_keys[i], 16);
     }
     freshMeter(i);
@@ -828,11 +860,7 @@ MeterResult metersChangeUndo(const char* id_in, ChangeOut& out) {
     }
     removePoint(cur.id);
     {
-      Preferences pk;
-      if (pk.begin(kKeyNs, false)) {
-        pk.remove(cur.id);
-        pk.end();
-      }
+      core::idStoreRemove(kKeyNs, cur.id);
       wipe(g_keys[i], 16);
     }
     freshMeter(i);

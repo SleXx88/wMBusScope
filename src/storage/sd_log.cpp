@@ -178,7 +178,12 @@ struct Agg {  // running aggregate of one local day
   float hdelta[24] = {0};
   uint8_t hvals[24] = {0};  // telegrams with a value in that hour (saturating)
 };
-Agg g_agg[scanner::kMaxMeters];
+std::unique_ptr<Agg[]> g_aggs;  // metersCapacity() entries, allocated in begin()
+size_t g_agg_n = 0;
+struct AggRange {  // for (auto& a : g_agg)
+  Agg* begin() const { return g_aggs.get(); }
+  Agg* end() const { return g_aggs.get() + g_agg_n; }
+} g_agg;
 char g_dir_ok[scanner::kMaxMeters][9];  // meter dirs created since mount
 uint32_t g_last_seq = 0;
 
@@ -311,7 +316,8 @@ Agg* aggFor(const char* id, bool create) {
       break;
     }
   if (!slot) {  // all used (meters were replaced): take the oldest day
-    slot = &g_agg[0];
+    if (!g_agg_n) return nullptr;
+    slot = g_agg.begin();
     for (auto& a : g_agg)
       if (a.date < slot->date) slot = &a;
     appendDay(*slot);
@@ -343,13 +349,13 @@ FILE* g_open = nullptr;
 char g_open_path[64] = "";
 
 constexpr size_t kStageBytes = 32 * 1024;
-constexpr uint8_t kStagePaths = 8;
+constexpr uint8_t kStagePaths = scanner::kMaxMeters;  // one telegram file per meter and flush
 struct StagePath {
   char path[64];
   const char* header;
 };
-StagePath g_sp[kStagePaths];
-uint8_t g_sp_n = 0;
+StagePath* g_sp = nullptr;  // g_sp_cap entries, allocated with the staging buffer
+uint8_t g_sp_cap = 0, g_sp_n = 0;
 uint8_t* g_stage = nullptr;  // entries: [path index][len lo][len hi][bytes]
 size_t g_stage_len = 0;
 
@@ -402,7 +408,7 @@ bool stageLine(const char* path, const char* header, const char* line) {
   const size_t n = strlen(line);
   if (n > 0xFFFF || 3 + n > kStageBytes) return false;
   int idx = stageIndex(path);
-  if ((idx < 0 && g_sp_n == kStagePaths) || g_stage_len + 3 + n > kStageBytes) {
+  if ((idx < 0 && g_sp_n == g_sp_cap) || g_stage_len + 3 + n > kStageBytes) {
     if (!commitStage()) writeError("flash log write failed");
     idx = -1;
   }
@@ -666,6 +672,16 @@ bool afterMount() {
     g_stage = static_cast<uint8_t*>(heap_caps_malloc(kStageBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (!g_stage && heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > 3 * kStageBytes)
       g_stage = static_cast<uint8_t*>(heap_caps_malloc(kStageBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    if (g_stage && !g_sp) {
+      const uint8_t cap = static_cast<uint8_t>(std::min<size_t>(kStagePaths, scanner::metersCapacity()));
+      g_sp = new (std::nothrow) StagePath[cap];
+      if (g_sp) {
+        g_sp_cap = cap;
+      } else {
+        free(g_stage);
+        g_stage = nullptr;
+      }
+    }
     if (!g_stage) api::serialLog("warn", "flash log: no staging buffer, lines are appended directly");
   }
   g_st.last_error = nullptr;
@@ -790,9 +806,9 @@ void rebuildMeter(const char* id, const char* point, int64_t off, uint32_t today
 void rebuildDays() {
   uint32_t today;
   if (!todayLocal(today)) return;  // retried once NTP time is there
-  scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::kMaxMeters];
+  scanner::MeterEntry* snap = new (std::nothrow) scanner::MeterEntry[scanner::metersCapacity()];
   if (!snap) return;  // retried next second
-  const size_t n = scanner::metersSnapshot(snap, scanner::kMaxMeters);
+  const size_t n = scanner::metersSnapshot(snap, scanner::metersCapacity());
   char ids[scanner::kMaxMeters][9], pts[scanner::kMaxMeters][9];
   int64_t offs[scanner::kMaxMeters];
   for (size_t i = 0; i < n; ++i) {
@@ -1245,7 +1261,9 @@ void begin() {
   // The board profiles keep SD and radio on separate SPI buses (HSPI/VSPI).
   // Core 0, lowest application priority: never competes with the radio.
   g_w = new (std::nothrow) Work();
-  if (!g_w) {
+  g_aggs.reset(new (std::nothrow) Agg[scanner::metersCapacity()]);
+  if (g_aggs) g_agg_n = scanner::metersCapacity();
+  if (!g_w || !g_aggs) {
     g_st.state = State::Error;
     g_st.last_error = "out of memory";
     return;

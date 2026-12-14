@@ -1957,3 +1957,32 @@ Aufbau und Pflege stehen in [WEBSITE.md](WEBSITE.md).
 **Abgewogen:** Jekyll oder Hugo (zusätzliches Werkzeug, der Katalog bräuchte trotzdem ein Skript davor); Website in einem
 eigenen Repository (zweite Quelle für dieselben Texte); Installer in der Wurzel lassen (dann hätte die stärkste Adresse
 keinen Inhalt für Suchende).
+
+## D72 – Bis zu 16 eigene Zähler auf Boards mit PSRAM (2026-12-14, Nutzerwunsch)
+
+**Anlass:** Ein Nutzer hat 9 Heizkostenverteiler, bei 8 eigenen Zählern war Schluss („whitelist full“). Zähler,
+Schlüssel, Tarife und Statistik vorhandener Geräte müssen das Update überstehen.
+
+**Entscheidung:**
+
+* 16 Zähler mit PSRAM, 8 ohne (`max_meters` im Speicherplan, `GET /meters` meldet `capacity`). Ein Zähler kostet über
+  alle Module rund 2,4 KB RAM, auf Boards ohne PSRAM fehlt der Platz. Die Puffer werden beim Start in der Größe des
+  Speicherplans angelegt, Boards mit 8 Zählern brauchen also nicht mehr als vorher.
+* Keine Umwandlung gespeicherter Daten. Die ersten 8 Einträge bleiben Byte für Byte im Format von 1.1.0, Nr. 9 bis 16
+  stehen in einem zweiten Block gleicher Bauart (`list2`, `v2`, `st2`). Eine ältere Firmware findet die ersten 8 weiter,
+  wichtig auch für den automatischen Rückfall nach einem misslungenen Update.
+* Zweiter Einstellungsbereich. Der NVS-Bereich (20 KB) war im Test mit 12 Zählern samt Schlüssel und Tarif voll, danach
+  ließ sich nichts mehr speichern, auch kein WLAN. Neue Datensätze je Zähler gehen deshalb in 32 KB der Partition
+  `spiffs`, sobald im ersten Bereich weniger als 130 Einträge frei wären. Die Partition gibt es in jeder
+  Partitionstabelle, benutzt hat sie bisher nichts. Beim Hinzufügen eines Zählers ziehen vorhandene Datensätze um, falls
+  der erste Bereich schon knapp ist. Das hilft auch Boards mit 8 Zählern und vielen Ablesungen.
+* Der zweite Bereich wird erst angelegt, wenn er gebraucht wird. Er gilt nur mit dem Merker `ms_ext/v`. Fehlt der, etwa
+  nach dem Löschen der Einstellungen über USB, wird der Bereich neu angelegt, alte Schlüssel tauchen also nicht wieder auf.
+* In der Sicherung kann die Zählerliste über mehrere Zeilen gehen, weil eine Zeile höchstens 8 KB lang sein darf.
+
+**Grenzen:** Nach einem Wechsel zurück auf 1.1.0 fehlen dort Tarife, Schlüssel und Ablesungen, die schon im zweiten
+Bereich liegen, bis wieder eine neue Firmware läuft. 1.1.0 liest aus einer Sicherung mit mehr als 8 Zählern nur die, die noch
+Platz haben.
+
+**Abgewogen:** 32 Zähler (Modbus hat 16 feste Registerblöcke, und gebraucht hat das bisher niemand); NVS vergrößern (geht nur mit neuer Partitionstabelle, also nicht per Update); Telegrammspeicher je nach
+Zählerzahl verkleinern (spart im PSRAM nichts, was fehlt, und der Verlauf im Flash wird ohnehin geteilt).
