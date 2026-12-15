@@ -18,7 +18,7 @@ wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip (SX1
 
 Alles läuft lokal auf dem Board. Keine Cloud, kein Konto, keine App. Gesendet wird auf 868 MHz nichts.
 
-**[Im Browser installieren](https://slexx88.github.io/wMBusScope/installation/)** · [Projektseite](https://slexx88.github.io/wMBusScope/) · [Ist mein Zähler dabei?](https://slexx88.github.io/wMBusScope/zaehler/) · [Dokumentation](docs/README.md) · [Häufige Fragen](docs/faq.md) · [Changelog](CHANGELOG.md) · Version **1.1.0**
+**[Im Browser installieren](https://slexx88.github.io/wMBusScope/installation/)** · [Projektseite](https://slexx88.github.io/wMBusScope/) · [Ist mein Zähler dabei?](https://slexx88.github.io/wMBusScope/zaehler/) · [Dokumentation](docs/README.md) · [Häufige Fragen](docs/faq.md) · [Changelog](CHANGELOG.md) · Version **1.2.0**
 
 ![Dashboard von wMBusScope mit Zählerständen, Tagesverbrauch und Funkempfang](docs/screenshots/dashboard.png)
 
