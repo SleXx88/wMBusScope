@@ -2307,3 +2307,25 @@ Weboberfläche im Browser, T3-S3, T-Beam und Eigenbau. Das Hauptgerät ist nicht
 **Release-Dateien 1.2.0:** alle 15 Boards gebaut (`tools/make_release.py`). V4 und T3 laufen mit den Dateien aus
 `dist/1.2.0`, aufgespielt per Datei-Update von 1.1.0 (T3, 7 Testzähler) und vom Teststand (V4): keine Abweichung,
 Health ok, Empfang läuft. Website lokal gebaut und geprüft, 117 Seiten, 0 Fehler.
+
+## 2026-12-18 – OMS Security Mode 7 als Beta (D73), Version 1.3.0
+
+`pio test -e heltec_v4_sx1262 -f test_catalog` auf dem Test-V4: 15 von 15 bestanden, auch nach dem Umbau der
+AFL-Positionen auf einzelne Bytes.
+
+| Test | Ergebnis |
+|---|---|
+| AES-CMAC, die vier Prüfwerte aus RFC 4493, dazu Eingabe in mehreren Teilen | stimmt |
+| XEE-Beispieltelegramm (wmbusmeters-Doku) ohne Schlüssel | `Encrypted`, AFL-Felder an den erwarteten Stellen (MCR 18, MAC 22, 8 Bytes) |
+| dasselbe mit falschem Schlüssel | MAC passt nicht, `DecryptFailed`, Daten unverändert |
+| dasselbe mit richtigem Schlüssel | 2F 2F an Stelle 36, Werte: Temperatur 20 °C, Firmware 010500 |
+| Techem FHKV data IV (Aufbau: ELL 8C, AFL, Mode 7, N = 1) | Werte gelesen |
+| Referenztelegramme der Mode-7-Familien (xeeny, fhkvdataiv, elster, hagersmoke, pipersberggas) | alle verglichenen Werte stimmen |
+
+**Release-Dateien 1.3.0:** alle 15 Boards gebaut (`tools/make_release.py`), Flash zwischen 57,6 % (V4) und 98,7 %
+(Eigenbau ESP32-S3). Test-V4 per USB von der Testfirmware auf `dist/1.3.0` aktualisiert: Health ok, beide Zähler
+erhalten, Empfang läuft, die Weboberfläche liefert die neuen Texte aus.
+
+Nicht getestet: ein echtes verschlüsseltes Mode-7-Telegramm (kein solcher Zähler vorhanden, Rückmeldung aus Issue #8
+steht aus), Sichtprüfung im Browser, T3 und die übrigen Boards. Das Hauptgerät ist nicht aktualisiert. Die Katalogstufen
+der Mode-7-Familien sind nicht neu erzeugt, nur die Hinweistexte in Geräteliste und Website.

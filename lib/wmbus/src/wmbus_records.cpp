@@ -89,13 +89,10 @@ bool locateApl(const uint8_t* d, size_t len, const Header& h, size_t& apl, Decod
   }
   const size_t pos = h.tpl_offset;
   if (pos >= len || d[pos] != h.tpl_ci) return false;
-  switch (h.tpl) {
-    case TplType::None: apl = pos + 1; break;
-    case TplType::Short: apl = pos + 5; break;
-    case TplType::Long: apl = pos + 13; break;
-    case TplType::Mfct: apl = pos + 1; break;  // proprietary layout, see wmbus_drivers
-    default: return false;                     // unknown CI
-  }
+  // Mfct: proprietary layout behind the CI, see wmbus_drivers. Mode 7 adds
+  // a configuration extension byte to the short and long header.
+  apl = aplOffset(h);
+  if (apl == 0) return false;  // unknown CI
   if (h.tpl == TplType::Short || h.tpl == TplType::Long) {
     if (h.security_mode < 0) return false;
     if (h.security_mode != 0 && h.encrypted_blocks != 0 && !h.decrypted) {

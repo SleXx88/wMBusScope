@@ -1986,3 +1986,27 @@ Platz haben.
 
 **Abgewogen:** 32 Zähler (Modbus hat 16 feste Registerblöcke, und gebraucht hat das bisher niemand); NVS vergrößern (geht nur mit neuer Partitionstabelle, also nicht per Update); Telegrammspeicher je nach
 Zählerzahl verkleinern (spart im PSRAM nichts, was fehlt, und der Verlauf im Flash wird ohnehin geteilt).
+
+## D73 – OMS Security Mode 7 als Beta (2026-12-18, Issue #8)
+
+**Anlass:** Ein Nutzer mit SX1262-Eigenbau hat Techem-Heizkostenverteiler (FHKV data IV) und einen Diehl Sharky 775,
+beide senden mit Mode 7. Bisher stand dort „Verfahren nicht unterstützt“, obwohl er die Schlüssel hat.
+
+**Entscheidung:**
+
+* Mode 7 (OMS Security Profile B) wird mit dem vorhandenen Zählerschlüssel entschlüsselt. Aus ihm werden per AES-CMAC
+  zwei Schlüssel abgeleitet (Kenc mit 00, Kmac mit 01, dazu Nachrichtenzähler aus der AFL und Geräte-ID). Unterstützt
+  ist nur die Ableitung über CMAC (KDF 1 im CFG-Zusatzbyte), alles andere bleibt `method_not_supported`.
+* Steht eine MAC in der AFL, wird sie vor dem Entschlüsseln geprüft. Passt sie nicht, gilt der Schlüssel als falsch und
+  das Telegramm bleibt unangetastet. Danach AES-CBC mit IV 0 und die übliche 2F-2F-Prüfung.
+* Die Lage der AFL-Felder merkt sich der Header beim Parsen in sechs einzelnen Bytes. Der Header steckt in jedem
+  gespeicherten Telegramm, deshalb keine 16-Bit-Felder; AFL über 255 Bytes hinaus wird nicht ausgewertet.
+* Kein eigenes Versionsetikett. Mode 7 kommt mit der normalen Version 1.3.0 und trägt in der Oberfläche und in der Doku
+  den Hinweis „Beta“, bis Rückmeldungen mit echten Geräten da sind.
+
+**Geprüft:** RFC-4493-Testvektoren für CMAC, das XEE-Beispieltelegramm aus der wmbusmeters-Doku (falscher Schlüssel wird
+an der MAC erkannt, richtiger liefert 2F 2F und Werte) und der Aufbau eines Techem-Telegramms (ELL 8C, AFL, Mode 7).
+Ein echtes verschlüsseltes Mode-7-Telegramm eines Nutzers fehlt noch.
+
+**Abgewogen:** Mode 7 ohne MAC-Prüfung (spart Rechenzeit, zeigt bei falschem Schlüssel aber Unsinn an); eigene
+Vorabversion 1.3.0-beta (der Nutzer wollte nur den Modus als Beta kennzeichnen, nicht die ganze Version).

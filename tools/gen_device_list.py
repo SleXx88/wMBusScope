@@ -37,9 +37,9 @@ CLASS_DE = {
     "door_window": "Tür und Fensterkontakt", "pulse_counter": "Impulszähler", "pressure": "Drucksensor",
     "voltage_sensor": "Spannungssensor", "repeater": "Repeater",
 }
-# Families whose telegrams use OMS security mode 7, which wMBusScope cannot
-# decrypt yet (result of the stage 3 check, docs/dev/DECISIONS.md D46).
-MODE7 = {"hagersmoke", "xeeny", "elster", "pipersberggas"}
+# Families whose telegrams use OMS security mode 7 (stage 3 check, D46, plus
+# Techem FHKV data IV from issue #8). Decrypted as beta since 1.3.0 (D73).
+MODE7 = {"hagersmoke", "xeeny", "elster", "pipersberggas", "fhkvdataiv"}
 
 
 # Manufacturer names for families without a curated name, where the DLMS
@@ -98,7 +98,7 @@ def notes(f: dict) -> str:
     if f["driver"] == "diehl_izar":
         n.append("Werte nur für eigene, eingetragene Zähler")
     if f["id"] in MODE7:
-        n.append("Verschlüsselung Modus 7 noch nicht lesbar")
+        n.append("Verschlüsselung Modus 7 (Beta), Schlüssel nötig")
     elif r.get("skipped_encrypted") or r.get("decrypted"):
         n.append("teils verschlüsselt, dann Schlüssel nötig")
     if r.get("compact"):

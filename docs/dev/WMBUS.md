@@ -127,6 +127,20 @@ Security Mode aus dem CFG-Feld:
 Ist ein Frame verschlüsselt und kein Schlüssel vorhanden, lautet der
 Decoderstatus `key_required`. Eine Schlüsselsuche findet nicht statt.
 
+Mode 7 (OMS Security Profile B, D73): Hinter CFG steht ein weiteres Byte
+(CFG-Erweiterung), Bits 5..4 wählen die Schlüsselableitung, 1 = AES-CMAC.
+Die Nutzdaten beginnen also ein Byte später als bei Mode 5. Den
+Nachrichtenzähler liefert der AFL-Block davor (CI 0x90, AFL.L, FCL(2), MCL
+wenn FCL Bit 13, KI(2) wenn Bit 9, MCR(4) wenn Bit 11, MAC wenn Bit 10 mit
+Länge aus MCL Bits 3..0, ML(2) wenn Bit 12). Telegrammschlüssel:
+`Kenc = CMAC(Schlüssel, 00 || MCR || ID || 07 × 7)`, `Kmac` ebenso mit 01.
+ID ist die aus dem langen Transportkopf, sonst die aus dem Link Layer, je
+4 Byte wie auf dem Funkweg. Der MAC geht über `MCL || MCR || [ML] || TPL-CI
+bis Telegrammende` und wird mit Kmac geprüft (CMAC-Typen 3 bis 7, GMAC nicht).
+Danach AES-128-CBC mit IV 0 über N Blöcke, Prüfung auf `2F 2F`. Stimmt der
+MAC nicht, bleibt das Telegramm unverändert. Beispiel mit Schlüssel: Test
+`xeeny` in wmbusmeters (aus der XEE-Dokumentation), in `test_catalog`.
+
 ELL mit Sitzungsnummer (CI 0x8D/0x8F): Die oberen 3 Bit der Sitzungsnummer
 (ENC) geben das Verfahren an, 1 = AES-128-CTR. Verschlüsselt sind Payload-CRC
 und Nutzdaten. Zählerblock: M (2) A (6) CC (ohne die Bits 0x10 und 0x02)

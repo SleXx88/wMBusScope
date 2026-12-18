@@ -298,9 +298,9 @@ void test_reference_vectors() {
       parseAfterEll(buf, len, h, h.ell_crc_offset + 2);
       simulated = true;
     }
-    if (!has_key && (h.tpl == TplType::Short || h.tpl == TplType::Long) && h.security_mode == 5 &&
-        h.encrypted_blocks > 0) {
-      const size_t apl = h.tpl_offset + (h.tpl == TplType::Short ? 5 : 13);
+    if (!has_key && (h.tpl == TplType::Short || h.tpl == TplType::Long) &&
+        (h.security_mode == 5 || h.security_mode == 7) && h.encrypted_blocks > 0) {
+      const size_t apl = aplOffset(h);
       if (apl + 2 <= len && buf[apl] == 0x2F && buf[apl + 1] == 0x2F) {
         h.decrypted = true;
         simulated = true;
@@ -650,6 +650,113 @@ void test_mode5_wrong_key() {
   TEST_FAIL_MESSAGE("no keyed fhkvdataiv vector");
 }
 
+// AES-CMAC, RFC 4493 section 4 test vectors.
+void test_aes_cmac_rfc4493() {
+  uint8_t key[16], msg[64], mac[16], exp[16];
+  hexToBytes("2b7e151628aed2a6abf7158809cf4f3c", key, 16);
+  hexToBytes("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
+             "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+             msg, 64);
+  const struct {
+    size_t n;
+    const char* mac;
+  } v[] = {{0, "bb1d6929e95937287fa37d129b756746"},
+           {16, "070a16b46b4d4144f79bdd9dd04a287c"},
+           {40, "dfa66747de9ae63030ca32611497c827"},
+           {64, "51f0bebf7e3b9d92fc49741779363cfe"}};
+  for (const auto& t : v) {
+    CmacPart part{msg, t.n};
+    aesCmac(key, &part, 1, mac);
+    hexToBytes(t.mac, exp, 16);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(exp, mac, 16);
+  }
+  // Same message split into parts across block borders.
+  const CmacPart parts[3] = {{msg, 7}, {msg + 7, 20}, {msg + 27, 13}};
+  aesCmac(key, parts, 3, mac);
+  hexToBytes("dfa66747de9ae63030ca32611497c827", exp, 16);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(exp, mac, 16);
+}
+
+static bool printValueCb(const Value& v, void*) {
+  if (v.kind == ValueKind::Number)
+    printf("  mode7 value %s = %lld e%d %s\n", v.key, static_cast<long long>(v.mantissa), v.exp10, v.unit);
+  else
+    printf("  mode7 value %s = %s\n", v.key, v.text);
+  return true;
+}
+
+// Security mode 7 (OMS security profile B): example from the XEE
+// documentation with its published key (wmbusmeters driver test xeeny):
+// ELL I, AFL with message counter and 8 byte CMAC, short TPL, CFG 0x0720
+// (mode 7, 2 blocks), CFG extension 0x10 (KDF 1).
+void test_mode7_xee() {
+  static const char* kHex =
+      "4344A5601900000002378C2080900F002C25265B0000F1D5D79FDD106B1B7A8020200710671E3B8F9E1767A5D00A8105A70B6E7134"
+      "88867AE3963AA200536119DEBF3C7B";
+  uint8_t buf[80], orig[80], key[16];
+  const size_t len = hexToBytes(kHex, buf, sizeof(buf));
+  memcpy(orig, buf, len);
+  Header h;
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_TRUE(h.has_ell);
+  TEST_ASSERT_TRUE(h.has_afl);
+  TEST_ASSERT_EQUAL(7, h.security_mode);
+  TEST_ASSERT_EQUAL(2, h.encrypted_blocks);
+  TEST_ASSERT_TRUE(h.has_cfg_ext);
+  TEST_ASSERT_EQUAL_HEX8(0x10, h.cfg_ext);
+  TEST_ASSERT_EQUAL_HEX8(0x25, h.afl_mcl);
+  TEST_ASSERT_EQUAL(18, h.afl_counter_offset);
+  TEST_ASSERT_EQUAL(22, h.afl_mac_offset);
+  TEST_ASSERT_EQUAL(8, h.afl_mac_len);
+  TEST_ASSERT_EQUAL(36, aplOffset(h));
+  TEST_ASSERT_EQUAL(Security::Encrypted, securityOf(buf, len, h));
+  TEST_ASSERT_EQUAL(DecodeResult::Encrypted, decodeReading(buf, len, h).result);
+  // Wrong key: the MAC fails, the data stays untouched.
+  hexToBytes("33112233445566778899AABBCCDDEEEE", key, 16);
+  key[15] ^= 0x01;
+  TEST_ASSERT_EQUAL(Security::DecryptFailed, decryptTelegram(buf, len, h, key));
+  TEST_ASSERT_FALSE(h.decrypted);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(orig, buf, len);
+  // Right key: MAC ok, 2F 2F at the start of the application data.
+  key[15] ^= 0x01;
+  TEST_ASSERT_EQUAL(Security::Decrypted, decryptTelegram(buf, len, h, key));
+  TEST_ASSERT_TRUE(h.decrypted);
+  TEST_ASSERT_EQUAL_HEX8(0x2F, buf[36]);
+  TEST_ASSERT_EQUAL_HEX8(0x2F, buf[37]);
+  uint32_t nv = 0;
+  const ValueResult r = forEachValue(buf, len, h, printValueCb, nullptr);
+  forEachValue(buf, len, h, countValue, &nv);
+  TEST_ASSERT_EQUAL(DecodeResult::Ok, r.result);
+  TEST_ASSERT_TRUE(nv >= 2);
+}
+
+// Techem FHKV data IV with mode 7 (wmbusmeters test "Room", pre-decrypted
+// simulation): ELL I, AFL, short TPL with CFG extension. The application data
+// starts behind the extension byte.
+void test_mode7_techem_layout() {
+  static const char* kHex =
+      "3E446850655527266A088C2000900F002C25DC4A0500FDD3B109719CA3717A3C001007102F2F036E6B0200436EE70100426C3F3C0F0F"
+      "15380EC8D8592B0E14";
+  uint8_t buf[80];
+  const size_t len = hexToBytes(kHex, buf, sizeof(buf));
+  Header h;
+  TEST_ASSERT_TRUE(parseHeader(buf, len, h));
+  TEST_ASSERT_EQUAL_HEX8(0x8C, h.ell_ci);
+  TEST_ASSERT_TRUE(h.has_afl);
+  TEST_ASSERT_EQUAL(7, h.security_mode);
+  TEST_ASSERT_EQUAL(1, h.encrypted_blocks);
+  TEST_ASSERT_TRUE(h.afl_counter_offset > 0);
+  TEST_ASSERT_EQUAL(Security::Encrypted, securityOf(buf, len, h));
+  const size_t apl = aplOffset(h);
+  TEST_ASSERT_EQUAL(36, apl);
+  TEST_ASSERT_EQUAL_HEX8(0x2F, buf[apl]);
+  TEST_ASSERT_EQUAL_HEX8(0x2F, buf[apl + 1]);
+  // As plain text (simulation) the records are read from there.
+  h.decrypted = true;
+  const Reading rd = decodeReading(buf, len, h);
+  TEST_ASSERT_EQUAL(DecodeResult::Ok, rd.result);
+}
+
 #ifdef ARDUINO
 #include <Arduino.h>
 void setup() {
@@ -664,6 +771,9 @@ void setup() {
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
   RUN_TEST(test_ell_aes_ctr);
+  RUN_TEST(test_aes_cmac_rfc4493);
+  RUN_TEST(test_mode7_xee);
+  RUN_TEST(test_mode7_techem_layout);
   RUN_TEST(test_inner_identity_and_neutral_vife);
   RUN_TEST(test_reference_vectors);
   RUN_TEST(test_flag_vectors);
@@ -682,6 +792,9 @@ int main() {
   RUN_TEST(test_unknown_mfct_is_not_encrypted);
   RUN_TEST(test_mode5_wrong_key);
   RUN_TEST(test_ell_aes_ctr);
+  RUN_TEST(test_aes_cmac_rfc4493);
+  RUN_TEST(test_mode7_xee);
+  RUN_TEST(test_mode7_techem_layout);
   RUN_TEST(test_inner_identity_and_neutral_vife);
   RUN_TEST(test_reference_vectors);
   RUN_TEST(test_flag_vectors);

@@ -89,8 +89,13 @@ bool qdsWalkByBlock(const uint8_t* data, size_t len, const Header& h, size_t& bl
 Security modeState(const Header& h) {
   if (h.security_mode == 0 || h.encrypted_blocks == 0) return Security::None;
   if (h.security_mode == 5) return Security::Encrypted;
-  // 1..4 (DES/legacy), 6, 7 (AES-CBC with derived key), 8 (AES-CTR + CMAC),
-  // 9..13: defined in EN 13757-7 / OMS, not implemented here.
+  // Mode 7 needs the AES-CMAC key derivation (CFG extension bits 5..4 = 1)
+  // and the message counter from the AFL.
+  if (h.security_mode == 7)
+    return h.has_cfg_ext && ((h.cfg_ext >> 4) & 0x03) == 1 && h.afl_counter_offset ? Security::Encrypted
+                                                                                     : Security::Unsupported;
+  // 1..4 (DES/legacy), 6, 8 (AES-CTR + CMAC), 9..13: defined in EN 13757-7 /
+  // OMS, not implemented here.
   if (h.security_mode >= 1 && h.security_mode <= 13) return Security::Unsupported;
   return Security::Unknown;
 }
@@ -186,6 +191,55 @@ bool aesCbcDecrypt(const uint8_t key[16], const uint8_t iv[16], uint8_t* buf, si
   secureZero(prev, sizeof(prev));
   secureZero(cur, sizeof(cur));
   return true;
+}
+
+namespace {
+
+// Left shift of a 128 bit value by one, XOR 0x87 if the top bit fell out
+// (subkey generation, RFC 4493 2.3).
+void cmacDouble(const uint8_t in[16], uint8_t out[16]) {
+  const uint8_t carry = in[0] & 0x80;
+  for (int i = 0; i < 15; ++i) out[i] = static_cast<uint8_t>((in[i] << 1) | (in[i + 1] >> 7));
+  out[15] = static_cast<uint8_t>(in[15] << 1);
+  if (carry) out[15] ^= 0x87;
+}
+
+}  // namespace
+
+void aesCmac(const uint8_t key[16], const CmacPart* parts, size_t count, uint8_t out[16]) {
+  Aes128 c;
+  aesExpandKey(c, key);
+  uint8_t k1[16], k2[16], x[16] = {0}, b[16];
+  aesEncryptBlock(c, x, k1);  // L = AES(K, 0)
+  cmacDouble(k1, k1);
+  cmacDouble(k1, k2);
+  size_t total = 0;
+  for (size_t i = 0; i < count; ++i) total += parts[i].n;
+  size_t bl = 0;
+  for (size_t i = 0; i < count; ++i) {
+    for (size_t j = 0; j < parts[i].n; ++j) {
+      if (bl == 16) {  // a full block that is not the last one
+        for (int k = 0; k < 16; ++k) x[k] ^= b[k];
+        aesEncryptBlock(c, x, x);
+        bl = 0;
+      }
+      b[bl++] = parts[i].p[j];
+    }
+  }
+  // Last block: complete -> XOR K1, otherwise pad 80 00.. and XOR K2.
+  const uint8_t* sub = k1;
+  if (total == 0 || bl < 16) {
+    b[bl++] = 0x80;
+    while (bl < 16) b[bl++] = 0x00;
+    sub = k2;
+  }
+  for (int k = 0; k < 16; ++k) x[k] ^= static_cast<uint8_t>(b[k] ^ sub[k]);
+  aesEncryptBlock(c, x, out);
+  secureZero(&c, sizeof(c));
+  secureZero(k1, sizeof(k1));
+  secureZero(k2, sizeof(k2));
+  secureZero(x, sizeof(x));
+  secureZero(b, sizeof(b));
 }
 
 const char* toString(Security s) {
@@ -330,11 +384,64 @@ Security decryptTelegram(uint8_t* d, size_t len, Header& h, const uint8_t* key) 
 
 namespace {
 
+// Security mode 7 (OMS security profile B). Ephemeral keys from the meter:
+// K = CMAC(key, DC || MCR(4) || ID(4) || 07 x 7), DC 00 = Kenc, 01 = Kmac
+// (EN 13757-7 9.6.3; input layout as wmbusmeters parseTPLConfig). The AFL
+// MAC covers MCL || MCR || [ML] || TPL CI .. end of the telegram. With a
+// wrong key the data stays untouched if a MAC is present.
+Security decryptMode7(uint8_t* d, size_t len, Header& h, const uint8_t* key) {
+  const size_t pos = h.tpl_offset;
+  const size_t apl = aplOffset(h);
+  const size_t n = static_cast<size_t>(h.encrypted_blocks) * 16;
+  const size_t mcr = h.afl_counter_offset;
+  if (apl == 0 || n == 0 || apl + n > len || mcr == 0 || mcr + 4 > len) return Security::DecryptFailed;
+  uint8_t in[16];
+  in[0] = 0x00;
+  memcpy(in + 1, d + mcr, 4);
+  memcpy(in + 5, h.tpl == TplType::Long ? d + pos + 1 : d + 4, 4);  // ID, LSB first
+  memset(in + 9, 0x07, 7);
+  uint8_t kenc[16];
+  CmacPart part{in, sizeof(in)};
+  aesCmac(key, &part, 1, kenc);
+  const uint8_t at = h.afl_mcl & 0x0F;
+  if (h.afl_mac_offset && h.afl_mac_len && at >= 3 && at <= 7 && h.afl_mac_offset + h.afl_mac_len <= len) {
+    uint8_t kmac[16], mac[16];
+    in[0] = 0x01;
+    aesCmac(key, &part, 1, kmac);
+    const CmacPart parts[4] = {
+        {&h.afl_mcl, 1},
+        {d + mcr, 4},
+        {h.afl_ml_offset ? d + h.afl_ml_offset : nullptr, h.afl_ml_offset ? 2u : 0u},
+        {d + pos, len - pos},
+    };
+    aesCmac(kmac, parts, 4, mac);
+    uint8_t diff = 0;
+    for (size_t i = 0; i < h.afl_mac_len; ++i) diff |= static_cast<uint8_t>(mac[i] ^ d[h.afl_mac_offset + i]);
+    secureZero(kmac, sizeof(kmac));
+    secureZero(mac, sizeof(mac));
+    if (diff) {
+      secureZero(kenc, sizeof(kenc));
+      secureZero(in, sizeof(in));
+      return Security::DecryptFailed;
+    }
+  }
+  // GMAC (type 8) is not checked; the 2F 2F bytes decide then.
+  const uint8_t iv[16] = {0};
+  aesCbcDecrypt(kenc, iv, d + apl, n);
+  secureZero(kenc, sizeof(kenc));
+  secureZero(in, sizeof(in));
+  if (d[apl] != 0x2F || d[apl + 1] != 0x2F) return Security::DecryptFailed;
+  h.decrypted = true;
+  return Security::Decrypted;
+}
+
 Security decryptTpl(uint8_t* d, size_t len, Header& h, const uint8_t* key) {
   uint8_t iv[16];
+  if ((h.tpl == TplType::Short || h.tpl == TplType::Long) && h.security_mode == 7)
+    return decryptMode7(d, len, h, key);
   if (h.tpl == TplType::Short || h.tpl == TplType::Long) {  // mode 5
     const size_t pos = h.tpl_offset;
-    const size_t apl = pos + (h.tpl == TplType::Short ? 5 : 13);
+    const size_t apl = aplOffset(h);
     const size_t n = static_cast<size_t>(h.encrypted_blocks) * 16;
     if (apl + n > len) return Security::DecryptFailed;
     if (h.tpl == TplType::Short) {

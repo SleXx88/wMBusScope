@@ -18,7 +18,7 @@ wMBusScope macht aus einem günstigen ESP32 LoRa Board mit 868 MHz Funkchip (SX1
 
 Alles läuft lokal auf dem Board. Keine Cloud, kein Konto, keine App. Gesendet wird auf 868 MHz nichts.
 
-**[Im Browser installieren](https://slexx88.github.io/wMBusScope/installation/)** · [Projektseite](https://slexx88.github.io/wMBusScope/) · [Ist mein Zähler dabei?](https://slexx88.github.io/wMBusScope/zaehler/) · [Dokumentation](docs/README.md) · [Häufige Fragen](docs/faq.md) · [Changelog](CHANGELOG.md) · Version **1.2.0**
+**[Im Browser installieren](https://slexx88.github.io/wMBusScope/installation/)** · [Projektseite](https://slexx88.github.io/wMBusScope/) · [Ist mein Zähler dabei?](https://slexx88.github.io/wMBusScope/zaehler/) · [Dokumentation](docs/README.md) · [Häufige Fragen](docs/faq.md) · [Changelog](CHANGELOG.md) · Version **1.3.0**
 
 ![Dashboard von wMBusScope mit Zählerständen, Tagesverbrauch und Funkempfang](docs/screenshots/dashboard.png)
 
@@ -34,7 +34,7 @@ Nebenbei ist es ein Diagnosewerkzeug: Welche Geräte funken in Reichweite, in we
 |---|---|
 | **Empfang** von Wireless M-Bus C1 und T1 auf 868,95 MHz, mit CRC-Prüfung und Erkennung der Verschlüsselung. Der Funk hat Vorrang vor allem anderen, Verluste werden gezählt statt verschwiegen | alle |
 | **Eigene Zähler** (bis zu 8, auf Boards mit PSRAM bis zu 16): Stand, Stichtagswerte, Empfangsstatistik, Telegramme mit allen Feldern *(16 neu in 1.2.0)*. Dekodierung nach OMS und eigene Decoder für QUNDIS, Techem, Ei Electronics und Diehl IZAR | alle |
-| [**Verschlüsselte Zähler**](docs/zaehler.md) (AES-128, Mode 5 und ELL) mit dem Schlüssel vom Messdienst. Keine Schlüsselsuche | alle |
+| [**Verschlüsselte Zähler**](docs/zaehler.md) (AES-128, Mode 5 und ELL, Mode 7 als Beta *(neu in 1.3.0)*) mit dem Schlüssel vom Messdienst. Keine Schlüsselsuche | alle |
 | **Zählerwechsel ohne Bruch:** Der Stand läuft nach dem Tausch fortlaufend weiter, dazu Korrekturen und Referenzablesungen *(neu in 1.1.0)* | alle |
 | [**Verbrauch**](docs/verbrauch-und-kosten.md) je Tag, Monat und Jahr mit Diagrammen und Export | mit Aufzeichnung |
 | **Kosten** aus deinem Tarif, mit Prognose für das Abrechnungsjahr und Erstattung oder Nachzahlung | alle, je Tag nur mit Aufzeichnung |

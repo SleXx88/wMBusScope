@@ -2,7 +2,16 @@
 
 Versionen folgen dem Schema MAJOR.MINOR.PATCH. Vorabversionen tragen den Zusatz `-beta.N`.
 
-## Unveröffentlicht
+## 1.3.0 (2026-12-18)
+
+Update von 1.0.0 bis 1.2.0 über die Weboberfläche oder das Online-Update, Einstellungen, Zähler und Statistik bleiben
+erhalten.
+
+* Neu (Beta): OMS Security Mode 7 wird mit dem Schlüssel des eigenen Zählers entschlüsselt (Security Profile B,
+  z. B. Techem FHKV data IV). Der Telegrammschlüssel wird je Telegramm mit AES-CMAC aus dem
+  hinterlegten Schlüssel, dem Nachrichtenzähler und der Zählernummer abgeleitet; sendet der Zähler einen MAC, wird
+  er vor dem Entschlüsseln geprüft. Bisher nur mit Testtelegrammen geprüft, deshalb steht in der Weboberfläche
+  „Beta“ daneben (D73, Issue #8).
 
 ## 1.2.0 (2026-12-14)
 

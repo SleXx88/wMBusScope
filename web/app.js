@@ -759,7 +759,7 @@ async function addMeter(id, man, after) {
 async function keyDialog(id, after) {
   const m = S.meters.find((x) => x.id === id) || {};
   const r = await dialog({ title: `AES-Schlüssel für Zähler ${id}`,
-    html: `<p class="small">Nur für eigene Zähler mit einem rechtmäßig erhaltenen, gerätespezifischen Schlüssel (z. B. vom Messdienstleister oder Vermieter). Der Schlüssel wird gespeichert, aber nie wieder angezeigt oder über die API ausgegeben. Entschlüsselt werden OMS Security Mode 5, die ELL-Verschlüsselung (AES-CTR, z. B. Kamstrup) und QUNDIS-Kurztelegramme.</p>
+    html: `<p class="small">Nur für eigene Zähler mit einem rechtmäßig erhaltenen, gerätespezifischen Schlüssel (z. B. vom Messdienstleister oder Vermieter). Der Schlüssel wird gespeichert, aber nie wieder angezeigt oder über die API ausgegeben. Entschlüsselt werden OMS Security Mode 5, Mode 7 (Beta), die ELL-Verschlüsselung (AES-CTR, z. B. Kamstrup) und QUNDIS-Kurztelegramme.</p>
       <p class="small">Status: ${m.key_set ? pill('Schlüssel hinterlegt', 'ok') : pill('kein Schlüssel', '')}</p>`,
     input: { label: 'Neuer Schlüssel (32 Hex-Zeichen)', type: 'password', maxlength: 47, placeholder: '00112233445566778899AABBCCDDEEFF' },
     ok: 'Speichern', extra: m.key_set ? { label: 'Schlüssel entfernen', value: '__clear__', danger: true } : null });
@@ -1091,7 +1091,7 @@ const ENC_DE = { none: ['unverschlüsselt', 'ok', 'Inhalt ohne Schlüssel lesbar
   key_missing: ['verschlüsselt · Schlüssel fehlt', 'warn', 'Inhalt nur mit dem gerätespezifischen AES-Schlüssel lesbar'],
   decrypted: ['entschlüsselt', 'ok', 'Mit dem hinterlegten Schlüssel entschlüsselt und plausibel (2F 2F bzw. bekanntes Format)'],
   decryption_failed: ['Entschlüsselung fehlgeschlagen', 'err', 'Schlüssel hinterlegt, aber die Prüfung des entschlüsselten Inhalts schlug fehl – falscher Schlüssel?'],
-  method_not_supported: ['verschlüsselt · Verfahren nicht unterstützt', 'warn', 'Verschlüsselt mit einem Verfahren, das wMBusScope nicht entschlüsselt (z. B. Mode 7)'],
+  method_not_supported: ['verschlüsselt · Verfahren nicht unterstützt', 'warn', 'Verschlüsselt mit einem Verfahren, das wMBusScope nicht entschlüsselt (z. B. Mode 8 oder 10)'],
   unknown: ['unbekannt', '', 'Herstellerspezifisches oder unbekanntes Format: Verschlüsselung aus dem Kopf nicht erkennbar'],
   scrambled: ['herstellereigen verschlüsselt', '', 'Diehl IZAR (PRIOS): Werte liest wMBusScope nur für eigene, eingetragene Zähler'],
   descrambled: ['IZAR gelesen', 'ok', 'Diehl IZAR (PRIOS): herstellereigene Verschlüsselung mit dem Standardschlüssel des Herstellers aufgehoben, Prüfbyte stimmt'] };
@@ -1099,12 +1099,15 @@ function encPill(d) {
   if (d.encryption && ENC_DE[d.encryption]) {
     const [t, cls, tip] = ENC_DE[d.encryption];
     const mode = d.security_mode ? ` (Mode ${d.security_mode})` : '';
-    return `<span class="pill ${cls}" title="${esc(tip + mode)}">${esc(t)}</span>${d.key_set && d.encryption !== 'decrypted' ? ' ' + pill('Schlüssel hinterlegt') : ''}`;
+    // Mode 7 is new in 1.3.0 and only checked with test telegrams so far.
+    const beta = d.security_mode === 7 && d.encryption !== 'method_not_supported'
+      ? ` <span class="pill" title="Mode 7 ist neu und bisher nur mit Testtelegrammen geprüft. Rückmeldungen mit echten Zählern sind willkommen.">Beta</span>` : '';
+    return `<span class="pill ${cls}" title="${esc(tip + mode)}">${esc(t)}</span>${beta}${d.key_set && d.encryption !== 'decrypted' ? ' ' + pill('Schlüssel hinterlegt') : ''}`;
   }
   if (d.security_mode == null) return pill('unbekannt');
   if (!d.encrypted) return pill('unverschlüsselt', 'ok');
   const why = { 5: 'AES-128-CBC (OMS Security Profile A): Inhalt nur mit dem gerätespezifischen Schlüssel des Messdienstleisters lesbar',
-    7: 'AES-128-CBC mit abgeleitetem Schlüssel (OMS Profile B)', 8: 'AES-128-CTR mit CMAC', 10: 'AES-CCM' }[d.security_mode] || 'verschlüsselt';
+    7: 'AES-128-CBC mit abgeleitetem Schlüssel (OMS Security Profile B): Inhalt nur mit dem gerätespezifischen Schlüssel lesbar, Entschlüsselung als Beta', 8: 'AES-128-CTR mit CMAC', 10: 'AES-CCM' }[d.security_mode] || 'verschlüsselt';
   return `<span class="pill warn" title="${esc(why)}">verschlüsselt (Mode ${esc(d.security_mode)})</span>`;
 }
 function drawDevices() {
@@ -1265,7 +1268,7 @@ async function showTelegram(seq) {
     ${t.extras && (Object.keys(t.extras).length || t.meter_status || t.qds_walk_by) ? `<label>Ausgewertet</label>${t.qds_walk_by ? `<p class="small">QUNDIS-Kurztelegramm (herstellerspezifischer Block 0D FF 5F): ${t.qds_walk_by === 'decoded' ? 'unverschlüsselt, Zählerstand und Speicherwerte daraus gelesen' : 'verschlüsselt – Schlüssel nötig'}</p>` : ''}${meterDetails(t, true)}` : ''}
     ${t.values && t.values.length ? `<label>Messwerte (${esc(DRIVER_DE[t.values_driver] || t.values_driver)})</label>${valuesTable(t.values)}` : t.values_status ? `<p class="small muted">Messwerte: ${esc(VALUE_STATUS[t.values_status] || t.values_status)}</p>` : ''}
     <label>Rohdaten (Link Layer inkl. CRC, je Zeile ein CRC-Block)</label><pre class="hex">${esc(hexBlocks(t.raw_hex, t.raw_format))}</pre>
-    <p class="small muted">Dekodiert werden Standard-Datensätze (EN 13757-3/OMS), QUNDIS-Kurztelegramme, Techem MK Radio 3/4 und FHKV data III, Ei-Rauchwarnmelder sowie Diehl IZAR (nur eigene Zähler) – verschlüsselte Telegramme nur mit hinterlegtem Schlüssel (Mode 5, ELL AES-CTR). Siehe <a href="#/compat">Kompatibilität</a>. Gegenprüfung z. B. mit wmbusmeters empfohlen.</p></div>`;
+    <p class="small muted">Dekodiert werden Standard-Datensätze (EN 13757-3/OMS), QUNDIS-Kurztelegramme, Techem MK Radio 3/4 und FHKV data III, Ei-Rauchwarnmelder sowie Diehl IZAR (nur eigene Zähler) – verschlüsselte Telegramme nur mit hinterlegtem Schlüssel (Mode 5, Mode 7 als Beta, ELL AES-CTR). Siehe <a href="#/compat">Kompatibilität</a>. Gegenprüfung z. B. mit wmbusmeters empfohlen.</p></div>`;
   $('#t-copy').onclick = () => navigator.clipboard.writeText(t.raw_hex).then(() => toast('HEX kopiert.'), () => toast('Kopieren nicht möglich (nur über HTTPS/localhost erlaubt).'));
   $('#t-close').onclick = () => { $('#t-detail').innerHTML = ''; };
   $('#t-detail').scrollIntoView({ behavior: 'smooth' });
@@ -3276,7 +3279,7 @@ async function renderCompat() {
       <p class="small">wMBusScope erkennt Hersteller, Geräteart und – soweit bekannt – das Modell jedes empfangenen Geräts aus dem unverschlüsselten Kopf des Telegramms, also auch bei verschlüsselten Geräten. Ob die Messwerte gelesen werden können, hängt vom Decoder und der Verschlüsselung ab.</p>
       <dl class="kv"><dt>Herstellerkennungen</dt><dd>${fmtNum(c.manufacturers)}</dd><dt>Gerätefamilien</dt><dd>${fmtNum(c.families)} (${fmtNum(c.models)} Kennungen)</dd>
         <dt>Decoder</dt><dd>${c.drivers.filter((d) => d.id !== 'none').map((d) => esc(DRIVER_DE[d.id] || d.name)).join(', ')}</dd>
-        <dt>Entschlüsselung</dt><dd>OMS Security Mode 5 (AES-128-CBC), ELL AES-128-CTR (z. B. Kamstrup), QUNDIS-Kurztelegramm – nur eigene Zähler mit hinterlegtem Schlüssel</dd></dl>
+        <dt>Entschlüsselung</dt><dd>OMS Security Mode 5 (AES-128-CBC), Mode 7 (AES-128-CBC mit abgeleitetem Schlüssel, Beta), ELL AES-128-CTR (z. B. Kamstrup), QUNDIS-Kurztelegramm – nur eigene Zähler mit hinterlegtem Schlüssel</dd></dl>
       <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Stufe</th><th>Bedeutung</th><th>Familien</th></tr></thead><tbody>
         ${[1, 2, 3, 4, 5, 6].map((i) => `<tr><td>${levelCell({ support_level: i })}</td><td>${esc(LEVEL_DE[i])}</td><td>${i >= 3 ? fmtNum(lv[i] || 0) : '–'}</td></tr>`).join('')}</tbody></table></div>
       <p class="small muted">Quelle der Erkennungsdaten: wmbusmeters (nur Kennungen) und DLMS-Herstellerliste. Stufe 5 = Hauptwert stimmt bei allen vergleichbaren öffentlichen Referenztelegrammen mit wmbusmeters überein; Kompakttelegramme sind davon ausgenommen. Zähler hinter einem Funkaufsatz werden wie bei wmbusmeters über die Kennung im Transportkopf erkannt. Eine Liste aller Geräte nach Geräteart mit ihrem Prüfstand steht in der <a href="https://github.com/SleXx88/wMBusScope/blob/main/docs/GERAETE.md" target="_blank" rel="noopener">Geräteliste</a> im Repository. Mit einem echten Gerät geprüft ist bisher nur der QUNDIS Q water 5.5.</p></div>
@@ -3386,7 +3389,7 @@ async function renderHelp() {
     <p>Beispiel: alter Zähler Endstand 128,450 m³, neuer Zähler Anfangsstand 0,000 m³, jetzt 2,350 m³ am neuen Zähler. Die Messstelle steht dann auf <b>130,800 m³</b>. Dazu rechnet das Gerät den Versatz (Endstand minus Anfangsstand, hier 128,450) auf jeden Wert des neuen Zählers. Die Seite zeigt beides: den Stand der Messstelle und die Anzeige am Zähler selbst. Home Assistant bekommt den fortlaufenden Stand, die Anzeige am Zähler steht als <code>device_value</code> im MQTT-Wert.</p>
     <p><b>Korrektur:</b> Fängt derselbe Zähler wieder bei null an (z. B. nach einem Rücksetzen), „Gleicher Zähler, Stand korrigieren“ wählen. Einen Tippfehler im letzten Wechsel über „Bearbeiten“ beheben, einen versehentlichen Wechsel über „Rückgängig“. Dabei werden die schon aufgezeichneten Tageswerte mit verschoben, bei einer Korrektur ab ihrem Datum. Der neue Zähler braucht gegebenenfalls einen eigenen AES-Schlüssel; der des alten wird gelöscht.</p>
     <p><b>Referenzablesungen</b> sind vom Display abgelesene Stände, z. B. für die Abrechnung oder zum Vergleich. Daneben steht der Stand der Messstelle und, mit Aufzeichnung, der letzte aufgezeichnete Wert dieses Tages. Zählerwechsel und Ablesungen sind Teil der Sicherung.</p>`)}
-  ${sec('h-crypt', 'Verschlüsselung', `<p>„Security Mode 0“ bedeutet unverschlüsselt. Bei Mode 5 ist ein gerätespezifischer AES-Schlüssel vom Messdienstleister nötig; ohne ihn zeigt wMBusScope „Schlüssel nötig“ (API: <code>key_required</code>). Kamstrup und einige andere verschlüsseln stattdessen im erweiterten Kopf (ELL, AES-CTR); auch das wird mit dem Schlüssel entschlüsselt. Mode 7 wird erkannt, aber noch nicht entschlüsselt. Diehl/Sappel IZAR verschleiert seine Werte herstellereigen (PRIOS); wMBusScope liest sie nur für eigene, eingetragene Zähler, dafür ist kein Schlüssel nötig. Fremde IZAR-Zähler stehen in der Geräteliste mit „herstellereigen verschlüsselt“ ohne Werte. Kompakte Telegramme (CI 79, 7B, 73) werden noch nicht ausgewertet, Werte kommen dann nur aus den vollständigen Telegrammen. Es gibt keine Schlüsselsuche.</p>
+  ${sec('h-crypt', 'Verschlüsselung', `<p>„Security Mode 0“ bedeutet unverschlüsselt. Bei Mode 5 ist ein gerätespezifischer AES-Schlüssel vom Messdienstleister nötig; ohne ihn zeigt wMBusScope „Schlüssel nötig“ (API: <code>key_required</code>). Kamstrup und einige andere verschlüsseln stattdessen im erweiterten Kopf (ELL, AES-CTR); auch das wird mit dem Schlüssel entschlüsselt. Mode 7 (OMS Security Profile B, z. B. bei manchen Techem- und Diehl-Geräten) wird seit Version 1.3.0 mit demselben Schlüssel entschlüsselt. Das ist noch Beta und bisher nur mit Testtelegrammen geprüft. Passen die Werte nicht zur Anzeige am Zähler, bitte ein Issue auf GitHub melden. Diehl/Sappel IZAR verschleiert seine Werte herstellereigen (PRIOS); wMBusScope liest sie nur für eigene, eingetragene Zähler, dafür ist kein Schlüssel nötig. Fremde IZAR-Zähler stehen in der Geräteliste mit „herstellereigen verschlüsselt“ ohne Werte. Kompakte Telegramme (CI 79, 7B, 73) werden noch nicht ausgewertet, Werte kommen dann nur aus den vollständigen Telegrammen. Es gibt keine Schlüsselsuche.</p>
     <p>Den Schlüssel unter „Eigene Zähler“ beim jeweiligen Zähler hinterlegen (32 Hexadezimalzeichen). Er lässt sich danach nur ersetzen oder löschen, nicht mehr anzeigen, und erscheint in keinem Log, Export oder MQTT-Topic.</p>
     <p class="small muted">Gespeichert wird er im internen Speicher (NVS) ohne Flash-Verschlüsselung: Wer das Gerät in die Hand bekommt, kann ihn auslesen.</p>`)}
   ${sec('h-store', 'Aufzeichnung und Verlauf', `<p>Telegramme eigener Zähler und daraus berechnete Tageswerte werden auf der SD-Karte gespeichert oder – bei Boards ohne SD-Slot und mit 8 oder 16 MB Flash (Heltec V2, V3, V4) – im internen Flash. Geschrieben wird gesammelt (Standard alle 15 Minuten), um den Flash zu schonen; vor einem geplanten Neustart wird alles geschrieben. Ist der Speicher fast voll, werden die ältesten Telegrammdateien gelöscht, die Tageswerte bleiben.</p>

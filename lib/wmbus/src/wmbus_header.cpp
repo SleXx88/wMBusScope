@@ -148,15 +148,71 @@ bool parseHeader(const uint8_t* d, size_t n, Header& h) {
   return true;
 }
 
+namespace {
+
+// AFL fields after CI and AFL.L, in this order (EN 13757-7 clause 6):
+// FCL(2), MCL(1) if FCL bit 13, KI(2) if bit 9, MCR(4) if bit 11, MAC if bit
+// 10 (length from MCL bits 3..0), ML(2) if bit 12. Fields outside AFL.L are
+// not recorded.
+void parseAfl(const uint8_t* d, size_t n, Header& h, size_t pos) {
+  const size_t end = pos + 2 + d[pos + 1];
+  if (end > n || end > 0x100) return;  // offsets are stored in one byte
+  size_t p = pos + 2;
+  if (p + 2 > end) return;
+  const uint16_t fc = static_cast<uint16_t>(d[p] | (d[p + 1] << 8));
+  p += 2;
+  if (fc & 0x2000) {
+    if (p + 1 > end) return;
+    h.afl_mcl = d[p];
+    p += 1;
+  }
+  if (fc & 0x0200) p += 2;  // key information
+  if (fc & 0x0800) {
+    if (p + 4 > end) return;
+    h.afl_counter_offset = static_cast<uint8_t>(p);
+    p += 4;
+  }
+  if (fc & 0x0400) {
+    static const uint8_t kMacLen[16] = {0, 0, 0, 2, 4, 8, 12, 16, 12, 0, 0, 0, 0, 0, 0, 0};
+    const uint8_t ml = kMacLen[h.afl_mcl & 0x0F];
+    if (ml == 0 || p + ml > end) return;
+    h.afl_mac_offset = static_cast<uint8_t>(p);
+    h.afl_mac_len = ml;
+    p += ml;
+  }
+  if (fc & 0x1000) {
+    if (p + 2 > end) return;
+    h.afl_ml_offset = static_cast<uint8_t>(p);
+  }
+}
+
+}  // namespace
+
+size_t aplOffset(const Header& h) {
+  if (!h.has_tpl_ci) return 0;
+  const size_t pos = h.tpl_offset;
+  switch (h.tpl) {
+    case TplType::None:
+    case TplType::Mfct: return pos + 1;
+    case TplType::Short: return pos + 5 + (h.has_cfg_ext ? 1 : 0);
+    case TplType::Long: return pos + 13 + (h.has_cfg_ext ? 1 : 0);
+    default: return 0;
+  }
+}
+
 void parseAfterEll(const uint8_t* d, size_t n, Header& h, size_t pos) {
   if (pos >= n) return;
   uint8_t ci = d[pos];
   // Authentication and fragmentation layer (EN 13757-7): CI 0x90, AFL.L,
-  // AFL.L bytes (FCL, MCL, KI, MCR, MAC, ML). Only skipped: the MAC is not
-  // verified, the TPL behind it carries the security mode.
+  // AFL.L bytes (FCL, MCL, KI, MCR, MAC, ML). The fields are located for
+  // security mode 7 (wmbus_crypto); the TPL behind it carries the mode.
   if (ci == 0x90) {
     if (pos + 1 >= n) return;
     h.has_afl = true;
+    if (pos <= 0xFF) {
+      h.afl_offset = static_cast<uint8_t>(pos);
+      parseAfl(d, n, h, pos);
+    }
     pos += 2 + d[pos + 1];
     if (pos >= n) return;
     ci = d[pos];
@@ -177,6 +233,10 @@ void parseAfterEll(const uint8_t* d, size_t n, Header& h, size_t pos) {
         h.access_no = d[pos + 1];
         h.status = d[pos + 2];
         parseCfg(h, d + pos + 3);
+        if (h.security_mode == 7 && pos + 6 <= n) {
+          h.has_cfg_ext = true;
+          h.cfg_ext = d[pos + 5];
+        }
       }
       break;
     case 0x72:  // long TPL header: ID(4) M(2) VER TYPE ACC STS CFG(2)
@@ -189,6 +249,10 @@ void parseAfterEll(const uint8_t* d, size_t n, Header& h, size_t pos) {
         h.access_no = d[pos + 9];
         h.status = d[pos + 10];
         parseCfg(h, d + pos + 11);
+        if (h.security_mode == 7 && pos + 14 <= n) {
+          h.has_cfg_ext = true;
+          h.cfg_ext = d[pos + 13];
+        }
       }
       break;
     default:

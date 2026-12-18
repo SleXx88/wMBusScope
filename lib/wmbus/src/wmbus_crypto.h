@@ -10,9 +10,14 @@
 //  * QUNDIS walk-by block (record 0D FF 5F, header byte 4 = 0x35): the same
 //    AES-128-CBC mode 5 scheme with ACC = block byte 2 (layout per
 //    wmbusmeters driver qwaterv2, verified with its public test telegrams).
-// Detected but not decrypted (reported as unsupported): mode 7 (needs the
-// AFL message counter and CMAC key derivation), ELL encryption (CI 0x8D/0x8F,
-// AES-CTR), modes 8..13.
+//  * Security mode 7 (OMS security profile B, EN 13757-7 9.6.3, 1.3.0 beta):
+//    AES-128-CBC with IV 0 and an ephemeral key Kenc = CMAC(key, 00 || AFL
+//    message counter || ID || 07 x 7), ID from the long TPL header if present,
+//    else from the link layer. If the AFL carries an AES-CMAC, it is checked
+//    first with Kmac (derivation constant 01); then 2F 2F must follow.
+//    Other key derivations (CFG extension bits 5..4 != 1) are unsupported.
+//  * ELL AES-128-CTR (CI 0x8D/0x8F, ENC = 1).
+// Detected but not decrypted (reported as unsupported): modes 1..4, 6, 8..13.
 //
 // Portable software AES-128 (no heap, no platform crypto) so that the same
 // code runs in the unit tests; ~1 ms for a full 240 byte telegram on the
@@ -35,6 +40,12 @@ void aesDecryptBlock(const Aes128& ctx, const uint8_t in[16], uint8_t out[16]);
 // In place; len must be a multiple of 16.
 bool aesCbcDecrypt(const uint8_t key[16], const uint8_t iv[16], uint8_t* buf, size_t len);
 void secureZero(void* p, size_t n);
+// AES-CMAC (RFC 4493) over the concatenation of `count` parts.
+struct CmacPart {
+  const uint8_t* p;
+  size_t n;
+};
+void aesCmac(const uint8_t key[16], const CmacPart* parts, size_t count, uint8_t out[16]);
 
 enum class Security : uint8_t {
   None = 0,        // not encrypted

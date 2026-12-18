@@ -47,7 +47,7 @@ Viele Zähler senden verschlüsselt. In der Weboberfläche steht dann „verschl
 | OMS Security Mode 5 (AES-128) | ✅ mit dem Schlüssel für deinen Zähler |
 | ELL-Verschlüsselung (AES-CTR, z. B. Kamstrup) | ✅ mit dem Schlüssel für deinen Zähler |
 | Diehl/Sappel IZAR (PRIOS) | ✅ ohne Schlüssel, aber nur für eingetragene eigene Zähler |
-| Security Mode 7 | ❌ wird erkannt, aber noch nicht entschlüsselt |
+| OMS Security Mode 7 (AES-128, abgeleiteter Schlüssel) | 🧪 Beta seit 1.3.0: mit dem Schlüssel für deinen Zähler, bisher nur mit Testtelegrammen geprüft |
 | Kompakte Telegramme (CI 79, 7B, 73) | ❌ noch nicht, Werte kommen aus den vollständigen Telegrammen |
 
 Den Schlüssel bekommst du beim Messdienst oder beim Vermieter. Eingetragen wird er unter „Eigene Zähler“ bei „Bearbeiten“ (32 Hexadezimalzeichen) oder über USB:

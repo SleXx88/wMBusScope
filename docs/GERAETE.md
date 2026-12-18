@@ -117,7 +117,7 @@ Verschlüsselte Geräte lassen sich nur mit dem eigenen Schlüssel lesen, den de
 | Qundis | Q caloric | mit Testtelegrammen geprüft |  | `qcaloric` |
 | Sontex | Sontex 868 | mit Testtelegrammen geprüft |  | `sontex868` |
 | Techem | FHKV data III | mit Testtelegrammen geprüft |  | `fhkvdataiii` |
-| Techem | FHKV data IV | mit Testtelegrammen geprüft | teils verschlüsselt, dann Schlüssel nötig | `fhkvdataiv` |
+| Techem | FHKV data IV | mit Testtelegrammen geprüft | Verschlüsselung Modus 7 (Beta), Schlüssel nötig | `fhkvdataiv` |
 | Brunata-Metrona | Heizkostenverteiler, Modell nicht näher bekannt | Decoder vorhanden, ungeprüft |  | `metronahca` |
 | Brunata-Metrona | Telmetric | Decoder vorhanden, ungeprüft |  | `telmetricsmart` |
 | Itron | Heizkostenverteiler, Modell nicht näher bekannt | Decoder vorhanden, ungeprüft |  | `itronhca` |
@@ -137,7 +137,7 @@ Verschlüsselte Geräte lassen sich nur mit dem eigenen Schlüssel lesen, den de
 | Hersteller | Gerät | Stand | Hinweis | Familie |
 |---|---|---|---|---|
 | Ei Electronics | Ei6500-OMS | mit Testtelegrammen geprüft |  | `ei6500` |
-| Hager | Rauchwarnmelder | Decoder vorhanden, ungeprüft | Verschlüsselung Modus 7 noch nicht lesbar | `hagersmoke` |
+| Hager | Rauchwarnmelder | Decoder vorhanden, ungeprüft | Verschlüsselung Modus 7 (Beta), Schlüssel nötig | `hagersmoke` |
 | Lansen | Rauchwarnmelder | Decoder vorhanden, ungeprüft |  | `lansensm` |
 | Qundis | Q smoke | Decoder vorhanden, ungeprüft |  | `qsmoke` |
 | Techem | TSD2 | nur erkannt, Format herstellereigen |  | `tsd2` |
@@ -164,7 +164,7 @@ Verschlüsselte Geräte lassen sich nur mit dem eigenen Schlüssel lesen, den de
 | NZR | Stromzähler, Modell nicht näher bekannt | Decoder vorhanden, ungeprüft | Testdaten nur vom Kabel M-Bus | `nzr_dhz_5_63` |
 | NZR | Stromzähler, Modell nicht näher bekannt | Decoder vorhanden, ungeprüft | Testdaten nur vom Kabel M-Bus | `nzr` |
 | Schneider Electric | iEM3000 | Decoder vorhanden, ungeprüft | Testdaten nur vom Kabel M-Bus | `iem3000` |
-| XEE Technology | Stromzähler, Modell nicht näher bekannt | Decoder vorhanden, ungeprüft | Verschlüsselung Modus 7 noch nicht lesbar | `xeeny` |
+| XEE Technology | Stromzähler, Modell nicht näher bekannt | Decoder vorhanden, ungeprüft | Verschlüsselung Modus 7 (Beta), Schlüssel nötig | `xeeny` |
 
 ## Gaszähler
 
@@ -172,10 +172,10 @@ Verschlüsselte Geräte lassen sich nur mit dem eigenen Schlüssel lesen, den de
 |---|---|---|---|---|
 | Apator Metrix | Unismart | mit Testtelegrammen geprüft | teils verschlüsselt, dann Schlüssel nötig | `unismart` |
 | Diehl | Aerius | mit Testtelegrammen geprüft |  | `aerius` |
-| Elster | BK-G | mit Testtelegrammen geprüft | Verschlüsselung Modus 7 noch nicht lesbar, auch hinter Funkaufsatz | `elster` |
+| Elster | BK-G | mit Testtelegrammen geprüft | Verschlüsselung Modus 7 (Beta), Schlüssel nötig, auch hinter Funkaufsatz | `elster` |
 | GWF | Gaszähler, Modell nicht näher bekannt | mit Testtelegrammen geprüft | auch hinter Funkaufsatz | `gwfgas` |
 | Itron | Cyble | mit Testtelegrammen geprüft |  | `cyblegas` |
-| Pipersberg | Gaszähler, Modell nicht näher bekannt | Decoder vorhanden, ungeprüft | Verschlüsselung Modus 7 noch nicht lesbar, auch hinter Funkaufsatz | `pipersberggas` |
+| Pipersberg | Gaszähler, Modell nicht näher bekannt | Decoder vorhanden, ungeprüft | Verschlüsselung Modus 7 (Beta), Schlüssel nötig, auch hinter Funkaufsatz | `pipersberggas` |
 
 ## Sensoren und Sonstiges
 

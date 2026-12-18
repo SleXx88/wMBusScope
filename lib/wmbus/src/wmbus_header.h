@@ -40,6 +40,20 @@ struct Header {
   uint16_t ell_sn_offset = 0;  // offset of the session number (valid if ell_encrypted)
   uint16_t ell_crc_offset = 0; // offset of the payload CRC, start of the encrypted part
   bool has_afl = false;        // authentication and fragmentation layer (CI 0x90)
+  // AFL fields (EN 13757-7 clause 6), offsets into the telegram (at most
+  // 256 bytes, so one byte each; kept small, the header is part of every
+  // stored telegram), 0 = absent. Needed for security mode 7: the message
+  // counter enters the key derivation, the MAC proves the key.
+  uint8_t afl_offset = 0;           // CI 0x90
+  uint8_t afl_mcl = 0;              // message control (bits 3..0: MAC type)
+  uint8_t afl_counter_offset = 0;   // AFL.MCR, 4 bytes, LSB first
+  uint8_t afl_mac_offset = 0;       // AFL.MAC
+  uint8_t afl_mac_len = 0;
+  uint8_t afl_ml_offset = 0;        // AFL.ML, 2 bytes
+  // Mode 7 (OMS security profile B): one configuration extension byte
+  // follows the CFG field; bits 5..4 select the key derivation (1 = AES-CMAC).
+  bool has_cfg_ext = false;
+  uint8_t cfg_ext = 0;
   uint16_t tpl_offset = 0;     // offset of the TPL CI byte (valid if has_tpl_ci)
   bool decrypted = false;      // payload was decrypted in place (wmbus_crypto)
   // Address of the long TPL header (CI 0x72). Radio converters (type 0x37)
@@ -74,6 +88,10 @@ uint16_t encodeManufacturer(const char* three);
 
 // Parse header from CRC-stripped data. data_len must be >= 10.
 bool parseHeader(const uint8_t* data, size_t data_len, Header& h);
+
+// Offset of the first application data byte behind the TPL header (CI,
+// short/long header, configuration extension), 0 if not known.
+size_t aplOffset(const Header& h);
 
 // Continue parsing (AFL, TPL) at `pos`, after the payload of an encrypted
 // ELL has been decrypted in place (wmbus_crypto). Keeps the DLL/ELL fields.

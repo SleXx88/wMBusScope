@@ -587,7 +587,8 @@ def device_page(site, d, files):
            "Vergleichswerte fehlen.",
     }[d.level]
     if d.id in devices.MODE7:
-        crypt = "Verschlüsselung nach Modus 7 kommt vor. Die kann wMBusScope noch nicht entschlüsseln."
+        crypt = ("Kommt mit Verschlüsselung nach Modus 7 vor. Seit 1.3.0 entschlüsselt wMBusScope sie mit dem Schlüssel "
+                 "vom Messdienst, das ist aber noch Beta.")
     elif d.f["driver"] == "diehl_izar":
         crypt = "Daten verschleiert, kein Schlüssel nötig. Werte nur für eigene, eingetragene Zähler."
     elif r.get("skipped_encrypted") or r.get("decrypted"):

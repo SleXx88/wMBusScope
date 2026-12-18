@@ -51,7 +51,7 @@ Gebraucht werden Python ab 3.11, die Pakete aus `website/requirements.txt` und d
 
 ```
 python -m pip install --require-hashes -r website/requirements.txt
-gh release download v1.2.0 --dir release-dateien
+gh release download v1.3.0 --dir release-dateien
 python tools/make_site.py --files release-dateien --serve 8080
 ```
 
